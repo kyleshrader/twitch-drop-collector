@@ -61,14 +61,14 @@ A library of every game with drops, with box art, plus any game you want to rank
 
 ## Download
 
-The latest version is **0.1.0-beta.2** (beta). [What's new](https://github.com/kyleshrader/twitch-drop-collector/releases/tag/v0.1.0-beta.2)
+The latest version is **0.1.0-beta.3** (beta). [What's new](https://github.com/kyleshrader/twitch-drop-collector/releases/tag/v0.1.0-beta.3)
 
 | Platform                               | Download                                                                                                                                              |                                                                   |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| **Windows** 10 and 11, 64-bit          | [Installer (.exe)](https://github.com/kyleshrader/twitch-drop-collector/releases/download/v0.1.0-beta.2/twitch-drop-collector-0.1.0-beta.2-setup.exe) | Updates itself                                                    |
-| **macOS**, Apple Silicon (M1 or later) | [Disk image (.dmg)](https://github.com/kyleshrader/twitch-drop-collector/releases/download/v0.1.0-beta.2/twitch-drop-collector-0.1.0-beta.2.dmg)      | Drag to Applications                                              |
-| **Linux** x64, any distribution        | [AppImage](https://github.com/kyleshrader/twitch-drop-collector/releases/download/v0.1.0-beta.2/twitch-drop-collector-0.1.0-beta.2.AppImage)          | Make it executable and run it; updates itself                     |
-| **Debian and Ubuntu** x64              | [Package (.deb)](https://github.com/kyleshrader/twitch-drop-collector/releases/download/v0.1.0-beta.2/twitch-drop-collector_0.1.0-beta.2_amd64.deb)   | `sudo apt install ./twitch-drop-collector_0.1.0-beta.2_amd64.deb` |
+| **Windows** 10 and 11, 64-bit          | [Installer (.exe)](https://github.com/kyleshrader/twitch-drop-collector/releases/download/v0.1.0-beta.3/twitch-drop-collector-0.1.0-beta.3-setup.exe) | Updates itself                                                    |
+| **macOS**, Apple Silicon (M1 or later) | [Disk image (.dmg)](https://github.com/kyleshrader/twitch-drop-collector/releases/download/v0.1.0-beta.3/twitch-drop-collector-0.1.0-beta.3.dmg)      | Drag to Applications                                              |
+| **Linux** x64, any distribution        | [AppImage](https://github.com/kyleshrader/twitch-drop-collector/releases/download/v0.1.0-beta.3/twitch-drop-collector-0.1.0-beta.3.AppImage)          | Make it executable and run it; updates itself                     |
+| **Debian and Ubuntu** x64              | [Package (.deb)](https://github.com/kyleshrader/twitch-drop-collector/releases/download/v0.1.0-beta.3/twitch-drop-collector_0.1.0-beta.3_amd64.deb)   | `sudo apt install ./twitch-drop-collector_0.1.0-beta.3_amd64.deb` |
 
 Older versions are on the [releases page](https://github.com/kyleshrader/twitch-drop-collector/releases), and the [website](https://kyleshrader.github.io/twitch-drop-collector/#download) picks the right file for your system.
 
@@ -86,7 +86,7 @@ The app is in beta. If something doesn't look right, please [open an issue](http
 
 **Does it need a browser or Twitch open?** No. It talks to Twitch directly and counts watch time without playing video. Close the window and it keeps going in the tray.
 
-**What does it connect to?** Twitch, and GitHub to check for updates. Nothing else, and your history never leaves your computer.
+**What does it connect to?** Twitch, GitHub to check for updates, and Facepunch's site if you've claimed Rust items, to show videos of them. Nothing else, and your history never leaves your computer.
 
 **Is it affiliated with Twitch?** No. It's an independent, open source project, not affiliated with or endorsed by Twitch.
 
