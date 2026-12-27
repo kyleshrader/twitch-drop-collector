@@ -1,7 +1,7 @@
 // History (docs/new-ui/history.md): what the app did on this computer, newest first, by day:
-// claims, watching, new campaigns and how campaigns ended. Totals for the range sit on top and
-// filter the list; the games beside it filter by game. Main builds the timeline; sums and groups
-// are in history.ts.
+// claims, watching, new campaigns and how campaigns ended. Views narrow the list to one of these;
+// totals for the range sit on top and pick a view; the games beside it filter by game. Main builds
+// the timeline; sums and groups are in history.ts.
 import { useQuery } from '@tanstack/react-query'
 import { imageSrc, type HistoryEntryView, type MinerView } from '@tdc/ipc-contract'
 import { useState, type ReactNode } from 'react'
@@ -241,7 +241,12 @@ function Entry(props: { e: HistoryEntryView; lookup: GameLookup }): ReactNode {
     )
   }
   return (
-    <li className={entry} data-testid="history-entry" data-kind={e.kind}>
+    <li
+      className={entry}
+      data-testid="history-entry"
+      data-kind={e.kind}
+      data-outcome={e.kind === 'ended' ? e.outcome : undefined}
+    >
       <Badge e={e} />
       <div className={entryText}>
         <div className={entryTitle}>{title}</div>
@@ -324,7 +329,8 @@ export function HistoryPage(props: { miner: MinerView | undefined; now: number }
   const shown = visibleEntries(entries, query)
   const days = byDay(shown.slice(0, limit))
   const sessions = scope.filter((e) => e.kind === 'watch').length
-  const filtered = filter !== 'all' || text !== '' || game !== undefined
+  const narrowed = text !== '' || game !== undefined
+  const filtered = filter !== 'all' || narrowed
   const toggleFilter = (value: HistoryFilter): void => setFilter(filter === value ? 'all' : value)
   const maxMinutes = Math.max(1, ...totals.games.map((g) => g.minutes))
   const maxDrops = Math.max(1, ...totals.games.map((g) => g.drops))
@@ -373,8 +379,8 @@ export function HistoryPage(props: { miner: MinerView | undefined; now: number }
               label={t.stats.drops}
               value={String(totals.drops)}
               note={t.dropsNote(totals.games.filter((g) => g.drops > 0).length)}
-              pressed={filter === 'claims'}
-              onClick={() => toggleFilter('claims')}
+              pressed={filter === 'claimed'}
+              onClick={() => toggleFilter('claimed')}
             />
             <Stat
               label={t.stats.watched}
@@ -387,15 +393,15 @@ export function HistoryPage(props: { miner: MinerView | undefined; now: number }
               label={t.stats.completed}
               value={String(totals.completed)}
               note={t.completedNote(totals.ended)}
-              pressed={filter === 'campaigns'}
-              onClick={() => toggleFilter('campaigns')}
+              pressed={filter === 'completed'}
+              onClick={() => toggleFilter('completed')}
             />
             <Stat
               label={t.stats.missed}
               value={String(totals.missed)}
               note={t.missedNote(totals.partial)}
-              pressed={filter === 'campaigns'}
-              onClick={() => toggleFilter('campaigns')}
+              pressed={filter === 'missed'}
+              onClick={() => toggleFilter('missed')}
             />
           </div>
 
@@ -440,18 +446,20 @@ export function HistoryPage(props: { miner: MinerView | undefined; now: number }
             <div className={timeline}>
               {shown.length === 0 && (
                 <div className={emptyBox}>
-                  <span>{t.noMatch}</span>
-                  <button
-                    type="button"
-                    className={`${btn} ${btnSmall}`}
-                    onClick={() => {
-                      setFilter('all')
-                      setText('')
-                      setGame(undefined)
-                    }}
-                  >
-                    {t.clearFilters}
-                  </button>
+                  <span>{narrowed ? t.noMatch : t.noneInRange[filter]}</span>
+                  {filtered && (
+                    <button
+                      type="button"
+                      className={`${btn} ${btnSmall}`}
+                      onClick={() => {
+                        setFilter('all')
+                        setText('')
+                        setGame(undefined)
+                      }}
+                    >
+                      {t.clearFilters}
+                    </button>
+                  )}
                 </div>
               )}
               {days.map((d) => {

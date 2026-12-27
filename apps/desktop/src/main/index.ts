@@ -37,7 +37,7 @@ import type { MinerView } from '@tdc/ipc-contract'
 import { systemClock } from '@tdc/kernel'
 import { NewerDatabaseError, openStorage } from '@tdc/storage'
 import icon from '../../resources/icon.png?asset'
-import { resolveEndpoints } from './adapters/endpoints'
+import { itemViewUrl, resolveEndpoints } from './adapters/endpoints'
 import { createApiHealth } from './api-issues/api-health'
 import {
   API_LOG_FILE,
@@ -68,11 +68,13 @@ import {
   mainWindowOptions
 } from './policy'
 import { createImageCache } from './images/image-cache'
+import { createItemViews } from './item-views/item-views'
 import {
   allowNavigation,
   hardenWebContents,
   registerAppSchemes,
   serveImages,
+  serveItemViews,
   serveRenderer
 } from './security'
 import { createAppTray } from './shell/tray'
@@ -304,6 +306,20 @@ if (!app.requestSingleInstanceLock()) {
       logger: logger.child('images')
     })
     serveImages(images)
+    // Videos of claimed items, from the games' official sites (item-views/sources.ts).
+    const fetchItemView = createNetFetch(net)
+    const itemViews = createItemViews({
+      dir: join(app.getPath('userData'), 'item-views'),
+      store: createJsonFileStore({
+        file: join(app.getPath('userData'), 'item-views', 'index.json'),
+        logger: logger.child('item-views')
+      }),
+      fetch: (url, init) => fetchItemView(itemViewUrl(url, process.env, app.isPackaged), init),
+      clock: systemClock,
+      logger: logger.child('item-views')
+    })
+    await itemViews.load()
+    serveItemViews(itemViews)
     const pruneImages = (): void => {
       images.prune().catch((error: unknown) => {
         logger.child('images').warn('Could not prune cached images', { error })
@@ -570,6 +586,13 @@ if (!app.requestSingleInstanceLock()) {
     })
     updater.onChange((view) => events.publish('updates:state', view))
     updater.start()
+
+    // Item views are saved in the background too: a site may list an item only for days.
+    const itemViewsTimer = setInterval(
+      () => void itemViews.refresh(mining?.collected() ?? []),
+      10 * 60 * 1000
+    )
+    app.on('will-quit', () => clearInterval(itemViewsTimer))
     app.on('will-quit', () => updater.stop())
 
     registerInvokeRoute(
@@ -590,7 +613,12 @@ if (!app.requestSingleInstanceLock()) {
             apiCalls: () => mining?.apiCalls() ?? [],
             checkApi: async (only) => (mining ? mining.checkApi(only) : []),
             history: () => mining?.history() ?? { runningAtStart: 0, entries: [] },
-            pastCampaigns: () => mining?.pastCampaigns() ?? []
+            pastCampaigns: () => mining?.pastCampaigns() ?? [],
+            collected: () => {
+              const drops = mining?.collected() ?? []
+              void itemViews.refresh(drops)
+              return itemViews.attach(drops)
+            }
           },
           apiIssues,
           apiHealth,

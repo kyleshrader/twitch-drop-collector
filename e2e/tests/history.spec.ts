@@ -85,10 +85,34 @@ test('History lists claims, watching and ended campaigns, and filters them', asy
     await dropsStat.click()
     await expect(dropsStat).toHaveAttribute('aria-pressed', 'true')
     await expect(
-      ui.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Claims' })
+      ui.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Claimed' })
     ).toHaveAttribute('aria-pressed', 'true')
     expect(await entries.count()).toBe(await claims.count())
     await dropsStat.click()
+    await expect(watched).toBeVisible()
+
+    // New, Claimed, Missed and Completed each list only their own, or say there's none.
+    const show = ui.getByRole('group', { name: 'Show' })
+    for (const [name, own, none] of [
+      ['New', '[data-kind="new"], [data-kind="newGame"]', 'No new campaigns in this range.'],
+      ['Claimed', '[data-kind="claim"]', 'No drops claimed in this range.'],
+      ['Missed', '[data-outcome="missed"]', 'No missed campaigns in this range.'],
+      ['Completed', '[data-outcome="completed"]', 'No completed campaigns in this range.']
+    ] as const) {
+      const view = show.getByRole('button', { name, exact: true })
+      await view.click()
+      await expect(view).toHaveAttribute('aria-pressed', 'true')
+      await expect(entries.and(page.locator(`:not(:is(${own}))`))).toHaveCount(0)
+      if ((await entries.count()) === 0) await expect(ui.getByText(none)).toBeVisible()
+    }
+    // The missed total picks the Missed view, and again shows everything.
+    const missedStat = ui.getByRole('button', { name: /^Campaigns missed/ })
+    await missedStat.click()
+    await expect(show.getByRole('button', { name: 'Missed', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    await missedStat.click()
     await expect(watched).toBeVisible()
 
     // The search finds by reward, game, campaign or channel.

@@ -799,3 +799,11 @@ span.groupLink {
   width: 10px;
   height: 10px;
 }
+
+/* The Library's Campaigns / Drops switch. */
+.viewBar {
+  margin: 16px 0 0;
+}
+.gameBody .viewBar {
+  margin-bottom: 14px;
+}

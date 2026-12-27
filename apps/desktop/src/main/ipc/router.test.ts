@@ -50,7 +50,8 @@ function setup(overrides: Partial<InvokeHandlers> = {}): {
         apiCalls: () => [],
         checkApi: async () => [],
         history: () => ({ runningAtStart: 0, entries: [] }),
-        pastCampaigns: () => []
+        pastCampaigns: () => [],
+        collected: () => []
       },
       apiIssues: {
         view: () => ({ issues: [], errors: 0, warnings: 0, logFile: 'twitch-api.log' }),

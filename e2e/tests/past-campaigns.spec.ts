@@ -78,3 +78,55 @@ test('a campaign Twitch stops listing is still shown, from its saved copy', asyn
     await app.close()
   }
 })
+
+test('the Library shows claimed drops as a gallery, for every game or one', async () => {
+  const userDataDir = newUserDataDir()
+  await writeFile(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, settings: {} }))
+  const { app, window: page } = await launchApp(userDataDir, {
+    TDC_TWITCH_ENDPOINTS: JSON.stringify(twitchEndpoints(twitch.url))
+  })
+  try {
+    await signIn(page)
+    const ui = page.getByTestId('next-ui')
+    await ui.getByRole('link', { name: 'Library' }).click()
+    const views = ui.getByRole('group', { name: 'View' })
+    await views.getByRole('button', { name: 'Drops' }).click()
+    const items = ui.getByTestId('gallery-item')
+    await expect(items.first()).toBeVisible({ timeout: 15_000 })
+    const everything = await items.count()
+
+    // Up close: what it is, and when it was claimed. Escape closes it.
+    await items.first().click()
+    const viewer = ui.getByRole('dialog')
+    await expect(
+      viewer.getByRole('list', { name: 'Claimed' }).getByRole('listitem')
+    ).not.toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(viewer).toHaveCount(0)
+
+    // Search, then group by game.
+    await ui.getByRole('searchbox', { name: 'Search drops' }).fill('zzzz')
+    await expect(ui.getByText('No drops match.')).toBeVisible()
+    await ui.getByRole('searchbox', { name: 'Search drops' }).fill('')
+    await ui
+      .getByRole('group', { name: 'Group drops by' })
+      .getByRole('button', { name: 'Game' })
+      .click()
+    await expect(items).toHaveCount(everything)
+
+    // The view stays while moving to a game, which shows only its own drops, and back again.
+    await ui
+      .getByRole('navigation', { name: 'Library' })
+      .getByRole('link', { name: /^Overwatch/ })
+      .click()
+    await expect(views.getByRole('button', { name: 'Drops' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    await expect.poll(() => items.count()).toBeLessThan(everything)
+    await views.getByRole('button', { name: 'Campaigns' }).click()
+    await expect(page.getByRole('row', { name: new RegExp(OVERWATCH.name) })).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})

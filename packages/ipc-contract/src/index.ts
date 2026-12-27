@@ -38,10 +38,11 @@ export {
 export { AuthStateView, SignInMethod } from './auth'
 export { GameSearchResult, SearchGamesInput } from './games'
 export { eventChannels, isEventChannel, type EventChannel, type EventPayload } from './events'
-export { IMAGE_ORIGIN, IMAGE_SCHEME, imageSrc } from './images'
+export { IMAGE_ORIGIN, IMAGE_SCHEME, imageSrc, VIDEO_ORIGIN, VIDEO_SCHEME } from './images'
 export {
   CampaignView,
   ChannelView,
+  CollectedDropView,
   DropView,
   KnownGameView,
   MinerView,

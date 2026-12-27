@@ -4,3 +4,7 @@ export const IMAGE_ORIGIN = `${IMAGE_SCHEME}://cache`
 
 /** The cached-image URL for a remote image, for an <img src>. Main decides what it serves. */
 export const imageSrc = (url: string): string => `${IMAGE_ORIGIN}/?url=${encodeURIComponent(url)}`
+
+/** Saved videos of claimed items (`CollectedDropView.videoUrl`), served by main. */
+export const VIDEO_SCHEME = 'tdc-video'
+export const VIDEO_ORIGIN = `${VIDEO_SCHEME}://items`

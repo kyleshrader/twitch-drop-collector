@@ -587,3 +587,21 @@ One entry per decision: date, decision, alternatives considered, reason. Newest 
 - The Twitch API page shows the last 30 days: the share of requests Twitch answered, a square per day, and when it was probably down. Kept in `api-health.json` (`apps/desktop/src/main/api-issues/api-health.ts`). Failures that a retry didn't get past, at most 15 minutes apart and spanning at least a minute, are one outage. This computer being offline isn't counted, and neither are an ended session or rate limiting.
 - One request that fails with "service error" forever, while others work, would show there as an ongoing outage naming that request, not as an API issue.
 - Left as they are: the progress check that can put the miner in its error state for one bad answer (it recovers by itself), the Upcoming section (Twitch no longer lists campaigns early, but it may again), and the hourly reload.
+
+## 2026-12-27 · The Library's Drops view; History's New, Claimed and Missed views
+
+- The Library has two views, for every game and on each game's page: Campaigns (as before) and Drops, a gallery of every claimed drop with its picture. The view is part of the address (`#/library/drops`, `#/library/<id>/drops`), so it stays while moving between games.
+- `library:collected` returns the claim history plus drops the saved campaigns show as claimed without a time. A claim without a picture takes it from its campaign's copy, or from another claim of the same item when that item has only one picture.
+- Repeats are one tile with a count. An item is a game, a name and a picture: games reuse names such as "2 Hour Reward" for different things. Clicking a tile shows the picture larger, with each campaign it came from and when it was claimed.
+- The gallery follows the sidebar's search and filters, has its own search, and groups by date (of the latest claim) or game.
+- History's Show control has New, Claimed, Missed and Completed as views of their own. Missed and Completed are strictly those outcomes: partly claimed campaigns, and ones the account couldn't earn, stay under Campaigns. The totals for completed and missed campaigns open the matching view, so their counts agree with the list.
+
+## 2026-12-27 · Item views: videos of claimed Rust items
+
+- The gallery shows a video of a claimed item turning, when the game's official site has one. Each game is a file in `apps/desktop/src/main/item-views/` (its page, its video host, how to read the page), listed in `sources.ts`. Rust is the first.
+- Rust has no official 3D models or viewer. Facepunch's drops page (twitch.facepunch.com) has a short looping MP4 of each skin in the current round. Community copies of the game's files aren't used: they aren't official, and showing them would need a 3D renderer.
+- The page lists only the current round, so the app saves each video when it's claimed and keeps it (`item-views/` in the user data folder, not part of the image cache's cleanup). The December 2026 team round, already off the page, is listed in `rust.ts`: its videos are still on Facepunch's server.
+- A site is contacted only when the user has claimed one of its game's items and has no video of it. The page is read at most every 12 hours for the same items, and only for claims from the last 30 days; a site that couldn't be reached is tried again after 5 minutes. Videos come only from the source's own host, up to 10 MB, and must be MP4 files.
+- Items are matched by name: the same words, or all the words of one name inside the other ("Team hJune" for "Team hJune Turret"). A name that fits several items gets no video.
+- Main serves the saved files on `tdc-video://` (the only `media-src` in the content policy), with ranges so they loop. Video is still, with controls, when the system asks for reduced motion.
+- `TDC_ITEM_VIEWS_ORIGIN` points tests at a mock site; ignored in packaged builds.

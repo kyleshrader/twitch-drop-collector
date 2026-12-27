@@ -50,6 +50,7 @@ export function NextApp(): ReactNode {
           games={miner?.games}
           gameId={r.gameId}
           group={r.group}
+          view={r.view}
         />
       )
     }

@@ -1,6 +1,15 @@
 import type { HistoryEntryView } from '@tdc/ipc-contract'
 import { describe, expect, it } from 'vitest'
-import { byDay, daysAgo, gameOf, inScope, rangeStart, totalsOf, visibleEntries } from './history'
+import {
+  byDay,
+  daysAgo,
+  gameOf,
+  inScope,
+  rangeStart,
+  totalsOf,
+  visibleEntries,
+  type HistoryFilter
+} from './history'
 
 const local = (y: number, m: number, d: number, h = 12, min = 0): number =>
   new Date(y, m - 1, d, h, min).getTime()
@@ -64,6 +73,59 @@ describe('the History page', () => {
     expect(inScope(entries, { ...q, range: 'all', game: 'Rust' })).toHaveLength(2)
     expect(visibleEntries(entries, { ...q, filter: 'watching' }).map((e) => e.kind)).toEqual([
       'watch'
+    ])
+  })
+
+  it('lists new campaigns, claimed drops and missed campaigns each on their own', () => {
+    const found = (kind: 'new' | 'newGame', t: number): HistoryEntryView => ({
+      kind,
+      id: `${kind}:${t}`,
+      at: iso(t),
+      game: 'Rust',
+      campaigns: [{ id: 'c', name: 'Rust Week' }]
+    })
+    const started: HistoryEntryView = {
+      kind: 'started',
+      id: 'started',
+      at: iso(NOW),
+      game: 'Rust',
+      campaignId: 'c',
+      campaign: 'Rust Week'
+    }
+    const entries = [
+      found('new', NOW),
+      found('newGame', NOW),
+      started,
+      claim(NOW),
+      watch(NOW, 5),
+      ended(NOW, 'completed'),
+      ended(NOW, 'partial'),
+      ended(NOW, 'missed'),
+      ended(NOW, 'notEarnable')
+    ]
+    const view = (filter: HistoryFilter): string[] =>
+      visibleEntries(entries, { range: '7d', text: '', now: NOW, filter }).map((e) =>
+        e.kind === 'ended' ? e.outcome : e.kind
+      )
+    expect(view('new')).toEqual(['new', 'newGame'])
+    expect(view('claimed')).toEqual(['claim'])
+    expect(view('missed')).toEqual(['missed'])
+    expect(view('completed')).toEqual(['completed'])
+    expect(view('campaigns')).toEqual([
+      'new',
+      'newGame',
+      'started',
+      'completed',
+      'partial',
+      'missed',
+      'notEarnable'
+    ])
+    expect(view('all')).toHaveLength(entries.length)
+    const totals = totalsOf(entries)
+    expect([totals.drops, totals.completed, totals.missed]).toEqual([
+      view('claimed').length,
+      view('completed').length,
+      view('missed').length
     ])
   })
 

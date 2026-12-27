@@ -29,9 +29,16 @@ import {
   type Queue
 } from '@tdc/core'
 import { createRateLimiter, systemClock, type Logger } from '@tdc/kernel'
-import type { CampaignView, GameSearchResult, HistoryView, MinerView } from '@tdc/ipc-contract'
+import type {
+  CampaignView,
+  CollectedDropView,
+  GameSearchResult,
+  HistoryView,
+  MinerView
+} from '@tdc/ipc-contract'
 import type { Storage } from '@tdc/storage'
 import { buildHistory } from '../history/history'
+import { collectedDrops } from './collected'
 import { createGameInfoService } from './game-info'
 import { pastCampaigns, snapshotOf } from './past-campaigns'
 import { campaignView, queueView, toMinerView, withGameInfo, type ViewHistory } from './views'
@@ -44,6 +51,8 @@ const WATCH_TICK_MS = 60_000
 const SNAPSHOT_EVERY_MS = 10 * 60_000
 /** The History page lists at most this many claims. */
 const MAX_HISTORY_CLAIMS = 5000
+/** The Library shows every claim; this only bounds a damaged database. */
+const MAX_COLLECTED = 100_000
 /** How often saved game info is checked for games due a look-up (game-info.ts says when). */
 const GAME_INFO_REFRESH_MS = 6 * 60 * 60 * 1000
 
@@ -71,6 +80,8 @@ export interface MiningRuntime {
   history(): HistoryView
   /** Campaigns Twitch no longer lists, as last saved, for the Library. */
   pastCampaigns(): CampaignView[]
+  /** Every claimed drop, for the Library's gallery. */
+  collected(): CollectedDropView[]
   stop(): Promise<void>
 }
 
@@ -571,6 +582,18 @@ export function createMiningRuntime(deps: {
         pastCampaigns(storage.snapshots.all(), new Set(inventory.campaigns().map((c) => c.id))),
         gameInfo.known()
       ),
+    collected: () => {
+      const now = clock.now()
+      const current = inventory.campaigns()
+      return collectedDrops({
+        claims: storage.claims.recent(MAX_COLLECTED),
+        campaigns: [
+          ...current.map((c) => campaignView(c, now, historyNow())),
+          ...pastCampaigns(storage.snapshots.all(), new Set(current.map((c) => c.id)))
+        ],
+        names: new Map(storage.seen.all().map((s) => [s.id, s.name]))
+      })
+    },
     history: () =>
       buildHistory({
         claims: storage.claims.recent(MAX_HISTORY_CLAIMS),

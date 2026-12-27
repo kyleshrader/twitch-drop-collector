@@ -8,6 +8,7 @@ import type {
   AppInfo,
   AuthStateView,
   CampaignView,
+  CollectedDropView,
   GameSearchResult,
   HistoryView,
   MinerView,
@@ -39,6 +40,7 @@ export function createInvokeHandlers(deps: {
     checkApi(only?: string): Promise<ApiCallOutcome[]>
     history(): HistoryView
     pastCampaigns(): CampaignView[]
+    collected(): CollectedDropView[]
   }
   apiIssues: Pick<ApiIssueLog, 'view' | 'get' | 'dismiss' | 'report'>
   apiHealth: Pick<ApiHealth, 'view'>
@@ -117,6 +119,7 @@ export function createInvokeHandlers(deps: {
     },
     'history:get': (): HistoryView => miner.history(),
     'library:pastCampaigns': (): CampaignView[] => miner.pastCampaigns(),
+    'library:collected': (): CollectedDropView[] => miner.collected(),
     'updates:getState': (): UpdateView => updates.view(),
     'updates:check': (): Promise<UpdateView> => updates.check({ manual: true }),
     // Returns once the download starts; progress and the ready state arrive as events.

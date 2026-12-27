@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest'
+import { parseRoute, routeHref, type Route } from './router'
+
+describe('Library addresses', () => {
+  it.each<[string, Route]>([
+    ['#/library', { page: 'library' }],
+    ['#/library/drops', { page: 'library', view: 'drops' }],
+    ['#/library/263490', { page: 'library', gameId: '263490' }],
+    ['#/library/263490/drops', { page: 'library', gameId: '263490', view: 'drops' }],
+    ['#/library/name%3Adrops', { page: 'library', gameId: 'name:drops' }],
+    ['#/library/group/priority', { page: 'library', group: 'priority' }],
+    ['#/library/group/priority/drops', { page: 'library', group: 'priority', view: 'drops' }]
+  ])('%s', (hash, route) => {
+    expect(parseRoute(hash)).toEqual(route)
+    expect(routeHref(route)).toBe(hash)
+  })
+
+  it('still opens the Drops page', () => {
+    expect(parseRoute('#/drops')).toEqual({ page: 'drops' })
+    expect(parseRoute('#/drops/abc')).toEqual({ page: 'drops', target: 'abc' })
+  })
+})

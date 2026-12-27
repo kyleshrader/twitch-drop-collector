@@ -32,8 +32,20 @@ At most 5000 entries go to the page.
 ## The page
 
 - **Range:** 7 days, 30 days (the default), 90 days or All time, counted from midnight, so 7 days is today and the six days before. Each device remembers the choice. A watch session that ran into the range counts.
-- **Totals** for the range: drops claimed, time watched, campaigns completed and campaigns missed, each with a line of context. Clicking a total shows only that kind of entry. Clicking it again shows everything.
-- **Show:** Everything, Claims, Watching, Campaigns (new, started and ended), or Library & app (new games, list changes, links, pauses and updates).
+- **Totals** for the range: drops claimed, time watched, campaigns completed and campaigns missed, each with a line of context. Clicking a total picks its view (Claimed, Watching, Completed, Missed). Clicking it again shows everything.
+- **Show** picks one view. Each has its own message when the range has nothing for it.
+
+| View          | Lists                                                                                              |
+| ------------- | -------------------------------------------------------------------------------------------------- |
+| Everything    | All entries.                                                                                       |
+| New           | New campaigns, including those of a game new in the Library.                                       |
+| Claimed       | Claimed drops.                                                                                     |
+| Missed        | Campaigns that ended with nothing claimed, though the account could earn them.                     |
+| Completed     | Campaigns that ended with every drop claimed.                                                      |
+| Watching      | Watch sessions.                                                                                    |
+| Campaigns     | New (new games included), started and every ended campaign, so also partly claimed and not linked. |
+| Library & app | New games, list changes, links, pauses and updates.                                                |
+
 - **Search** (Ctrl+F) by game, campaign, drop, reward or channel. Every word must match.
 - **Games** beside the timeline, by time watched (or drops claimed when nothing was watched), with a bar each. Clicking one shows only that game; its chip in the toolbar undoes it. Narrower than 1000 px, the list goes under the timeline.
 - **Days:** a heading per day ("Today · 10 November", "Yesterday", the weekday this week, then the full date) that stays in view while scrolling, with the day's drops and time watched. A session belongs to the day it started.

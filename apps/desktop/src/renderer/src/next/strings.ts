@@ -309,7 +309,26 @@ export const strings = {
     linkOnTwitch: 'Link account on Twitch',
     noLinkNeeded: 'No link needed',
     viewOnTwitch: 'View on Twitch',
-    campaignsHeading: 'Campaigns',
+    viewLabel: 'View',
+    views: { campaigns: 'Campaigns', drops: 'Drops' },
+    gallery: {
+      none: 'No drops claimed yet.',
+      noMatch: 'No drops match.',
+      search: 'Search drops',
+      sortLabel: 'Group drops by',
+      sorts: { newest: 'Date', game: 'Game' },
+      items: (n: number): string => plural(n, 'item', 'items'),
+      count: (items: number, claims: number): string =>
+        claims > items
+          ? `${plural(items, 'item', 'items')}, ${claims} claimed`
+          : plural(items, 'item', 'items'),
+      times: (n: number): string => `Claimed ${n} times`,
+      hasVideo: 'Has a video',
+      videoOf: (name: string): string => `Video of ${name}`,
+      claims: 'Claimed',
+      noDate: 'Date unknown',
+      close: 'Close'
+    },
     columns: {
       status: 'Status',
       campaign: 'Campaign',
@@ -405,7 +424,10 @@ export const strings = {
     filterLabel: 'Show',
     filters: {
       all: 'Everything',
-      claims: 'Claims',
+      new: 'New',
+      claimed: 'Claimed',
+      missed: 'Missed',
+      completed: 'Completed',
       watching: 'Watching',
       campaigns: 'Campaigns',
       library: 'Library & app'
@@ -480,6 +502,16 @@ export const strings = {
     showFewerGames: 'Show fewer',
     empty: 'No activity yet.',
     noMatch: 'Nothing matches these filters.',
+    noneInRange: {
+      all: 'No activity in this range.',
+      new: 'No new campaigns in this range.',
+      claimed: 'No drops claimed in this range.',
+      missed: 'No missed campaigns in this range.',
+      completed: 'No completed campaigns in this range.',
+      watching: 'Nothing watched in this range.',
+      campaigns: 'No campaign activity in this range.',
+      library: 'No Library or app changes in this range.'
+    },
     clearFilters: 'Clear filters',
     showMore: (n: number): string => `Show ${n} more`,
     starts: (running: number): string =>

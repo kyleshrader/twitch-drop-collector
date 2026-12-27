@@ -10,6 +10,19 @@ const Override = z.strictObject({
 })
 
 /**
+ * Where item views are fetched from instead of the games' sites (TDC_ITEM_VIEWS_ORIGIN), so
+ * end-to-end tests never contact them. Ignored in packaged builds.
+ */
+export function itemViewUrl(
+  url: string,
+  env: Readonly<Record<string, string | undefined>>,
+  isPackaged: boolean
+): string {
+  const origin = env['TDC_ITEM_VIEWS_ORIGIN']
+  return origin && !isPackaged ? new URL(new URL(url).pathname, origin).href : url
+}
+
+/**
  * Twitch endpoints, optionally overridden by TDC_TWITCH_ENDPOINTS (JSON) so end-to-end tests can
  * use a mock Twitch. The override is ignored in packaged builds.
  */

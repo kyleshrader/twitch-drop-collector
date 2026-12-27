@@ -81,6 +81,18 @@ export function remoteImageUrl(requestUrl: string, imageOrigin: string): string 
   return IMAGE_HOST.test(remote.hostname) ? remote.href : null
 }
 
+/** The part of a file a Range header asks for; null for all of it (no range, or not one to serve). */
+export function byteRange(
+  header: string | null,
+  size: number
+): { start: number; end: number } | null {
+  const match = /^bytes=(\d+)-(\d*)$/.exec(header ?? '')
+  if (!match) return null
+  const start = Number(match[1])
+  const end = Math.min(match[2] ? Number(match[2]) : size - 1, size - 1)
+  return start <= end ? { start, end } : null
+}
+
 /** Maps an app:// request path onto a file inside rendererDir, or null if it escapes it. */
 export function resolveRendererPath(rendererDir: string, pathname: string): string | null {
   let decoded: string

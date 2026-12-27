@@ -1,12 +1,18 @@
 // The Library: every game in the user's campaigns, grouped and searchable, and a page per game.
 // Games and their grouping come from library.ts; this file only draws them.
-import { imageSrc, type CampaignView, type KnownGameView } from '@tdc/ipc-contract'
+import {
+  imageSrc,
+  type CampaignView,
+  type CollectedDropView,
+  type KnownGameView
+} from '@tdc/ipc-contract'
 import { useId, useState, type ReactNode } from 'react'
 import { huesOf } from '../art'
 import {
   MIN_SEARCH,
   searchedGames,
   useGameList,
+  useCollected,
   useGameSearch,
   useNow,
   useOpenExternal,
@@ -19,7 +25,7 @@ import { DropList, ExpandButton } from '../DropList'
 import { fullDate, shortDate } from '../format'
 import { icons, type Icon as IconType } from '../icons'
 import { Cover, ListControl, Popover } from '../parts'
-import { routeHref } from '../router'
+import { navigate, routeHref, type Route } from '../router'
 import { strings } from '../strings'
 import ui from '../ui.module.css'
 import {
@@ -42,6 +48,7 @@ import {
   type LibraryGame,
   type Sorting
 } from './library'
+import { Gallery } from './Gallery'
 import styles from './Pages.module.css'
 
 const t = strings.library
@@ -79,6 +86,7 @@ const {
   gameBar,
   label,
   gameBody,
+  viewBar,
   tableWrap,
   table,
   status: statusClass,
@@ -111,7 +119,8 @@ const {
   empty,
   muted,
   grow,
-  selectable
+  selectable,
+  segmented
 } = ui
 
 const FILTER_ICONS: Record<Filter, IconType> = {
@@ -124,6 +133,31 @@ const FILTER_ICONS: Record<Filter, IconType> = {
 const summaryOf = (g: LibraryGame): string => {
   const { counts, unlisted } = breakdown(g)
   return t.breakdown(g.seen, counts, unlisted)
+}
+
+type View = 'campaigns' | 'drops'
+type LibraryRoute = Extract<Route, { page: 'library' }>
+const VIEWS: readonly View[] = ['campaigns', 'drops']
+/** The view, as it goes in an address: the campaigns are the default. */
+const inView = (view: View): Pick<LibraryRoute, 'view'> => (view === 'drops' ? { view } : {})
+
+/** Campaigns or claimed drops, for the whole Library or one game. */
+function ViewSwitch(props: { view: View; route: LibraryRoute }): ReactNode {
+  const { view, route } = props
+  return (
+    <div className={segmented} role="group" aria-label={t.viewLabel} data-keys="row">
+      {VIEWS.map((v) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={view === v}
+          onClick={() => navigate({ ...route, ...inView(v) })}
+        >
+          {t.views[v]}
+        </button>
+      ))}
+    </div>
+  )
 }
 
 /** A campaign's row in the game's table, and its drops below it when expanded. */
@@ -213,8 +247,13 @@ function PriorityRank(props: { game: string }): ReactNode {
   )
 }
 
-function GamePage(props: { game: LibraryGame | undefined; now: number }): ReactNode {
-  const { game, now } = props
+function GamePage(props: {
+  game: LibraryGame | undefined
+  view: View
+  drops: readonly CollectedDropView[] | undefined
+  now: number
+}): ReactNode {
+  const { game, view, drops, now } = props
   const { listOf, setList } = useGameList()
   const openExternal = useOpenExternal()
   if (!game) {
@@ -233,7 +272,7 @@ function GamePage(props: { game: LibraryGame | undefined; now: number }): ReactN
         <div className={shade} />
         <a
           className={`${btn} ${btnSmall} ${glass} ${backLink}`}
-          href={routeHref({ page: 'library' })}
+          href={routeHref({ page: 'library', ...inView(view) })}
         >
           <Icon.back />
           {t.back}
@@ -289,9 +328,22 @@ function GamePage(props: { game: LibraryGame | undefined; now: number }): ReactN
         </button>
       </div>
       <div className={gameBody}>
-        <h3>{t.campaignsHeading}</h3>
-        {game.campaigns.length === 0 && <p className={muted}>{t.noCampaigns}</p>}
-        <div className={tableWrap} hidden={game.campaigns.length === 0}>
+        <div className={viewBar}>
+          <ViewSwitch view={view} route={{ page: 'library', gameId: game.id }} />
+        </div>
+        {view === 'drops' && (
+          <Gallery
+            drops={drops}
+            games={new Set([game.name])}
+            oneGame
+            gameIdOf={() => undefined}
+            now={now}
+          />
+        )}
+        {view === 'campaigns' && game.campaigns.length === 0 && (
+          <p className={muted}>{t.noCampaigns}</p>
+        )}
+        <div className={tableWrap} hidden={view === 'drops' || game.campaigns.length === 0}>
           <table className={table}>
             <thead>
               <tr>
@@ -308,7 +360,7 @@ function GamePage(props: { game: LibraryGame | undefined; now: number }): ReactN
             </tbody>
           </table>
         </div>
-        {game.seen > game.campaigns.length && (
+        {view === 'campaigns' && game.seen > game.campaigns.length && (
           <p className={footnote}>{t.historyNote(game.seen - game.campaigns.length)}</p>
         )}
       </div>
@@ -317,12 +369,17 @@ function GamePage(props: { game: LibraryGame | undefined; now: number }): ReactN
 }
 
 /** A game's row in the sidebar. */
-function SideGame(props: { game: LibraryGame; current: boolean; count?: boolean }): ReactNode {
-  const { game: g, current, count = true } = props
+function SideGame(props: {
+  game: LibraryGame
+  current: boolean
+  view: View
+  count?: boolean
+}): ReactNode {
+  const { game: g, current, view, count = true } = props
   return (
     <a
       className={sideGame}
-      href={routeHref({ page: 'library', gameId: g.id })}
+      href={routeHref({ page: 'library', gameId: g.id, ...inView(view) })}
       aria-current={current ? 'page' : undefined}
     >
       <Cover game={g.name} url={g.boxArtUrl} size="" />
@@ -341,10 +398,11 @@ function SideGroup(props: {
   group: GameGroup
   gameId: string | undefined
   current: boolean
+  view: View
   collapsed: boolean
   onToggle: () => void
 }): ReactNode {
-  const { group, gameId, current, collapsed, onToggle } = props
+  const { group, gameId, current, view, collapsed, onToggle } = props
   const listId = useId()
   const name = t.headings[group.key]
   return (
@@ -362,7 +420,7 @@ function SideGroup(props: {
         </button>
         <a
           className={groupLink}
-          href={routeHref({ page: 'library', group: group.key })}
+          href={routeHref({ page: 'library', group: group.key, ...inView(view) })}
           aria-current={current ? 'page' : undefined}
         >
           {name} <span>({group.games.length})</span>
@@ -370,7 +428,7 @@ function SideGroup(props: {
       </div>
       <div id={listId} hidden={collapsed}>
         {group.games.map((g) => (
-          <SideGame key={g.id} game={g} current={gameId === g.id} />
+          <SideGame key={g.id} game={g} view={view} current={gameId === g.id} />
         ))}
       </div>
     </div>
@@ -425,8 +483,10 @@ export function LibraryPage(props: {
   gameId: string | undefined
   /** Show only this heading's games. */
   group: string | undefined
+  view: 'drops' | undefined
 }): ReactNode {
-  const { campaigns, seenByGame, gameId, group: shownGroup } = props
+  const { campaigns, seenByGame, gameId, group: shownGroup, view = 'campaigns' } = props
+  const drops = useCollected(view === 'drops')
   // Saved info first; this session's searches fill in games not saved yet.
   const known = new Map<string, KnownGameView>([
     ...searchedGames,
@@ -459,6 +519,12 @@ export function LibraryPage(props: {
     .map(({ name, ...info }) => gameFromName(name, info))
   const searched = q.length >= MIN_SEARCH
   const shelves = shownGroup ? groups.filter((g) => g.key === shownGroup) : groups
+  // The gallery follows the sidebar: its search and filters, or one heading's games.
+  const narrowed = q !== '' || filters.size > 0 || shownGroup !== undefined
+  const shownGames = narrowed
+    ? new Set(shelves.flatMap((group) => group.games.map((g) => g.name)))
+    : undefined
+  const idByName = new Map(all.map((g) => [g.name, g.id]))
   const nothing = groups.length === 0 && found.length === 0 && !(searched && twitch.searching)
 
   return (
@@ -467,7 +533,7 @@ export function LibraryPage(props: {
         <div className={sideTop}>
           <a
             className={sideHome}
-            href={routeHref({ page: 'library' })}
+            href={routeHref({ page: 'library', ...inView(view) })}
             aria-current={gameId || shownGroup ? undefined : 'page'}
           >
             <Icon.home />
@@ -568,6 +634,7 @@ export function LibraryPage(props: {
               group={group}
               gameId={gameId}
               current={!gameId && shownGroup === group.key}
+              view={view}
               collapsed={collapsed.has(group.key)}
               onToggle={() => setCollapsed((was) => toggled(was, group.key))}
             />
@@ -582,7 +649,7 @@ export function LibraryPage(props: {
               {twitch.searching && found.length === 0 && <div className={note}>{t.searching}</div>}
               {twitch.failed && <div className={note}>{t.searchFailed}</div>}
               {found.map((g) => (
-                <SideGame key={g.id} game={g} current={gameId === g.id} count={false} />
+                <SideGame key={g.id} game={g} view={view} current={gameId === g.id} count={false} />
               ))}
             </div>
           )}
@@ -590,15 +657,29 @@ export function LibraryPage(props: {
       </aside>
       <div className={libraryMain}>
         {gameId ? (
-          <GamePage game={findGame(all, gameId, known)} now={now} />
+          <GamePage game={findGame(all, gameId, known)} view={view} drops={drops} now={now} />
         ) : (
           <div className={home}>
-            {shelves.length === 0 && found.length === 0 && (
+            <div className={viewBar}>
+              <ViewSwitch
+                view={view}
+                route={{ page: 'library', ...(shownGroup ? { group: shownGroup } : {}) }}
+              />
+            </div>
+            {view === 'drops' && (
+              <Gallery
+                drops={drops}
+                {...(shownGames ? { games: shownGames } : {})}
+                gameIdOf={(name) => idByName.get(name)}
+                now={now}
+              />
+            )}
+            {view === 'campaigns' && shelves.length === 0 && found.length === 0 && (
               <div className={empty} style={{ marginTop: 20 }}>
                 {t.noMatch}
               </div>
             )}
-            {shelves.map((group) => (
+            {(view === 'campaigns' ? shelves : []).map((group) => (
               <Shelf
                 key={group.key}
                 label={t.headings[group.key]}
@@ -606,7 +687,7 @@ export function LibraryPage(props: {
                 listOf={listOf}
               />
             ))}
-            {!shownGroup && found.length > 0 && (
+            {view === 'campaigns' && !shownGroup && found.length > 0 && (
               <Shelf label={t.onTwitch} games={found} note={t.onTwitchNote} listOf={listOf} />
             )}
           </div>

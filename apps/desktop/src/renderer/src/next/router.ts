@@ -5,7 +5,8 @@ import { useEffect, useSyncExternalStore } from 'react'
 export type Route =
   /** `target`: a campaign or drop id to scroll to (from a notification). */
   | { page: 'drops'; target?: string }
-  | { page: 'library'; gameId?: string; group?: string }
+  /** `view: 'drops'` shows claimed drops as a gallery instead of the campaigns. */
+  | { page: 'library'; gameId?: string; group?: string; view?: 'drops' }
   | { page: 'history' }
   | { page: 'settings' }
   | { page: 'updates' }
@@ -13,11 +14,15 @@ export type Route =
   | { page: 'twitchApi'; issueId?: string }
 
 export function parseRoute(hash: string): Route {
-  const [page, id, group] = hash.replace(/^#\/?/, '').split('/')
+  const parts = hash.replace(/^#\/?/, '').split('/')
+  // A Library address ends in /drops for the gallery: #/library/drops, #/library/<id>/drops.
+  const view = parts[0] === 'library' && parts.length > 1 && parts.at(-1) === 'drops'
+  const [page, id, group] = view ? parts.slice(0, -1) : parts
   if (page === 'library') {
     // #/library/group/<key> shows one heading's games; #/library/<id> shows one game.
-    if (id === 'group' && group) return { page, group: decodeURIComponent(group) }
-    return id ? { page, gameId: decodeURIComponent(id) } : { page }
+    const shown = view ? { view: 'drops' as const } : {}
+    if (id === 'group' && group) return { page, group: decodeURIComponent(group), ...shown }
+    return id ? { page, gameId: decodeURIComponent(id), ...shown } : { page, ...shown }
   }
   if (page === 'settings' || page === 'updates' || page === 'history') return { page }
   if (page === 'twitch-api') {
@@ -31,14 +36,14 @@ export function routeHref(route: Route): string {
   if (route.page === 'twitchApi') {
     return route.issueId ? `#/twitch-api/${encodeURIComponent(route.issueId)}` : '#/twitch-api'
   }
-  if (route.page === 'library' && route.gameId) {
-    return `#/library/${encodeURIComponent(route.gameId)}`
+  if (route.page === 'library') {
+    const end = route.view === 'drops' ? '/drops' : ''
+    if (route.gameId) return `#/library/${encodeURIComponent(route.gameId)}${end}`
+    if (route.group) return `#/library/group/${encodeURIComponent(route.group)}${end}`
+    return `#/library${end}`
   }
   if (route.page === 'drops' && route.target) {
     return `#/drops/${encodeURIComponent(route.target)}`
-  }
-  if (route.page === 'library' && route.group) {
-    return `#/library/group/${encodeURIComponent(route.group)}`
   }
   return `#/${route.page}`
 }

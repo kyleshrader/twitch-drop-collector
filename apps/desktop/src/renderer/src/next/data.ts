@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
   CampaignView,
+  CollectedDropView,
   GameSearchResult,
   SettingsPatchInput,
   SettingsView
@@ -150,6 +151,16 @@ export function usePastCampaigns(): readonly CampaignView[] {
   return past.data ?? NO_CAMPAIGNS
 }
 const NO_CAMPAIGNS: readonly CampaignView[] = []
+
+/** Every claimed drop, while the gallery is shown; undefined until it's read. */
+export function useCollected(enabled: boolean): readonly CollectedDropView[] | undefined {
+  return useQuery({
+    queryKey: ['collected'],
+    queryFn: () => invoke('library:collected'),
+    refetchInterval: 60_000,
+    enabled
+  }).data
+}
 
 /** Shortest search that asks Twitch; one letter matches too much to be useful. */
 export const MIN_SEARCH = 2

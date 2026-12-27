@@ -7,6 +7,7 @@ import {
   isSafeExternalUrl,
   isSameOrigin,
   mainWindowOptions,
+  byteRange,
   remoteImageUrl,
   resolveRendererPath
 } from './policy'
@@ -134,6 +135,19 @@ describe('remoteImageUrl', () => {
     expect(remoteImageUrl(`tdc-image://cache/x?url=${remote}`, origin)).toBeNull()
     expect(remoteImageUrl(`app://cache/?url=${remote}`, origin)).toBeNull()
     expect(remoteImageUrl(`${origin}/`, origin)).toBeNull()
+  })
+})
+
+describe('byteRange', () => {
+  it.each([
+    ['bytes=0-', { start: 0, end: 99 }],
+    ['bytes=10-19', { start: 10, end: 19 }],
+    ['bytes=90-500', { start: 90, end: 99 }],
+    ['bytes=100-', null],
+    ['bytes=-5', null],
+    [null, null]
+  ])('%s of 100 bytes', (header, range) => {
+    expect(byteRange(header, 100)).toEqual(range)
   })
 })
 

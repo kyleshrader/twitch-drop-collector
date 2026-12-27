@@ -32,6 +32,21 @@ export const DropView = z.object({
 })
 export type DropView = z.infer<typeof DropView>
 
+/** A drop the user has claimed, for the Library's gallery. */
+export const CollectedDropView = z.object({
+  id: z.string(),
+  name: z.string(),
+  rewards: z.array(z.string()),
+  game: z.string(),
+  campaign: z.string().optional(),
+  imageUrl: z.string().optional(),
+  /** A saved video of the item, as a tdc-video:// address. */
+  videoUrl: z.string().optional(),
+  /** Absent when it was claimed elsewhere and Twitch gave no time. */
+  claimedAt: z.string().optional()
+})
+export type CollectedDropView = z.infer<typeof CollectedDropView>
+
 export const CampaignView = z.object({
   id: z.string(),
   name: z.string(),

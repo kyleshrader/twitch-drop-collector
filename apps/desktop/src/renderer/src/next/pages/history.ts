@@ -5,13 +5,19 @@ import type { HistoryEntryView } from '@tdc/ipc-contract'
 export type HistoryRange = '7d' | '30d' | '90d' | 'all'
 export const HISTORY_RANGES: readonly HistoryRange[] = ['7d', '30d', '90d', 'all']
 /**
- * What the page shows: everything, or one kind. Campaigns: new, started and ended ones. Library:
- * new games, list changes and linked accounts, and the app's own pauses and updates.
+ * The page's views. New: campaigns that turned up, a new game's included. Claimed: drops.
+ * Completed and missed: ended campaigns with every drop claimed, or none though the account could
+ * earn them. Campaigns: every campaign entry, so also started, partly claimed and not earnable
+ * ones. Library: new games, list changes and linked accounts, and the app's own pauses and updates.
  */
-export type HistoryFilter = 'all' | 'claims' | 'watching' | 'campaigns' | 'library'
+export type HistoryFilter =
+  'all' | 'new' | 'claimed' | 'missed' | 'completed' | 'watching' | 'campaigns' | 'library'
 export const HISTORY_FILTERS: readonly HistoryFilter[] = [
   'all',
-  'claims',
+  'new',
+  'claimed',
+  'missed',
+  'completed',
   'watching',
   'campaigns',
   'library'
@@ -33,12 +39,26 @@ export function rangeStart(range: HistoryRange, now: number): number {
   return start.getTime()
 }
 
-const kindsOf: Readonly<Record<HistoryFilter, readonly HistoryEntryView['kind'][]>> = {
-  all: ['claim', 'watch', 'ended', 'new', 'started', 'newGame', 'list', 'linked', 'app'],
-  claims: ['claim'],
-  watching: ['watch'],
-  campaigns: ['ended', 'new', 'started'],
-  library: ['newGame', 'list', 'linked', 'app']
+type Entry = HistoryEntryView
+const of =
+  (...kinds: Entry['kind'][]) =>
+  (e: Entry): boolean =>
+    kinds.includes(e.kind)
+const endedAs =
+  (outcome: 'completed' | 'missed') =>
+  (e: Entry): boolean =>
+    e.kind === 'ended' && e.outcome === outcome
+
+/** Which entries each view lists. */
+const inView: Readonly<Record<HistoryFilter, (e: Entry) => boolean>> = {
+  all: () => true,
+  new: of('new', 'newGame'),
+  claimed: of('claim'),
+  missed: endedAs('missed'),
+  completed: endedAs('completed'),
+  watching: of('watch'),
+  campaigns: of('ended', 'new', 'newGame', 'started'),
+  library: of('newGame', 'list', 'linked', 'app')
 }
 
 /** The game an entry is about (app events have none). */
@@ -82,13 +102,12 @@ export function inScope(
   )
 }
 
-/** What the list shows: the entries in scope, of the filter's kinds. */
+/** What the list shows: the entries in scope that belong to the view. */
 export function visibleEntries(
   entries: readonly HistoryEntryView[],
   q: HistoryQuery
 ): HistoryEntryView[] {
-  const kinds = kindsOf[q.filter]
-  return inScope(entries, q).filter((e) => kinds.includes(e.kind))
+  return inScope(entries, q).filter(inView[q.filter])
 }
 
 export interface GameTotal {

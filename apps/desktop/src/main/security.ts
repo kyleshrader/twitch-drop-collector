@@ -1,11 +1,13 @@
 // App-wide hardening from the Electron security checklist, applied to every webContents.
 import { app, net, protocol, session, shell } from 'electron'
 import { pathToFileURL } from 'node:url'
-import { IMAGE_ORIGIN, IMAGE_SCHEME } from '@tdc/ipc-contract'
+import { IMAGE_ORIGIN, IMAGE_SCHEME, VIDEO_ORIGIN, VIDEO_SCHEME } from '@tdc/ipc-contract'
 import type { ImageCache } from './images/image-cache'
+import type { ItemViews } from './item-views/item-views'
 import {
   APP_HOST,
   APP_SCHEME,
+  byteRange,
   isSafeExternalUrl,
   isSameOrigin,
   remoteImageUrl,
@@ -16,7 +18,8 @@ import {
 export function registerAppSchemes(): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
-    { scheme: IMAGE_SCHEME, privileges: { standard: true, secure: true } }
+    { scheme: IMAGE_SCHEME, privileges: { standard: true, secure: true } },
+    { scheme: VIDEO_SCHEME, privileges: { standard: true, secure: true, stream: true } }
   ])
 }
 
@@ -35,6 +38,29 @@ export function serveImages(cache: ImageCache): void {
         'cache-control': 'private, max-age=86400',
         'x-content-type-options': 'nosniff'
       }
+    })
+  })
+}
+
+/** Serves the saved videos of claimed items from tdc-video://items/<file>. */
+export function serveItemViews(views: ItemViews): void {
+  protocol.handle(VIDEO_SCHEME, async (request) => {
+    const file = isSameOrigin(request.url, VIDEO_ORIGIN)
+      ? new URL(request.url).pathname.slice(1)
+      : ''
+    const body = request.method === 'GET' ? await views.read(file) : undefined
+    if (!body) return new Response(null, { status: 404 })
+    const headers = {
+      'content-type': 'video/mp4',
+      'accept-ranges': 'bytes',
+      'x-content-type-options': 'nosniff'
+    }
+    // A video element asks for parts, to go back to the start when it loops.
+    const range = byteRange(request.headers.get('range'), body.length)
+    if (!range) return new Response(new Uint8Array(body), { headers })
+    return new Response(new Uint8Array(body.subarray(range.start, range.end + 1)), {
+      status: 206,
+      headers: { ...headers, 'content-range': `bytes ${range.start}-${range.end}/${body.length}` }
     })
   })
 }
