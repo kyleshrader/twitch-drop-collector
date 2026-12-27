@@ -352,10 +352,6 @@ export const strings = {
         name: 'Mine badge and emote campaigns',
         note: 'No linked account needed'
       },
-      availableDropsCheck: {
-        name: 'Confirm drops on each channel',
-        note: 'Checks with Twitch before watching, in case a stream’s drops tag is wrong'
-      },
       autoUpdate: {
         name: 'Install updates automatically',
         note: 'Downloads in the background and installs when you quit'
@@ -509,6 +505,30 @@ export const strings = {
     none: 'No problems found.',
     checking: 'Running…',
     issuesHeading: 'Issues',
+    health: {
+      heading: 'Last 30 days',
+      summary: (ok: number, failed: number): string => {
+        if (ok + failed === 0) return 'No requests yet'
+        // Never rounded up to 100% when something failed.
+        const percent = Math.floor((ok / (ok + failed)) * 1000) / 10
+        return `Twitch answered ${percent}% of requests`
+      },
+      status: {
+        ok: 'Healthy',
+        failed: 'Some requests failed',
+        outage: 'Likely outage',
+        none: 'No data'
+      },
+      day: (date: string, status: string, failed: number, total: number): string =>
+        total === 0
+          ? `${date}: ${status}`
+          : `${date}: ${status} (${failed} of ${plural(total, 'request', 'requests')} failed)`,
+      oldest: '30 days ago',
+      today: 'Today',
+      outages: 'Likely outages',
+      since: (start: string): string => `Since ${start}`,
+      ongoing: 'Ongoing'
+    },
     demo: 'Simulate a change',
     demoTip: 'Adds a sample issue. Nothing is sent to Twitch.',
     demoChip: 'Sample',

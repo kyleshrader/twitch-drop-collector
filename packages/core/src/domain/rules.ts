@@ -71,28 +71,19 @@ function canEarnDropWithin(d: Drop, c: Campaign, now: Date, cutoff: Date): boole
 function campaignAllowsChannel(
   c: Campaign,
   ctx: EarnContext,
-  channel: Channel | undefined,
-  ignoreChannelStatus: boolean
+  channel: Channel | undefined
 ): boolean {
   if (!isEligible(c, ctx.preferences) || !isActive(c, ctx.now)) return false
   if (!channel) return true
   if (c.allowedChannels.length > 0 && !c.allowedChannels.some((a) => a.id === channel.id)) {
     return false
   }
-  return ignoreChannelStatus || channel.stream?.game?.id === c.game.id || isSpecialGame(c.game)
+  return channel.stream?.game?.id === c.game.id || isSpecialGame(c.game)
 }
 
 /** Watching `channel` (or anything, if omitted) would progress some drop in this campaign. */
-export function canEarnCampaign(
-  c: Campaign,
-  ctx: EarnContext,
-  channel?: Channel,
-  options: { ignoreChannelStatus?: boolean } = {}
-): boolean {
-  return (
-    campaignAllowsChannel(c, ctx, channel, options.ignoreChannelStatus ?? false) &&
-    c.drops.some((d) => canEarnDrop(d, c, ctx.now))
-  )
+export function canEarnCampaign(c: Campaign, ctx: EarnContext, channel?: Channel): boolean {
+  return campaignAllowsChannel(c, ctx, channel) && c.drops.some((d) => canEarnDrop(d, c, ctx.now))
 }
 
 /** Like canEarnCampaign, but for any time before `cutoff` and without a channel. */
@@ -178,7 +169,7 @@ export function firstEarnableDrop(
   ctx: EarnContext,
   channel?: Channel
 ): Drop | undefined {
-  if (!campaignAllowsChannel(c, ctx, channel, false)) return undefined
+  if (!campaignAllowsChannel(c, ctx, channel)) return undefined
   return c.drops
     .filter((d) => canEarnDrop(d, c, ctx.now))
     .sort((a, b) => remainingMinutes(a) - remainingMinutes(b))[0]
@@ -213,7 +204,7 @@ export function bumpEstimatedMinutes(
   ctx: EarnContext,
   channel?: Channel
 ): { campaign: Campaign; reachedCap: boolean } {
-  if (!campaignAllowsChannel(c, ctx, channel, false)) return { campaign: c, reachedCap: false }
+  if (!campaignAllowsChannel(c, ctx, channel)) return { campaign: c, reachedCap: false }
   let reachedCap = false
   const drops = c.drops.map((d) => {
     if (!canEarnDrop(d, c, ctx.now)) return d

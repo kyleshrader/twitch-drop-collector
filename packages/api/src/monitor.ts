@@ -40,8 +40,37 @@ export interface ApiIssue {
   demo?: boolean
 }
 
+/** A request Twitch failed on its side (an outage), which says nothing about its API. */
+export interface ApiFailure {
+  endpoint: string
+  /** What Twitch answered, e.g. "service error" or "HTTP 503". */
+  reason: string
+  /** It failed again on a retry, or wasn't retried: more than a hiccup. */
+  repeated: boolean
+}
+
 export interface ApiMonitor {
   report(issue: ApiIssue): void
+  /** Twitch answered a request without an outage error. */
+  answered?(endpoint: string): void
+  failed?(failure: ApiFailure): void
+}
+
+const OUTAGE_ERRORS = new Set([
+  'service error',
+  'service timeout',
+  'service unavailable',
+  'context deadline exceeded',
+  'request cancelled',
+  'server error',
+  'internal server error',
+  'bad gateway',
+  'gateway timeout'
+])
+
+/** Errors Twitch gives when it's having trouble, such as "service error" or "502: Bad Gateway". */
+export function isOutageError(message: string): boolean {
+  return OUTAGE_ERRORS.has(message.trim().toLowerCase()) || /^5\d\d\b/.test(message.trim())
 }
 
 /** For callers that don't watch (tests, the dev probe). */
@@ -156,13 +185,16 @@ export function checkShape<T>(
 /** A report must never break the request it's about. */
 export function safely(monitor: ApiMonitor | undefined): ApiMonitor | undefined {
   if (!monitor) return undefined
-  return {
-    report(issue) {
-      try {
-        monitor.report(issue)
-      } catch {
-        // Ignored: watching is best-effort.
-      }
+  const quietly = (run: () => void): void => {
+    try {
+      run()
+    } catch {
+      // Ignored: watching is best-effort.
     }
+  }
+  return {
+    report: (issue) => quietly(() => monitor.report(issue)),
+    answered: (endpoint) => quietly(() => monitor.answered?.(endpoint)),
+    failed: (failure) => quietly(() => monitor.failed?.(failure))
   }
 }

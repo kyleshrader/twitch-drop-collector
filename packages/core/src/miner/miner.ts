@@ -297,11 +297,7 @@ export function createMiner(deps: {
       pendingOnline.delete(channelId)
       if (!due) return
       enqueue('stream check', async () => {
-        await channels.updateStream(
-          channelId,
-          { campaigns: inventory.campaigns(), ctx: ctx() },
-          running?.signal
-        )
+        await channels.updateStream(channelId, running?.signal)
         channelUpdated(channelId)
       })
     })
@@ -466,11 +462,7 @@ export function createMiner(deps: {
         watch.onTick((tick) => {
           if (tick.ok) return
           enqueue('watch failed', async () => {
-            await channels.updateStream(
-              tick.channel.id,
-              { campaigns: inventory.campaigns(), ctx: ctx() },
-              running?.signal
-            )
+            await channels.updateStream(tick.channel.id, running?.signal)
             channelUpdated(tick.channel.id)
           })
         })

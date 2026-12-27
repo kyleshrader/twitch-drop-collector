@@ -5,8 +5,10 @@ export { GqlError, RequestFailedError, ResponseShapeError } from './errors'
 export {
   checkShape,
   ignoreApiIssues,
+  isOutageError,
   shapeChecks,
   type ApiCheck,
+  type ApiFailure,
   type ApiIssue,
   type ApiIssueKind,
   type ApiIssueSeverity,

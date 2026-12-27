@@ -437,11 +437,7 @@ describe('miner', () => {
     s.channels.nextStream.set('rust-big', undefined)
     s.watch.tick(false)
     await s.time.advance(0)
-    expect(s.channels.updateStream).toHaveBeenCalledWith(
-      'rust-big',
-      expect.anything(),
-      expect.anything()
-    )
+    expect(s.channels.updateStream).toHaveBeenCalledWith('rust-big', expect.anything())
     expect(s.watch.watching()?.id).toBe('rust-small')
   })
 

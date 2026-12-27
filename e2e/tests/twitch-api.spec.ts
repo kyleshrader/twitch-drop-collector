@@ -127,3 +127,57 @@ test('a changed Twitch response is logged, notified and shown with expected vs a
     await app.close()
   }
 })
+
+test('an outage shows in the 30-day health, not as an API change', async () => {
+  const userDataDir = newUserDataDir()
+  // A 25-minute outage two days ago, as the app would have saved it.
+  const start = new Date(Date.now() - 2 * 24 * 60 * 60_000)
+  start.setHours(12, 0, 0, 0)
+  const two = (n: number): string => String(n).padStart(2, '0')
+  const day = `${start.getFullYear()}-${two(start.getMonth() + 1)}-${two(start.getDate())}`
+  await writeFile(
+    join(userDataDir, 'api-health.json'),
+    JSON.stringify({
+      version: 1,
+      days: { [day]: { ok: 900, failed: 12 } },
+      outages: [
+        {
+          startAt: start.toISOString(),
+          lastAt: new Date(start.getTime() + 25 * 60_000).toISOString(),
+          endpoints: ['ViewerDropsDashboard']
+        }
+      ]
+    })
+  )
+  const { app, window: page } = await launchApp(userDataDir, {
+    TDC_TWITCH_ENDPOINTS: JSON.stringify(twitchEndpoints(twitch.url))
+  })
+  const ui = page.getByTestId('next-ui')
+  try {
+    await page.getByRole('button', { name: 'Sign in with Twitch' }).click()
+    await expect(ui.getByRole('link', { name: 'Library' })).toBeVisible()
+    await page.evaluate(() => (location.hash = '#/twitch-api'))
+    const days = ui.getByRole('list', { name: 'Last 30 days' }).getByRole('listitem')
+    await expect(days).toHaveCount(30)
+    await expect(days.nth(27)).toHaveAttribute('aria-label', /Likely outage \(12 of 912 requests/)
+    await expect(days.last()).toHaveAttribute('aria-label', /Healthy/)
+    const outage = ui.getByTestId('api-outage')
+    await expect(outage).toHaveCount(1)
+    await expect(outage).toContainText('ViewerDropsDashboard')
+
+    // Twitch fails a request twice: it counts against today, and isn't reported as a change.
+    twitch.failing.add('SearchGames')
+    await ui.getByRole('button', { name: 'Run SearchGames' }).click()
+    await expect(ui.getByTestId('api-call').filter({ hasText: 'SearchGames' })).toContainText(
+      /Failed after/,
+      { timeout: 15_000 }
+    )
+    await expect(days.last()).toHaveAttribute('aria-label', /Some requests failed \(2 of/, {
+      timeout: 20_000
+    })
+    await expect(ui.getByText(/No problems found/)).toBeVisible()
+    expect(logOf(userDataDir)()).not.toMatch(/Twitch may have changed its API/)
+  } finally {
+    await app.close()
+  }
+})

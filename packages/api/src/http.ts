@@ -16,6 +16,8 @@ export interface HttpRequest {
   signal?: AbortSignal
   /** Give up after this many attempts. Default: keep retrying until aborted. */
   maxAttempts?: number
+  /** Told about every 5xx answer (these are retried here, so the caller never sees them). */
+  onServerError?: (status: number, attempt: number) => void
 }
 
 export interface HttpResponse {
@@ -73,6 +75,7 @@ export function createHttpClient(deps: {
         try {
           const response = await attempt(request)
           if (response.status < 500) return response
+          request.onServerError?.(response.status, attempts)
           lastError = new Error(`HTTP ${response.status}`)
         } catch (error) {
           // A caller abort is final. Anything else (connection error, our own per-attempt

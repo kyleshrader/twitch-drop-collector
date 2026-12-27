@@ -3,6 +3,7 @@ import type { SettingsService } from '@tdc/config'
 import type { AuthService } from '@tdc/core'
 import type {
   ApiCheckResult,
+  ApiHealthView,
   ApiIssuesView,
   AppInfo,
   AuthStateView,
@@ -13,6 +14,7 @@ import type {
   SettingsView,
   UpdateView
 } from '@tdc/ipc-contract'
+import type { ApiHealth } from '../api-issues/api-health'
 import type { ApiIssueLog } from '../api-issues/api-issues'
 import { demoIssue } from '../api-issues/demo'
 import { reportUrl } from '../api-issues/report'
@@ -39,6 +41,7 @@ export function createInvokeHandlers(deps: {
     pastCampaigns(): CampaignView[]
   }
   apiIssues: Pick<ApiIssueLog, 'view' | 'get' | 'dismiss' | 'report'>
+  apiHealth: Pick<ApiHealth, 'view'>
   /** Redacts what Test calls show (api-issues/redact.ts). */
   redact: (value: unknown) => unknown
   updates: Pick<Updater, 'view' | 'check' | 'download' | 'install' | 'dismiss' | 'skip'>
@@ -84,6 +87,7 @@ export function createInvokeHandlers(deps: {
     },
     'games:search': ({ query }): Promise<GameSearchResult[]> => miner.searchGames(query),
     'apiIssues:getState': (): ApiIssuesView => apiIssues.view(),
+    'apiIssues:health': (): ApiHealthView => deps.apiHealth.view(),
     'apiIssues:dismiss': ({ id }): ApiIssuesView => {
       apiIssues.dismiss(id)
       return apiIssues.view()

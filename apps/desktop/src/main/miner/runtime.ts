@@ -124,7 +124,6 @@ export function createMiningRuntime(deps: {
   })
   const channels = createChannelService({
     gql,
-    availableDropsCheck: () => settings.get().mining.availableDropsCheck,
     logger: logger.child('channels')
   })
   const watch = createWatchService({
@@ -474,16 +473,10 @@ export function createMiningRuntime(deps: {
       ])
     }
     if (channel) {
-      calls.push(
-        [
-          operations.StreamInfo.name,
-          () => gql.request(operations.StreamInfo, { login: channel.login })
-        ],
-        [
-          operations.AvailableDrops.name,
-          () => gql.request(operations.AvailableDrops, { channelId: channel.id })
-        ]
-      )
+      calls.push([
+        operations.StreamInfo.name,
+        () => gql.request(operations.StreamInfo, { login: channel.login })
+      ])
     }
     return calls
   }

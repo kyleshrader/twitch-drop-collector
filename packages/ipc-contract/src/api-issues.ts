@@ -49,6 +49,32 @@ export const ApiIssuesView = z.object({
 })
 export type ApiIssuesView = z.infer<typeof ApiIssuesView>
 
+/** How Twitch has been answering over the last 30 days. */
+export const ApiHealthView = z.object({
+  /** One per local day, oldest first, today last. No requests: the app didn't run. */
+  days: z.array(
+    z.object({
+      /** YYYY-MM-DD. */
+      date: z.string(),
+      ok: z.number().int().min(0),
+      /** Requests Twitch failed on its side. */
+      failed: z.number().int().min(0),
+      outage: z.boolean()
+    })
+  ),
+  /** When Twitch was probably down, newest first. */
+  outages: z.array(
+    z.object({
+      startAt: z.string(),
+      /** The last failure so far. */
+      endAt: z.string(),
+      ongoing: z.boolean(),
+      endpoints: z.array(z.string())
+    })
+  )
+})
+export type ApiHealthView = z.infer<typeof ApiHealthView>
+
 /** One issue, or every issue when no id is given. */
 export const DismissApiIssueInput = z.object({ id: z.string().max(200).optional() })
 export type DismissApiIssueInput = z.infer<typeof DismissApiIssueInput>

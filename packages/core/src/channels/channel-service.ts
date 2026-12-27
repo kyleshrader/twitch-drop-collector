@@ -1,7 +1,7 @@
 // The channels the miner may watch: discovered from wanted campaigns, kept live-accurate.
 import { gql, type GqlClient } from '@tdc/api'
 import { createEmitter, type Logger } from '@tdc/kernel'
-import { canEarnCampaign, canEarnCampaignWithin, type EarnContext } from '../domain/rules'
+import { canEarnCampaignWithin, type EarnContext } from '../domain/rules'
 import { capChannels, PLANNING_HORIZON_MS, rankChannels } from '../domain/selection'
 import type { Campaign, Channel, Game, Stream } from '../domain/types'
 
@@ -19,7 +19,6 @@ export interface ChannelService {
   /** Re-fetches one channel's stream. Returns the stream before and after. */
   updateStream(
     channelId: string,
-    input: { campaigns: readonly Campaign[]; ctx: EarnContext },
     signal?: AbortSignal
   ): Promise<{ before?: Stream; after?: Stream } | undefined>
   /** The channel went offline. Returns the stream it had. */
@@ -52,13 +51,8 @@ const toGame = (raw: {
 
 type StreamInfo = ReturnType<typeof gql.StreamInfo.data.parse>['user']
 
-export function createChannelService(deps: {
-  gql: GqlClient
-  /** The "available drops check" setting: confirm drops per channel instead of trusting tags. */
-  availableDropsCheck: () => boolean
-  logger: Logger
-}): ChannelService {
-  const { gql: client, availableDropsCheck, logger } = deps
+export function createChannelService(deps: { gql: GqlClient; logger: Logger }): ChannelService {
+  const { gql: client, logger } = deps
   const events = createEmitter<{ change: readonly Channel[] }>({
     onListenerError: (error) => logger.error('Channel listener failed', { error })
   })
@@ -80,31 +74,9 @@ export function createChannelService(deps: {
       ...(game ? { game: toGame(game) } : {}),
       viewers: user.stream.viewersCount,
       title: user.broadcastSettings?.title ?? '',
-      // Without the check, trust the stream; with it, set below from AvailableDrops.
-      dropsEnabled: !availableDropsCheck()
+      // Not checked per channel: Twitch's answer to that is unreliable (docs/decisions.md).
+      dropsEnabled: true
     }
-  }
-
-  /** With the available-drops check on: does any campaign we could earn run on this channel? */
-  const confirmDrops = async (
-    live: Channel[],
-    campaigns: readonly Campaign[],
-    ctx: EarnContext,
-    signal?: AbortSignal
-  ): Promise<Channel[]> => {
-    if (!availableDropsCheck() || live.length === 0) return live
-    const results = await client.batch(
-      gql.AvailableDrops,
-      live.map((c) => ({ channelId: c.id })),
-      signal
-    )
-    return live.map((channel, i) => {
-      const ids = new Set((results[i]?.channel?.viewerDropCampaigns ?? []).map((c) => c.id))
-      const dropsEnabled = campaigns.some(
-        (c) => ids.has(c.id) && canEarnCampaign(c, ctx, channel, { ignoreChannelStatus: true })
-      )
-      return channel.stream ? { ...channel, stream: { ...channel.stream, dropsEnabled } } : channel
-    })
   }
 
   return {
@@ -144,15 +116,7 @@ export function createChannelService(deps: {
           ...(stream ? { stream } : {})
         }
       })
-      const aclChannels = [
-        ...(await confirmDrops(
-          checked.filter((c) => c.stream),
-          campaigns,
-          ctx,
-          signal
-        )),
-        ...checked.filter((c) => !c.stream)
-      ]
+      const aclChannels = [...checked.filter((c) => c.stream), ...checked.filter((c) => !c.stream)]
 
       // Games without allow-lists: live, drops-enabled channels from the directory.
       const directoryGames = new Map<string, Game>()
@@ -197,16 +161,15 @@ export function createChannelService(deps: {
       return ranked
     },
 
-    async updateStream(channelId, { campaigns, ctx }, signal) {
+    async updateStream(channelId, signal) {
       const channel = get(channelId)
       if (!channel) return undefined
       const result = await client.request(gql.StreamInfo, { login: channel.login }, signal)
       const before = channel.stream
       const stream = result.user ? toStream(result.user) : undefined
-      let updated: Channel = { ...channel }
+      const updated: Channel = { ...channel }
       if (stream) updated.stream = stream
       else delete updated.stream
-      if (stream) updated = (await confirmDrops([updated], campaigns, ctx, signal))[0] ?? updated
       if (!get(channelId)) return undefined // removed meanwhile
       replace(updated)
       return { ...(before ? { before } : {}), ...(updated.stream ? { after: updated.stream } : {}) }

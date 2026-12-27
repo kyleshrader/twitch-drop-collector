@@ -18,8 +18,7 @@ const Mining = z.object({
   priority: GameNames,
   exclude: GameNames,
   priorityMode: z.enum(['priorityOnly', 'endingSoonest', 'lowAvailabilityFirst']),
-  enableBadgesEmotes: z.boolean(),
-  availableDropsCheck: z.boolean()
+  enableBadgesEmotes: z.boolean()
 })
 
 const Network = z.object({

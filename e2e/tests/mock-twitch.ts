@@ -91,6 +91,8 @@ export interface MockTwitch {
   login: string
   /** Operations answered with this `data` instead, as if Twitch had changed them. */
   changed: Map<string, unknown>
+  /** Operations that fail with "service error", as during a Twitch outage. */
+  failing: Set<string>
   /** Sends a PubSub message on a topic to every connection listening to it. */
   publish(topic: string, message: object): void
   close(): Promise<void>
@@ -111,6 +113,7 @@ export async function startMockTwitch(): Promise<MockTwitch> {
     offline: new Set(),
     topics: new Set(),
     changed: new Map(),
+    failing: new Set(),
     login: 'e2euser',
     hidden: new Set(),
     publish: () => {},
@@ -138,6 +141,8 @@ export async function startMockTwitch(): Promise<MockTwitch> {
         }[]
         const answers = ops.map((op) => {
           mock.gqlCalls.push(op.operationName)
+          if (mock.failing.has(op.operationName))
+            return { data: null, errors: [{ message: 'service error' }] }
           if (mock.changed.has(op.operationName))
             return { data: mock.changed.get(op.operationName) }
           return { data: gqlAnswer(op.operationName, op.variables ?? {}, mock) }

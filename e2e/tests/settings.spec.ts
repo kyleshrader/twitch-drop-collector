@@ -8,7 +8,7 @@ import { startMockTwitch } from './mock-twitch'
 
 interface SavedSettings {
   general: { startMinimized: boolean; trayNotifications: boolean; theme: string }
-  mining: { priority: string[]; availableDropsCheck: boolean }
+  mining: { priority: string[]; enableBadgesEmotes: boolean }
   network: { proxy: string; connectionQuality: number }
   logging: { level: string }
   updates: { mode: string; prereleases: boolean }
@@ -34,7 +34,7 @@ test('settings are saved as they change and survive a restart', async () => {
   await page.getByRole('switch', { name: 'Start in the tray' }).click()
   await page.getByRole('switch', { name: 'Notifications' }).click()
   await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Dark' }).click()
-  await page.getByRole('switch', { name: 'Confirm drops on each channel' }).click()
+  await page.getByRole('switch', { name: 'Mine badge and emote campaigns' }).click()
   await page.getByRole('switch', { name: 'Install updates automatically' }).click()
   await page.getByRole('switch', { name: 'Get beta versions' }).click()
   await page.getByLabel('Connection quality').selectOption('4')
@@ -51,7 +51,7 @@ test('settings are saved as they change and survive a restart', async () => {
 
   expect(await saved(userDataDir)).toMatchObject({
     general: { startMinimized: true, trayNotifications: false, theme: 'dark' },
-    mining: { availableDropsCheck: true },
+    mining: { enableBadgesEmotes: true },
     network: { proxy: 'socks5://127.0.0.1:1080', connectionQuality: 4 },
     logging: { level: 'debug' },
     // Automatic updates are the default, so the switch turned them off.
@@ -64,7 +64,7 @@ test('settings are saved as they change and survive a restart', async () => {
     const on = (name: string) => second.window.getByRole('switch', { name })
     await expect(on('Start in the tray')).toHaveAttribute('aria-checked', 'true')
     await expect(on('Notifications')).toHaveAttribute('aria-checked', 'false')
-    await expect(on('Confirm drops on each channel')).toHaveAttribute('aria-checked', 'true')
+    await expect(on('Mine badge and emote campaigns')).toHaveAttribute('aria-checked', 'true')
     await expect(on('Install updates automatically')).toHaveAttribute('aria-checked', 'false')
     await expect(on('Get beta versions')).toHaveAttribute('aria-checked', 'true')
     await expect(second.window.getByLabel('Connection quality')).toHaveValue('4')

@@ -135,12 +135,6 @@ export function SettingsPage(props: { settings: SettingsView }): ReactNode {
           settings.mining.enableBadgesEmotes,
           (on) => save({ mining: { enableBadgesEmotes: on } })
         )}
-        {toggleRow(
-          t.toggles.availableDropsCheck.name,
-          t.toggles.availableDropsCheck.note,
-          settings.mining.availableDropsCheck,
-          (on) => save({ mining: { availableDropsCheck: on } })
-        )}
       </div>
 
       <h3>{t.updates}</h3>

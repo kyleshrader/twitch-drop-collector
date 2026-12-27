@@ -5,7 +5,6 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { GqlOperation } from './operation'
 import {
-  AvailableDrops,
   CampaignDetailsQuery,
   Campaigns,
   CurrentDrop,
@@ -53,11 +52,10 @@ describe('live Twitch responses', () => {
     expect(campaigns.every((c) => typeof c?.self.isAccountConnected === 'boolean')).toBe(true)
   })
 
-  it('channels: directory, stream info, available drops and the current drop', () => {
+  it('channels: directory, stream info and the current drop', () => {
     const [directory] = parseFixture(GameDirectory, 'game-directory.json')
     expect(directory!.game?.streams?.edges.length).toBeGreaterThan(0)
     expect(parseFixture(StreamInfo, 'stream-info.json').every((s) => s.user?.stream)).toBe(true)
-    expect(parseFixture(AvailableDrops, 'available-drops.json').every((a) => a.channel)).toBe(true)
     expect(parseFixture(CurrentDrop, 'current-drop.json')).toHaveLength(1)
   })
 })

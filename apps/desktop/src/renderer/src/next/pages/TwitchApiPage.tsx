@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
   ApiCallResult,
   ApiCheckView,
+  ApiHealthView,
   ApiIssuesView,
   ApiIssueView,
   SettingsView
@@ -43,7 +44,14 @@ const {
   callResult,
   callOk,
   callFailed,
-  callDetail
+  callDetail,
+  healthStrip,
+  healthDay,
+  healthOk,
+  healthFailed,
+  healthOutage,
+  healthEnds,
+  healthLegend
 } = styles
 const { btn, btnSmall, ghost, green, empty, muted, selectable, chip } = ui
 
@@ -51,6 +59,24 @@ const SEVERITY = { error: missed ?? '', warning: unclaimed ?? '' }
 
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const at = (iso: string): string => when.format(new Date(iso))
+const between = (start: string, end: string): string =>
+  when.formatRange(new Date(start), new Date(end))
+const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+const dayName = (date: string): string => {
+  const [year = 0, month = 1, day = 1] = date.split('-').map(Number)
+  return dayFormat.format(new Date(year, month - 1, day))
+}
+
+type DayStatus = 'ok' | 'failed' | 'outage' | 'none'
+const DAY_STATUS: readonly DayStatus[] = ['ok', 'failed', 'outage', 'none']
+const DAY_CLASS: Record<DayStatus, string> = {
+  ok: healthOk ?? '',
+  failed: healthFailed ?? '',
+  outage: healthOutage ?? '',
+  none: ''
+}
+const statusOf = (day: ApiHealthView['days'][number]): DayStatus =>
+  day.outage ? 'outage' : day.failed > 0 ? 'failed' : day.ok > 0 ? 'ok' : 'none'
 
 const shown = (value: unknown): string =>
   value === undefined
@@ -66,6 +92,79 @@ function Severity(props: { issue: Pick<ApiIssueView, 'severity'> }): ReactNode {
       {severity === 'error' ? <Icon.error /> : <Icon.warning />}
       {t.severity[severity]}
     </span>
+  )
+}
+
+/** How Twitch has been answering: a square per day for 30 days, and when it was probably down. */
+function Health(): ReactNode {
+  const health = useQuery({
+    queryKey: ['apiHealth'],
+    queryFn: () => invoke('apiIssues:health'),
+    refetchInterval: 15_000
+  })
+  if (!health.data) return null
+  const { days, outages } = health.data
+  const total = (key: 'ok' | 'failed'): number => days.reduce((sum, day) => sum + day[key], 0)
+  const h = t.health
+  return (
+    <>
+      <div className={headingRow}>
+        <h3>{h.heading}</h3>
+        <span className={muted} data-testid="api-health-summary">
+          {h.summary(total('ok'), total('failed'))}
+        </span>
+      </div>
+      <div className={healthStrip} role="list" aria-label={h.heading}>
+        {days.map((day) => {
+          const status = statusOf(day)
+          const label = h.day(dayName(day.date), h.status[status], day.failed, day.ok + day.failed)
+          return (
+            <span key={day.date} role="listitem" aria-label={label} data-tip={label}>
+              <i className={`${healthDay} ${DAY_CLASS[status]}`} />
+            </span>
+          )
+        })}
+      </div>
+      <div className={healthEnds} aria-hidden="true">
+        <span>{h.oldest}</span>
+        <span className={healthLegend}>
+          {DAY_STATUS.map((status) => (
+            <span key={status}>
+              <i className={`${healthDay} ${DAY_CLASS[status]}`} />
+              {h.status[status]}
+            </span>
+          ))}
+        </span>
+        <span>{h.today}</span>
+      </div>
+      {outages.length > 0 && (
+        <>
+          <h3>{h.outages}</h3>
+          <div className={panel}>
+            {outages.map((outage) => (
+              <div key={outage.startAt} className={callItem} data-testid="api-outage">
+                <div className={callRow}>
+                  <span>
+                    {outage.ongoing
+                      ? h.since(at(outage.startAt))
+                      : between(outage.startAt, outage.endAt)}
+                    <span className={small} style={{ display: 'block', margin: 0 }}>
+                      {outage.endpoints.join(', ')}
+                    </span>
+                  </span>
+                  {outage.ongoing && (
+                    <span className={`${statusClass} ${SEVERITY.error}`}>
+                      <Icon.error />
+                      {h.ongoing}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </>
   )
 }
 
@@ -402,6 +501,7 @@ export function TwitchApiPage(props: {
       ) : (
         <>
           <Toolbar settings={settings} issues={issues} onIssues={onIssues} />
+          <Health />
           <h3>{t.issuesHeading}</h3>
           <IssueList issues={issues} />
           <TestCalls onIssues={onIssues} />

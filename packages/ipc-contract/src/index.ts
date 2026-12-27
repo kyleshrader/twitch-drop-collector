@@ -14,6 +14,7 @@ export {
   ApiCheckInput,
   ApiCheckResult,
   ApiCheckView,
+  ApiHealthView,
   ApiIssueSeverity,
   ApiIssuesView,
   ApiIssueView,

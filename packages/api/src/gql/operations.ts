@@ -133,21 +133,6 @@ export const StreamInfo = defineOperation({
   })
 })
 
-/** Which campaigns a channel is currently giving drops for. */
-export const AvailableDrops = defineOperation({
-  name: 'DropsHighlightService_AvailableDrops',
-  sha256: '782dad0f032942260171d2d80a654f88bdd0c5a9dddc392e9bc92218a0f42d20',
-  variables: (input: { channelId: string }) => ({ channelID: input.channelId }),
-  data: z.looseObject({
-    channel: z
-      .looseObject({
-        id: z.string(),
-        viewerDropCampaigns: z.array(z.looseObject({ id: z.string() })).nullish()
-      })
-      .nullable()
-  })
-})
-
 /** Live channels for a game, optionally only those with drops enabled. */
 export const GameDirectory = defineOperation({
   name: 'DirectoryPage_Game',

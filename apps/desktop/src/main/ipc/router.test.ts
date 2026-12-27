@@ -58,6 +58,7 @@ function setup(overrides: Partial<InvokeHandlers> = {}): {
         dismiss: () => {},
         report: () => {}
       },
+      apiHealth: { view: () => ({ days: [], outages: [] }) },
       redact: (value) => value,
       updates: {
         view: () => UNSUPPORTED,

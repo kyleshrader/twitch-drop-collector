@@ -28,9 +28,7 @@ export const MiningSettings = z.object({
   exclude: GameNames,
   priorityMode: z.enum(PRIORITY_MODES),
   /** Mine campaigns whose rewards are badges or emotes (they need no account link). */
-  enableBadgesEmotes: z.boolean(),
-  /** Double-check that a channel really has drops enabled before watching it. */
-  availableDropsCheck: z.boolean()
+  enableBadgesEmotes: z.boolean()
 })
 
 export const NetworkSettings = z.object({
@@ -114,8 +112,7 @@ export const DEFAULT_SETTINGS: Settings = {
     priority: [],
     exclude: [],
     priorityMode: 'priorityOnly',
-    enableBadgesEmotes: false,
-    availableDropsCheck: false
+    enableBadgesEmotes: false
   },
   network: {
     proxy: '',

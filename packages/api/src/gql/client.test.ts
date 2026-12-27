@@ -1,7 +1,7 @@
 import { createRateLimiter, systemClock } from '@tdc/kernel'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { GqlError, ResponseShapeError } from '../errors'
-import type { ApiIssue } from '../monitor'
+import { isOutageError, type ApiFailure, type ApiIssue } from '../monitor'
 import { createHttpClient } from '../http'
 import { CLIENT_PROFILES } from '../profiles'
 import {
@@ -21,7 +21,15 @@ afterEach(async () => {
   await server.close()
 })
 
-function client(issues?: ApiIssue[]): {
+interface Health {
+  answered: string[]
+  failed: ApiFailure[]
+}
+
+function client(
+  issues?: ApiIssue[],
+  health?: Health
+): {
   gql: GqlClient
   scheduler: ReturnType<typeof recordingScheduler>
 } {
@@ -53,7 +61,15 @@ function client(issues?: ApiIssue[]): {
     scheduler,
     logger,
     random: () => 0.5,
-    ...(issues ? { monitor: { report: (issue: ApiIssue) => issues.push(issue) } } : {})
+    ...(issues
+      ? {
+          monitor: {
+            report: (issue: ApiIssue) => issues.push(issue),
+            answered: (endpoint: string) => health?.answered.push(endpoint),
+            failed: (failure: ApiFailure) => health?.failed.push(failure)
+          }
+        }
+      : {})
   })
   return { gql, scheduler }
 }
@@ -184,6 +200,75 @@ describe('gql client', () => {
   it('reports HTTP errors such as an expired token', async () => {
     server.handle(() => ({ status: 401, body: { error: 'Unauthorized' } }))
     await expect(client().gql.request(StreamInfo, { login: 'x' })).rejects.toThrow(/HTTP 401/)
+  })
+})
+
+describe('telling outages apart from API changes', () => {
+  const endpoint = StreamInfo.name
+  const run = async (): Promise<{ issues: ApiIssue[]; health: Health; error: unknown }> => {
+    const issues: ApiIssue[] = []
+    const health: Health = { answered: [], failed: [] }
+    const error = await client(issues, health)
+      .gql.request(StreamInfo, { login: 'foo' })
+      .then(() => undefined)
+      .catch((e: unknown) => e)
+    return { issues, health, error }
+  }
+
+  it.each([
+    ['a gateway error', { errors: [{ message: '502: Bad Gateway' }] }, '502: Bad Gateway'],
+    ['a top-level error', { error: 'Service Unavailable', message: '' }, 'Service Unavailable']
+  ])('counts %s as an outage, not an API issue', async (_name, body, reason) => {
+    server.handle(() => ({ body }))
+    const { issues, health, error } = await run()
+    expect(error).toBeInstanceOf(GqlError)
+    expect(issues).toEqual([])
+    expect(health).toEqual({ answered: [], failed: [{ endpoint, reason, repeated: true }] })
+  })
+
+  it('counts "service error" as repeated once the retry fails too', async () => {
+    server.handle(() => ({ body: { errors: [{ message: 'service error' }] } }))
+    const { issues, health, error } = await run()
+    expect(error).toBeInstanceOf(GqlError)
+    expect(issues).toEqual([])
+    expect(health.failed.map((f) => f.repeated)).toEqual([false, true])
+  })
+
+  it('counts HTTP 5xx answers, and the answer that ends them', async () => {
+    let calls = 0
+    server.handle(() => (++calls < 3 ? { status: 503, body: {} } : { body: liveStream('foo') }))
+    const { issues, health, error } = await run()
+    expect(error).toBeUndefined()
+    expect(issues).toEqual([])
+    expect(health).toEqual({
+      answered: [endpoint],
+      failed: [
+        { endpoint, reason: 'HTTP 503', repeated: false },
+        { endpoint, reason: 'HTTP 503', repeated: true }
+      ]
+    })
+  })
+
+  it('never counts a changed response, an unknown query or an ended session as an outage', async () => {
+    server.handle(() => ({ body: { data: { user: { login: 'foo' } } } }))
+    const changed = await run()
+    expect(changed.issues.map((i) => i.kind)).toEqual(['shape'])
+    expect(changed.health).toEqual({ answered: [endpoint], failed: [] })
+
+    server.handle(() => ({ body: { errors: [{ message: 'PersistedQueryNotFound' }] } }))
+    expect((await run()).health).toEqual({ answered: [], failed: [] })
+
+    server.handle(() => ({ status: 401, body: { error: 'Unauthorized' } }))
+    expect((await run()).health).toEqual({ answered: [], failed: [] })
+  })
+
+  it('knows Twitch’s outage errors from others', () => {
+    for (const message of ['service error', 'Internal Server Error', '503: Service Unavailable']) {
+      expect(isOutageError(message)).toBe(true)
+    }
+    for (const message of ['forbidden', 'PersistedQueryNotFound', '404: Not Found', '']) {
+      expect(isOutageError(message)).toBe(false)
+    }
   })
 })
 

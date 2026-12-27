@@ -116,11 +116,6 @@ describe('earning from a campaign on a channel', () => {
       true
     )
   })
-
-  it('can ignore the channel’s live state (for the available-drops check)', () => {
-    const offlineish = channel({ stream: stream({ game: MARVEL }) })
-    expect(canEarnCampaign(campaign(), ctx(), offlineish, { ignoreChannelStatus: true })).toBe(true)
-  })
 })
 
 describe('earning within the next hour', () => {

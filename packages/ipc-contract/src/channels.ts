@@ -4,6 +4,7 @@ import { z } from 'zod'
 import {
   ApiCheckInput,
   ApiCheckResult,
+  ApiHealthView,
   ApiIssuesView,
   DismissApiIssueInput,
   ReportApiIssueInput
@@ -52,6 +53,8 @@ export const invokeChannels = {
   /** Twitch games whose name matches, best match first. Empty while signed out. */
   'games:search': { input: SearchGamesInput, output: z.array(GameSearchResult) },
   'apiIssues:getState': { input: z.undefined(), output: ApiIssuesView },
+  /** How Twitch has been answering: requests per day and likely outages, for 30 days. */
+  'apiIssues:health': { input: z.undefined(), output: ApiHealthView },
   /** Hides an issue (or all of them) until it happens again a day or more later. */
   'apiIssues:dismiss': { input: DismissApiIssueInput, output: ApiIssuesView },
   /** Opens a new GitHub issue in the browser, filled in with the redacted details. */

@@ -1,7 +1,7 @@
 import { createBackoff, type Logger, type RateLimiter, type Scheduler } from '@tdc/kernel'
 import { GqlError, ResponseShapeError } from '../errors'
 import type { HttpClient } from '../http'
-import { checkShape, safely, type ApiIssue, type ApiMonitor } from '../monitor'
+import { checkShape, isOutageError, safely, type ApiIssue, type ApiMonitor } from '../monitor'
 import { toPayload, type GqlOperation } from './operation'
 
 /**
@@ -47,9 +47,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-/** Applies Twitch's error conventions to one response item; may null out a failed path. */
-function inspect(operation: string, item: GqlItem, report: Report): Verdict {
+/**
+ * Applies Twitch's error conventions to one response item; may null out a failed path. An error
+ * that means Twitch is having trouble goes to `outage`; any other unknown one is an issue.
+ */
+function inspect(
+  operation: string,
+  item: GqlItem,
+  report: Report,
+  outage: (reason: string) => void
+): Verdict {
   if (item.error) {
+    const trouble = [item.error, item.message ?? ''].find(isOutageError)
+    if (trouble !== undefined) {
+      outage(trouble)
+      throw new GqlError(operation, `${item.error}: ${item.message ?? ''}`, item)
+    }
     report({
       severity: 'error',
       kind: 'error',
@@ -80,6 +93,10 @@ function inspect(operation: string, item: GqlItem, report: Report): Verdict {
       continue
     }
     const known = message || 'unknown error'
+    if (isOutageError(known)) {
+      outage(known)
+      throw new GqlError(operation, known, item.errors)
+    }
     report({
       severity: 'error',
       kind: 'error',
@@ -108,7 +125,7 @@ export function createGqlClient(deps: {
   logger: Logger
   maxAttempts?: number
   random?: () => number
-  /** Told about responses that suggest Twitch changed its API. */
+  /** Told about responses that suggest Twitch changed its API, and how its requests go. */
   monitor?: ApiMonitor
 }): GqlClient {
   const { http, auth, url, limiter, scheduler, logger, maxAttempts = 8 } = deps
@@ -125,6 +142,8 @@ export function createGqlClient(deps: {
     let retriedOnce = false
     const report: Report = (issue) =>
       monitor?.report({ ...issue, source: 'gql', endpoint: operation.name })
+    const outage = (reason: string, repeated = true): void =>
+      monitor?.failed?.({ endpoint: operation.name, reason, repeated })
 
     for (let attempt = 1; ; attempt++) {
       const response = await limiter.run(async () =>
@@ -133,14 +152,16 @@ export function createGqlClient(deps: {
           url,
           signal,
           json: batched ? payload : payload[0],
+          onServerError: (status, tries) => outage(`HTTP ${status}`, tries > 1),
           headers: { Accept: '*/*', ...(await auth.headers()) }
         })
       )
       if (response.status !== 200) {
         // 401: the session ended; 429: too many requests. Neither says the API changed.
+        // 5xx never gets here: the HTTP client retries it and reports it as an outage.
         if (response.status !== 401 && response.status !== 429) {
           report({
-            severity: response.status >= 500 ? 'warning' : 'error',
+            severity: 'error',
             kind: 'http',
             summary: `Twitch answered HTTP ${response.status}`,
             checks: [
@@ -197,9 +218,10 @@ export function createGqlClient(deps: {
         ])
       }
 
-      const verdicts = items.map((item) => inspect(operation.name, item, report))
+      const verdicts = items.map((item) => inspect(operation.name, item, report, outage))
       const retry = verdicts.find((v) => v.kind === 'retry')
       if (!retry) {
+        monitor?.answered?.(operation.name)
         return items.map((item) => {
           const parsed = checkShape(monitor, 'gql', operation.name, operation.data, item.data)
           if (!parsed.success) {
@@ -213,21 +235,25 @@ export function createGqlClient(deps: {
       }
 
       const errors = items.flatMap((item) => item.errors ?? [])
+      // Twitch no longer knows the persisted query: its hash is probably outdated.
+      const unknownQuery = errors.some((e) => e.message === 'PersistedQueryNotFound')
+      if (!unknownQuery) outage(errors[0]?.message ?? 'unknown error', attempt > 1)
       if (retry.kind === 'retry' && retry.once) {
         if (retriedOnce) {
-          report({
-            severity: 'error',
-            kind: 'retried',
-            summary: 'Still failing after a retry',
-            checks: [
-              { path: 'errors', message: 'failed again', expected: 'no errors', actual: errors }
-            ],
-            response: errors
-          })
+          if (unknownQuery) {
+            report({
+              severity: 'error',
+              kind: 'retried',
+              summary: 'Still failing after a retry',
+              checks: [
+                { path: 'errors', message: 'failed again', expected: 'no errors', actual: errors }
+              ],
+              response: errors
+            })
+          }
           throw new GqlError(operation.name, 'failed again after a retry', items)
         }
-        // Twitch no longer knows the persisted query: its hash is probably outdated.
-        if (errors.some((e) => e.message === 'PersistedQueryNotFound')) {
+        if (unknownQuery) {
           report({
             severity: 'warning',
             kind: 'retried',
@@ -246,20 +272,6 @@ export function createGqlClient(deps: {
         retriedOnce = true
       }
       if (attempt >= maxAttempts) {
-        report({
-          severity: 'warning',
-          kind: 'retried',
-          summary: `Gave up after ${attempt} attempts`,
-          checks: [
-            {
-              path: 'errors',
-              message: 'too many retries',
-              expected: 'a response without errors',
-              actual: errors
-            }
-          ],
-          response: errors
-        })
         throw new GqlError(operation.name, 'too many retries', items)
       }
       // "service error" style failures need a real pause before Twitch recovers.

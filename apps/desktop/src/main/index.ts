@@ -38,6 +38,7 @@ import { systemClock } from '@tdc/kernel'
 import { NewerDatabaseError, openStorage } from '@tdc/storage'
 import icon from '../../resources/icon.png?asset'
 import { resolveEndpoints } from './adapters/endpoints'
+import { createApiHealth } from './api-issues/api-health'
 import {
   API_LOG_FILE,
   API_NOTICE_EVERY_MS,
@@ -345,6 +346,17 @@ if (!app.requestSingleInstanceLock()) {
     })
     void apiIssues.load()
     app.on('will-quit', () => void apiIssues.flush())
+    // How Twitch's requests go, so an outage isn't mistaken for a change.
+    const apiHealth = createApiHealth({
+      store: createJsonFileStore({
+        file: join(app.getPath('userData'), 'api-health.json'),
+        logger: logger.child('api')
+      }),
+      clock: systemClock,
+      logger: logger.child('api')
+    })
+    void apiHealth.load()
+    app.on('will-quit', () => void apiHealth.flush())
 
     // Twitch, over Electron's net stack. A session presents as the Twitch client it signed in
     // with: the Android app (login window) or the Android TV app (device code). See
@@ -467,7 +479,11 @@ if (!app.requestSingleInstanceLock()) {
           endpoints,
           connect: (url) => new WebSocket(url),
           connectivity,
-          monitor: apiIssues,
+          monitor: {
+            report: apiIssues.report,
+            answered: apiHealth.answered,
+            failed: apiHealth.failed
+          },
           // End-to-end tests count watching every few seconds instead of every minute.
           ...(process.env['TDC_E2E_WATCH_TICK_MS'] && !app.isPackaged
             ? { watchTickMs: Number(process.env['TDC_E2E_WATCH_TICK_MS']) }
@@ -577,6 +593,7 @@ if (!app.requestSingleInstanceLock()) {
             pastCampaigns: () => mining?.pastCampaigns() ?? []
           },
           apiIssues,
+          apiHealth,
           redact: redactApi,
           updates: updater
         }),

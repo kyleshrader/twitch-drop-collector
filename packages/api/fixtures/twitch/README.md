@@ -11,7 +11,6 @@ Each file is the raw HTTP body: a JSON array with one item per batched operation
 | `campaign-details.json` | `DropCampaignDetails` × 3 (keyed by user ID)        |
 | `game-directory.json`   | `DirectoryPage_Game` (Rust, drops enabled)          |
 | `stream-info.json`      | `VideoPlayerStreamInfoOverlayChannel` × 2           |
-| `available-drops.json`  | `DropsHighlightService_AvailableDrops` × 2          |
 | `current-drop.json`     | `DropCurrentSessionContext` (not watching anything) |
 
 To refresh them, run the probe with `TDC_DEV_GQL_PROBE=1` on a signed-in dev build, then anonymise the same way before committing.

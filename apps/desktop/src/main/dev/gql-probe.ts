@@ -139,11 +139,6 @@ export async function runGqlProbe(deps: {
       live.map((b) => ({ login: b.login })),
       'stream-info.json'
     )
-    await run(
-      gql.AvailableDrops,
-      live.map((b) => ({ channelId: b.id })),
-      'available-drops.json'
-    )
     await run(gql.CurrentDrop, [{ channelId: live[0]!.id }], 'current-drop.json')
     await run(gql.PlaybackAccessToken, [{ login: live[0]!.login }], 'playback-token.json')
   }

@@ -734,3 +734,68 @@ span.groupLink {
   gap: 4px;
   margin-left: 6px;
 }
+
+/* ---- Twitch API: the last 30 days ---- */
+.healthStrip {
+  display: flex;
+}
+/* The gap is padding, so the pointer is always over a day. */
+.healthStrip > span {
+  flex: 1;
+  min-width: 0;
+  padding: 0 1px;
+}
+/* Tooltips near the ends open inward, so a narrow window doesn't cut them off. */
+.healthStrip > span:nth-child(-n + 10):hover::after {
+  left: 0;
+  transform: none;
+}
+.healthStrip > span:nth-last-child(-n + 10):hover::after {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+.healthDay {
+  display: block;
+  height: 26px;
+  border-radius: 3px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+}
+.healthOk,
+.healthFailed,
+.healthOutage {
+  border-color: transparent;
+}
+.healthOk {
+  background: var(--good);
+}
+.healthFailed {
+  background: var(--warn);
+}
+.healthOutage {
+  background: var(--bad);
+}
+.healthEnds {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.healthLegend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+}
+.healthLegend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.healthLegend .healthDay {
+  width: 10px;
+  height: 10px;
+}
