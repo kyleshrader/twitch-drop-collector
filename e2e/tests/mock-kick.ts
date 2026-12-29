@@ -20,7 +20,7 @@ export interface MockKick {
 }
 
 const day = (n: number): string => new Date(Date.now() + n * 86_400_000).toISOString()
-const RUST = { id: 13, name: 'Rust', slug: 'rust', image_url: null }
+const RUST = { id: 13, name: 'Rust', slug: 'rust', image_url: null as string | null }
 const CAMPAIGNS = [
   {
     id: 'KRUST',
@@ -48,7 +48,9 @@ const CAMPAIGNS = [
   }
 ]
 
-export async function startMockKick(): Promise<MockKick> {
+/** `rustArt`: a picture for Rust, which has none by default so tests load nothing. */
+export async function startMockKick(rustArt: string | null = null): Promise<MockKick> {
+  RUST.image_url = rustArt
   const kick: MockKick = {
     url: '',
     requests: [],

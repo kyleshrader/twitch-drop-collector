@@ -1,11 +1,12 @@
-// The trailer's stage: the app with the demo data and the mock Twitch, a visible cursor (a
+// The trailer's stage: the app with the demo data and the mock Twitch and Kick, a visible cursor (a
 // recording has none), smooth mouse moves, and frame capture through Chromium's screencast.
 import type { CDPSession, ElectronApplication, Locator, Page } from '@playwright/test'
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchApp, twitchEndpoints } from '../tests/app'
+import { launchApp, signIn, twitchEndpoints } from '../tests/app'
+import { startMockKick } from '../tests/mock-kick'
 import { startMockTwitch, type MockTwitch } from '../tests/mock-twitch'
 
 export const TRAILER = fileURLToPath(new URL('../../media/trailer/', import.meta.url))
@@ -23,11 +24,16 @@ export interface Stage {
 export async function openStage(options: { theme?: 'dark' | 'light' } = {}): Promise<Stage> {
   const twitch = await startMockTwitch()
   twitch.login = 'demo_viewer'
+  const kick = await startMockKick(
+    'https://static-cdn.jtvnw.net/ttv-boxart/263490_IGDB-285x380.jpg'
+  )
   // A fresh copy each time, so a run never changes the demo data.
   const userDataDir = mkdtempSync(join(tmpdir(), 'tdc-trailer-'))
   cpSync(DEMO_DATA, userDataDir, { recursive: true })
   const { app, window: page } = await launchApp(userDataDir, {
-    TDC_TWITCH_ENDPOINTS: JSON.stringify(twitchEndpoints(twitch.url))
+    TDC_TWITCH_ENDPOINTS: JSON.stringify(twitchEndpoints(twitch.url)),
+    TDC_KICK_ORIGIN: kick.url,
+    TDC_E2E_KICK_CHECK_MS: '500'
   })
   await app.evaluate(({ BrowserWindow, shell }, size) => {
     const window = BrowserWindow.getAllWindows()[0]!
@@ -42,11 +48,11 @@ export async function openStage(options: { theme?: 'dark' | 'light' } = {}): Pro
       ).api.invoke('settings:update', { general: { theme: 'light' } })
     )
   }
-  await page.getByRole('button', { name: 'Sign in with Twitch' }).click()
+  await signIn(page, 'Twitch')
+  await signIn(page, 'Kick')
   await page
-    .getByRole('region', { name: 'Current' })
-    .getByText('Black Desert')
-    .first()
+    .getByText(/watching/)
+    .nth(1)
     .waitFor({ timeout: 30_000 })
   // Box art loads from Twitch's image servers into the app's cache; fetch it all once now, so
   // the scenes never show the letter placeholders.
@@ -78,6 +84,7 @@ export async function openStage(options: { theme?: 'dark' | 'light' } = {}): Pro
     close: async () => {
       await app.close()
       await twitch.close()
+      await kick.close()
       rmSync(userDataDir, { recursive: true, force: true })
     }
   }

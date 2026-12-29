@@ -28,9 +28,7 @@ test('site screenshots', async () => {
     await go('#/drops')
     await shot(page, 'drops')
 
-    const upNext = ui.getByRole('region', { name: 'Up next' })
-    await upNext.scrollIntoViewIfNeeded()
-    await upNext.getByRole('button', { name: 'Sort Up next' }).click()
+    await ui.getByRole('button', { name: /^Sort/ }).first().click()
     await shot(page, 'up-next-sort')
     await page.keyboard.press('Escape')
 
@@ -41,29 +39,16 @@ test('site screenshots', async () => {
       .getByRole('link', { name: /^Overwatch/ })
       .first()
       .click()
-    await hold(page, 600)
-    await ui
-      .getByRole('button', { name: /Show the drops in/ })
-      .first()
-      .click()
     await shot(page, 'game')
 
+    await go('#/priority')
+    await shot(page, 'priority')
+
     await go('#/history')
+    await ui.getByRole('combobox', { name: 'Time range' }).selectOption('all')
+    const show = ui.getByRole('group', { name: 'Show' })
+    await show.getByRole('button', { name: 'Claimed', exact: true }).click()
     await shot(page, 'history')
-    await ui.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Campaigns' }).click()
-    await ui
-      .getByRole('group', { name: 'Time range' })
-      .getByRole('button', { name: 'All time' })
-      .click()
-    await shot(page, 'history-campaigns')
-    await ui
-      .getByRole('group', { name: 'Show' })
-      .getByRole('button', { name: 'Everything' })
-      .click()
-    await ui
-      .getByRole('group', { name: 'Time range' })
-      .getByRole('button', { name: '30 days' })
-      .click()
 
     await go('#/twitch-api')
     await ui.getByRole('button', { name: 'Simulate a change' }).click()
@@ -78,8 +63,6 @@ test('site screenshots', async () => {
     )
     await go('#/drops')
     await shot(page, 'drops-light')
-    await go('#/history')
-    await shot(page, 'history-light')
   } finally {
     await stage.close()
   }

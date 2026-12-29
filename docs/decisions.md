@@ -630,4 +630,6 @@ One entry per decision: date, decision, alternatives considered, reason. Newest 
 - Group by (Game or Campaign) is removed from Up next: it shows games, and the panel shows each campaign. The setting stays in the file, unused by the UI.
 - History merges both databases in the renderer. Campaign totals and list changes count per platform; a change to a shared list shows once.
 - Archivo (`@fontsource-variable/archivo` 5.3.1, OFL) for headings.
-- The site, README and trailer still show the old UI. They're to be redone if this branch is merged.
+- The site and README show the new UI. The trailer still shows the old one, and its recorder (`e2e/media/trailer.spec.ts`) needs new scenes.
+- Checked with a real Kick account on 2026-12-27: sign-in, watching, progress, and six drops claimed by themselves, about an hour apart.
+- Released in 0.1.0-beta.4.
