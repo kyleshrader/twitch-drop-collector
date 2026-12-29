@@ -125,12 +125,11 @@ test('the app mines, pauses, reorders Up next and shows the Library', async () =
     await expect(main.locator(`[data-target="${target}"]`)).toBeFocused()
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/drops')
 
-    // Pause stops mining; Resume picks it up again.
+    // Pause stops mining. It stays paused while games are moved: with nothing collected, every
+    // game stays in Up next.
     await current.getByRole('button', { name: 'Pause Twitch' }).click()
     await expect(current).toContainText('Paused')
     await expect.poll(async () => (await savedQueue(userDataDir)).paused).toBe(true)
-    await current.getByRole('button', { name: 'Resume Twitch' }).click()
-    await expect(current).toContainText(MINING_GAME.displayName, { timeout: 15_000 })
 
     // The sort menu: each sort says what it does; Custom can't be picked, only started; and
     // the sorts' two preferences are saved from it.
@@ -176,6 +175,10 @@ test('the app mines, pauses, reorders Up next and shows the Library', async () =
     await sortButton.click()
     await sortMenu.getByRole('radio', { name: /^Priority/ }).click()
     await expect(sortButton).toHaveText('Sort: Priority')
+
+    // Resume picks mining up again.
+    await current.getByRole('button', { name: 'Resume Twitch' }).click()
+    await expect(current).toContainText(MINING_GAME.displayName, { timeout: 15_000 })
 
     // At the smallest window size nothing scrolls sideways, and a menu stays inside the window.
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(920, 400))

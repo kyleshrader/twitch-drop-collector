@@ -169,7 +169,7 @@ export function LibraryPage(props: {
   const now = useNow()
   const { lists } = useLists()
   const library = useLibrary(sources)
-  const drops = useCollected(view === 'drops')
+  const drops = useCollected(sources, view === 'drops')
   const [sorting, setSorting] = useState<Sorting>('list')
   const [filters, setFilters] = useState<ReadonlySet<Filter>>(new Set())
   const [platform, setPlatform] = useState<PlatformChoice>('both')

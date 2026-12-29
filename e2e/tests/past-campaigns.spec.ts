@@ -78,6 +78,9 @@ test('a campaign Twitch stops listing is still shown, from its saved copy', asyn
 test('the Library shows claimed drops as a gallery, for every game or one', async () => {
   const userDataDir = newUserDataDir()
   await writeFile(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, settings: {} }))
+  // The gallery opens before the campaigns, and the claims in them, have loaded.
+  let answer = (): void => {}
+  twitch.gqlReady = new Promise((resolve) => (answer = resolve))
   const { app, window: page } = await launchApp(userDataDir, {
     TDC_TWITCH_ENDPOINTS: JSON.stringify(twitchEndpoints(twitch.url))
   })
@@ -88,6 +91,8 @@ test('the Library shows claimed drops as a gallery, for every game or one', asyn
     const views = ui.getByRole('group', { name: 'View' })
     await views.getByRole('button', { name: 'Drops' }).click()
     const items = ui.getByTestId('gallery-item')
+    await expect(ui.getByText('No drops claimed yet.')).toBeVisible()
+    answer()
     await expect(items.first()).toBeVisible({ timeout: 15_000 })
     const everything = await items.count()
 

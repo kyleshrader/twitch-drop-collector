@@ -93,6 +93,8 @@ export interface MockTwitch {
   changed: Map<string, unknown>
   /** Operations that fail with "service error", as during a Twitch outage. */
   failing: Set<string>
+  /** GQL answers wait for this, as on a slow connection. */
+  gqlReady: Promise<void>
   /** Sends a PubSub message on a topic to every connection listening to it. */
   publish(topic: string, message: object): void
   close(): Promise<void>
@@ -114,6 +116,7 @@ export async function startMockTwitch(): Promise<MockTwitch> {
     topics: new Set(),
     changed: new Map(),
     failing: new Set(),
+    gqlReady: Promise.resolve(),
     login: 'e2euser',
     hidden: new Set(),
     publish: () => {},
@@ -147,7 +150,8 @@ export async function startMockTwitch(): Promise<MockTwitch> {
             return { data: mock.changed.get(op.operationName) }
           return { data: gqlAnswer(op.operationName, op.variables ?? {}, mock) }
         })
-        return json(200, Array.isArray(body) ? answers : answers[0]!)
+        void mock.gqlReady.then(() => json(200, Array.isArray(body) ? answers : answers[0]!))
+        return
       }
 
       // Usher and the HLS playlists: one variant, one segment. The app only sends HEAD requests

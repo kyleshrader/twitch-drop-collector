@@ -1,6 +1,6 @@
 // The new UI's changes: everything goes through settings:update (main validates and stores it,
 // then pushes the new miner view) or the existing miner and shell calls.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
   CollectedDropView,
   GameSearchResult,
@@ -12,6 +12,7 @@ import { invoke } from '../ipc'
 import { SETTINGS_KEY, useSettings } from '../live'
 import type { Lists } from './lists'
 import { CALLS, onPlatform, type Platform, type PlatformCampaign } from './platform'
+import type { PlatformState } from './sources'
 
 type Queue = SettingsView['queue']
 type Mining = SettingsView['mining']
@@ -168,11 +169,23 @@ export function usePastCampaigns(): readonly PlatformCampaign[] {
 
 export type PlatformDrop = CollectedDropView & { platform: Platform }
 
-/** Every claimed drop, while the gallery is shown; undefined until it's read. */
-export function useCollected(enabled: boolean): readonly PlatformDrop[] | undefined {
+/**
+ * Every claimed drop, while the gallery is shown; undefined until it's read. Read again when a
+ * campaign's claims change: opened before the campaigns load, it would stay empty otherwise.
+ */
+export function useCollected(
+  sources: readonly PlatformState[],
+  enabled: boolean
+): readonly PlatformDrop[] | undefined {
+  const claimed = (platform: Platform): number =>
+    sources
+      .filter((s) => s.platform === platform)
+      .flatMap((s) => (s.miner?.campaigns ?? []).flatMap((c) => c.drops))
+      .filter((d) => d.claimed).length
   const collected = (platform: Platform) => ({
-    queryKey: ['collected', platform],
+    queryKey: ['collected', platform, claimed(platform)],
     queryFn: CALLS[platform].collected,
+    placeholderData: keepPreviousData,
     refetchInterval: REREAD_MS,
     enabled
   })
