@@ -3,7 +3,7 @@
 import { expect, test } from '@playwright/test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launchApp, newUserDataDir, player, signIn, twitchEndpoints } from './app'
+import { launchApp, newUserDataDir, priorityOnlyDir, player, signIn, twitchEndpoints } from './app'
 import { startMockTwitch } from './mock-twitch'
 
 const windowState = (app: Awaited<ReturnType<typeof launchApp>>['app']) =>
@@ -55,7 +55,7 @@ test('with close-to-tray off, closing the window quits (on macOS, closes it)', a
 
 test('mining pauses while the computer sleeps and reloads on wake', async () => {
   const twitch = await startMockTwitch()
-  const { app, window: page } = await launchApp(newUserDataDir(), {
+  const { app, window: page } = await launchApp(priorityOnlyDir(), {
     TDC_TWITCH_ENDPOINTS: JSON.stringify(twitchEndpoints(twitch.url))
   })
   const status = player(page)

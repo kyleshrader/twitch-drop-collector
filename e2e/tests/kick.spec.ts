@@ -7,6 +7,7 @@ import {
   launchApp,
   logOf,
   newUserDataDir,
+  priorityOnlyDir,
   openGame,
   pageLink,
   player,
@@ -55,7 +56,7 @@ test('shows Kick’s public campaigns signed out, and nothing else is asked of K
 })
 
 test('signs in to Kick, watches and claims, without Twitch', async () => {
-  const userDataDir = newUserDataDir()
+  const userDataDir = priorityOnlyDir()
   const { app, window: page } = await launchApp(userDataDir, env())
   const ui = page.getByTestId('next-ui')
   const current = player(page, 'Kick')
@@ -99,7 +100,7 @@ test('signs in to Kick, watches and claims, without Twitch', async () => {
 
 test('collects on both at once, from the same priority groups', async () => {
   const twitch = await startMockTwitch()
-  const userDataDir = newUserDataDir()
+  const userDataDir = priorityOnlyDir()
   const { app, window: page } = await launchApp(userDataDir, {
     ...env(),
     TDC_TWITCH_ENDPOINTS: JSON.stringify(twitchEndpoints(twitch.url))

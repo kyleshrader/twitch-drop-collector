@@ -33,6 +33,16 @@ describe('loadSettingsFile', () => {
     expect(loadSettingsFile(undefined)).toEqual({ settings: DEFAULT_SETTINGS, problems: [] })
   })
 
+  it('collects games that aren’t in a group by default, and keeps a saved choice not to', () => {
+    expect(DEFAULT_SETTINGS.mining.priorityMode).toBe('endingSoonest')
+    expect(DEFAULT_SETTINGS.kickMining.priorityMode).toBe('endingSoonest')
+    const saved = {
+      version: SETTINGS_VERSION,
+      settings: { mining: { priorityMode: 'priorityOnly' } }
+    }
+    expect(loadSettingsFile(saved).settings.mining.priorityMode).toBe('priorityOnly')
+  })
+
   it('keeps valid values and fills in missing ones', () => {
     const { settings, problems } = loadSettingsFile({
       version: SETTINGS_VERSION,

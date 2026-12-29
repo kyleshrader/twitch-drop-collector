@@ -6,6 +6,7 @@ import {
   launchApp,
   logOf,
   newUserDataDir,
+  priorityOnlyDir,
   openGame,
   player,
   setPlace,
@@ -41,7 +42,7 @@ test('the miner loads campaigns, claims finished drops and shows it all live', a
     app,
     window: page,
     userDataDir
-  } = await launchApp(newUserDataDir(), {
+  } = await launchApp(priorityOnlyDir(), {
     TDC_TWITCH_ENDPOINTS: JSON.stringify(twitchEndpoints(twitch.url))
   })
   const ui = page.getByTestId('next-ui')
@@ -77,12 +78,29 @@ test('the miner loads campaigns, claims finished drops and shows it all live', a
   }
 })
 
+test('a new user collects after signing in, with nothing to set up', async () => {
+  const { app, window: page } = await launchApp(newUserDataDir(), {
+    TDC_TWITCH_ENDPOINTS: JSON.stringify(twitchEndpoints(twitch.url))
+  })
+  try {
+    await signIn(page)
+    await expect(player(page)).toContainText(`${MINING_GAME.displayName}, watching`, {
+      timeout: 15_000
+    })
+    // Excluded is never collected. The other linked game has nobody live here.
+    await setPlace(page, MINING_GAME.displayName, 'Excluded')
+    await expect(player(page)).toContainText('No channel to watch right now', { timeout: 15_000 })
+  } finally {
+    await app.close()
+  }
+})
+
 test('the miner watches a priority game, follows progress, claims and switches channels', async () => {
   const {
     app,
     window: page,
     userDataDir
-  } = await launchApp(newUserDataDir(), {
+  } = await launchApp(priorityOnlyDir(), {
     TDC_TWITCH_ENDPOINTS: JSON.stringify(twitchEndpoints(twitch.url))
   })
   const [first, second, third] = MINING_CHANNELS

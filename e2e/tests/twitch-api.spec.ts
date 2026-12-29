@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test'
 import { existsSync, readFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { launchApp, logOf, newUserDataDir, player, twitchEndpoints } from './app'
+import { launchApp, logOf, newUserDataDir, priorityOnlyDir, player, twitchEndpoints } from './app'
 import { startMockTwitch, type MockTwitch } from './mock-twitch'
 
 let twitch: MockTwitch
@@ -129,7 +129,7 @@ test('a changed Twitch response is logged, notified and shown with expected vs a
 })
 
 test('an outage shows in the 30-day health, not as an API change', async () => {
-  const userDataDir = newUserDataDir()
+  const userDataDir = priorityOnlyDir()
   // A 25-minute outage two days ago, as the app would have saved it.
   const start = new Date(Date.now() - 2 * 24 * 60 * 60_000)
   start.setHours(12, 0, 0, 0)

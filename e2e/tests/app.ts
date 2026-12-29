@@ -5,7 +5,7 @@ import {
   type Locator,
   type Page
 } from '@playwright/test'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -16,6 +16,17 @@ export const MAIN_ENTRY = fileURLToPath(
 
 export function newUserDataDir(): string {
   return mkdtempSync(join(tmpdir(), 'tdc-e2e-'))
+}
+
+/** User data set to collect only games in a priority group, so nothing is watched until a test adds one. */
+export function priorityOnlyDir(): string {
+  const dir = newUserDataDir()
+  const mining = { priorityMode: 'priorityOnly' }
+  writeFileSync(
+    join(dir, 'settings.json'),
+    JSON.stringify({ version: 2, settings: { mining, kickMining: mining } })
+  )
+  return dir
 }
 
 /** Reads the app's log file (empty until it exists); for expect.poll. */

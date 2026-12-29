@@ -131,7 +131,8 @@ export type SettingsSection = keyof Settings
 const DEFAULT_MINING: z.infer<typeof MiningSettings> = {
   priority: [],
   exclude: [],
-  priorityMode: 'priorityOnly',
+  // Not set games are collected too, after the priority groups, so a new user has nothing to set up.
+  priorityMode: 'endingSoonest',
   enableBadgesEmotes: false
 }
 const DEFAULT_QUEUE: QueueSettings = {

@@ -633,3 +633,9 @@ One entry per decision: date, decision, alternatives considered, reason. Newest 
 - The site and README show the new UI. The trailer still shows the old one, and its recorder (`e2e/media/trailer.spec.ts`) needs new scenes.
 - Checked with a real Kick account on 2026-12-27: sign-in, watching, progress, and six drops claimed by themselves, about an hour apart.
 - Released in 0.1.0-beta.4.
+
+## 2026-12-28 · New installs collect every game
+
+- `priorityMode` now defaults to `endingSoonest` on both platforms, so games in no group ("Not set") are collected after the priority groups. Signing in is enough to start; before, nothing was collected until a game was added to a group.
+- The starting groups are unchanged: an empty Priority, and Excluded, which is never collected. Unlinked games are still skipped.
+- A saved choice stays as it is. "Mine Not set games" in Settings turns it off.
