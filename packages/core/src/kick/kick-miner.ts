@@ -1,0 +1,338 @@
+// The Kick miner. Kick pushes nothing the app can follow, so this is one loop: every couple of
+// minutes it reads the account's progress, claims what's finished, checks the channel it watches
+// and picks another when needed. What to watch is decided by the same rules as on Twitch.
+import { KickSessionError, type KickCampaign, type KickClient, type KickViewer } from '@tdc/api'
+import { createEmitter, type Clock, type Logger, type Scheduler } from '@tdc/kernel'
+import {
+  canClaimDrop,
+  canEarnCampaignWithin,
+  firstEarnableDrop,
+  isActive,
+  markClaimed,
+  type EarnContext
+} from '../domain/rules'
+import {
+  activeCampaign,
+  capChannels,
+  orderWantedByQueue,
+  pickChannel,
+  PLANNING_HORIZON_MS,
+  rankChannels,
+  selectWantedGames,
+  type CampaignRank
+} from '../domain/selection'
+import type { Campaign, Channel, Drop, Game, MiningPreferences } from '../domain/types'
+import type { MinerSnapshot, MinerStatus } from '../miner/miner'
+import { hasProgress, stillToWatch, toKickCampaign, toKickChannel } from './kick-mapping'
+
+export interface KickMinerTiming {
+  /** Progress, claims and the watched channel. */
+  checkEveryMs: number
+  campaignsEveryMs: number
+  channelsEveryMs: number
+  /** Watching this long without progress: the channel doesn't count; try another. */
+  stalledAfterMs: number
+  /** How long such a channel is left alone. */
+  skipChannelMs: number
+  /** After a refused claim. */
+  claimAgainAfterMs: number
+}
+export const KICK_TIMING: KickMinerTiming = {
+  checkEveryMs: 2 * 60_000,
+  campaignsEveryMs: 30 * 60_000,
+  channelsEveryMs: 10 * 60_000,
+  stalledAfterMs: 12 * 60_000,
+  skipChannelMs: 30 * 60_000,
+  claimAgainAfterMs: 30 * 60_000
+}
+/** Live channels are read this many pages deep to find ones on a campaign's list. */
+const ALLOW_LIST_PAGES = 5
+
+/** `browse`: only the public campaign list. `mine`: progress, watching and claims too. */
+export type KickMode = 'browse' | 'mine'
+
+export interface KickMiner {
+  /** Starts, or changes mode. */
+  start(mode: KickMode): void
+  stop(): Promise<void>
+  /** Read everything again now. */
+  reload(): void
+  /** Pick again with the current settings. */
+  refreshGames(): void
+  selectChannel(channelId: string | undefined): void
+  snapshot(): MinerSnapshot
+  campaigns(): readonly Campaign[]
+  channels(): readonly Channel[]
+  onChange(listener: () => void): () => void
+}
+
+export function createKickMiner(deps: {
+  client: KickClient
+  viewer: KickViewer
+  preferences: () => MiningPreferences
+  /** The Up next queue's ranking of these campaigns. */
+  queueRank: (campaigns: readonly Campaign[]) => CampaignRank
+  clock: Clock
+  scheduler: Scheduler
+  logger: Logger
+  onClaim: (claimed: { campaign: Campaign; drop: Drop }) => void
+  /** Kick no longer accepts the session. */
+  onSessionEnded: () => void
+  timing?: Partial<KickMinerTiming>
+}): KickMiner {
+  const { client, viewer, clock, scheduler, logger } = deps
+  const timing = { ...KICK_TIMING, ...deps.timing }
+  const events = createEmitter<{ change: undefined }>({
+    onListenerError: (error) => logger.error('Kick miner listener failed', { error })
+  })
+
+  let mode: KickMode | undefined
+  let running: AbortController | undefined
+  let loop: Promise<void> = Promise.resolve()
+  let wake = new AbortController()
+
+  let status: MinerStatus = 'stopped'
+  let message: string | undefined
+  let listed: readonly KickCampaign[] = []
+  let campaigns: readonly Campaign[] = []
+  let channels: readonly Channel[] = []
+  let wanted: readonly Game[] = []
+  let watching: Channel | undefined
+  let selectedId: string | undefined
+  let campaignsAt = Number.NEGATIVE_INFINITY
+  let channelsAt = Number.NEGATIVE_INFINITY
+  /** What the channel list was made for: it's read again when this changes. */
+  let channelsFor = ''
+  /** Watched minutes when they last changed, and when that was. */
+  let progress = { minutes: 0, at: 0 }
+  const skipped = new Map<string, number>()
+  const claimAfter = new Map<string, number>()
+
+  const time = (): number => clock.now().getTime()
+  const ctx = (): EarnContext => ({ now: clock.now(), preferences: deps.preferences() })
+  const setStatus = (next: MinerStatus, why?: string): void => {
+    status = next
+    message = why
+    events.emit('change', undefined)
+  }
+  const interrupt = (): void => {
+    wake.abort()
+    wake = new AbortController()
+  }
+
+  const loadCampaigns = async (signal: AbortSignal): Promise<void> => {
+    if (time() - campaignsAt >= timing.campaignsEveryMs) {
+      listed = await client.campaigns(signal)
+      campaignsAt = time()
+      logger.info('Kick campaigns loaded', { listed: listed.length })
+    }
+    const own = mode === 'mine' ? await client.progress(signal) : []
+    signal.throwIfAborted()
+    const byId = new Map(own.map((p) => [p.id, p]))
+    // Kick keeps listing ended campaigns; only the ones the account took part in matter here.
+    campaigns = listed
+      .map((c) => toKickCampaign(c, byId.get(c.id), clock.now()))
+      .filter((c) => c.status !== 'EXPIRED' || hasProgress(byId.get(c.id)))
+  }
+
+  const claimFinished = async (signal: AbortSignal): Promise<void> => {
+    for (const campaign of campaigns) {
+      for (const drop of campaign.drops) {
+        if (!canClaimDrop(drop, campaign, clock.now())) continue
+        if ((claimAfter.get(drop.id) ?? 0) > time()) continue
+        const rewardId = drop.benefits[0]!.id
+        try {
+          await client.claim(
+            {
+              campaignId: campaign.id,
+              rewardId,
+              ...(drop.claimId && drop.claimId !== rewardId ? { claimId: drop.claimId } : {})
+            },
+            signal
+          )
+        } catch (error) {
+          if (signal.aborted || error instanceof KickSessionError) throw error
+          claimAfter.set(drop.id, time() + timing.claimAgainAfterMs)
+          logger.warn('Kick refused a claim', { drop: drop.name, error: String(error) })
+          continue
+        }
+        campaigns = campaigns.map((c) => (c.id === campaign.id ? markClaimed(c, drop.id) : c))
+        logger.info('Claimed a Kick drop', { game: campaign.game.name, drop: drop.name })
+        deps.onClaim({ campaign, drop })
+      }
+    }
+  }
+
+  const loadChannels = async (open: readonly Campaign[], signal: AbortSignal): Promise<void> => {
+    const cutoff = new Date(time() + PLANNING_HORIZON_MS)
+    const relevant = open.filter(
+      (c) => wanted.some((g) => g.id === c.game.id) && canEarnCampaignWithin(c, ctx(), cutoff)
+    )
+    const key = relevant.map((c) => c.id).join()
+    if (key === channelsFor && time() - channelsAt < timing.channelsEveryMs) return
+    const found = new Map<string, Channel>()
+    for (const game of wanted) {
+      const own = relevant.filter((c) => c.game.id === game.id)
+      if (own.length === 0) continue
+      const allowed = new Set(own.flatMap((c) => c.allowedChannels.map((a) => a.id)))
+      const anyChannel = own.some((c) => c.allowedChannels.length === 0)
+      const live = await client.liveChannels(
+        game.id,
+        {
+          pages: allowed.size > 0 ? ALLOW_LIST_PAGES : 1,
+          enough: (list) => list.some((c) => allowed.has(c.id))
+        },
+        signal
+      )
+      for (const c of live) {
+        if (anyChannel || allowed.has(c.id)) found.set(c.id, toKickChannel(c, allowed.has(c.id)))
+      }
+    }
+    channels = capChannels(rankChannels([...found.values()], wanted))
+    channelsAt = time()
+    channelsFor = key
+    logger.info('Kick channels loaded', { live: channels.length })
+  }
+
+  /** The minutes watched so far, over everything: it only has to move. */
+  const watchedMinutes = (): number =>
+    campaigns.reduce((sum, c) => sum + c.drops.reduce((n, d) => n + d.realMinutes, 0), 0)
+
+  const skipStalled = (): void => {
+    const minutes = watchedMinutes()
+    if (!watching || !viewer.connected() || minutes !== progress.minutes) {
+      progress = { minutes, at: time() }
+    } else if (time() - progress.at >= timing.stalledAfterMs) {
+      logger.warn('No progress on this channel; trying another', { channel: watching.login })
+      skipped.set(watching.id, time() + timing.skipChannelMs)
+      progress = { minutes, at: time() }
+    }
+  }
+
+  /** Picks a channel and starts watching it, trying the next when it turns out to be offline. */
+  const chooseChannel = async (open: readonly Campaign[], signal: AbortSignal): Promise<void> => {
+    const rank = deps.queueRank(open)
+    for (;;) {
+      const usable = channels.filter((c) => (skipped.get(c.id) ?? 0) <= time())
+      const current = usable.find((c) => c.id === watching?.id)
+      const selected = usable.find((c) => c.id === selectedId)
+      const { channel } = pickChannel({
+        channels: usable,
+        ...(current ? { watching: current } : {}),
+        ...(selected ? { selected } : {}),
+        campaigns: open,
+        wanted,
+        ctx: ctx(),
+        rank
+      })
+      if (!channel) {
+        watching = undefined
+        viewer.watch(undefined)
+        return setStatus(
+          'idle',
+          wanted.length === 0 ? 'No campaigns to mine right now' : 'No channel to watch right now'
+        )
+      }
+      const { live, livestreamId } = await client.channel(channel.login, signal)
+      if (live && livestreamId && live.category?.id === channel.stream?.game?.id) {
+        const fresh = toKickChannel(live, channel.aclBased)
+        channels = channels.map((c) => (c.id === channel.id ? fresh : c))
+        if (watching?.id !== fresh.id) progress = { minutes: watchedMinutes(), at: time() }
+        watching = fresh
+        viewer.watch({ slug: fresh.login, channelId: fresh.id, livestreamId })
+        return setStatus('watching')
+      }
+      channels = channels.filter((c) => c.id !== channel.id)
+    }
+  }
+
+  const check = async (signal: AbortSignal): Promise<void> => {
+    if (listed.length === 0) setStatus('loading')
+    await loadCampaigns(signal)
+    if (mode !== 'mine') return setStatus('stopped')
+    await claimFinished(signal)
+    skipStalled()
+    const open = stillToWatch(campaigns)
+    wanted = orderWantedByQueue(
+      selectWantedGames(open, deps.preferences(), clock.now()),
+      open,
+      deps.queueRank(open)
+    )
+    await loadChannels(open, signal)
+    await chooseChannel(open, signal)
+  }
+
+  const run = async (signal: AbortSignal): Promise<void> => {
+    while (!signal.aborted) {
+      const { signal: woken } = wake
+      try {
+        await check(signal)
+      } catch (error) {
+        if (signal.aborted) return
+        if (error instanceof KickSessionError) {
+          deps.onSessionEnded()
+          return
+        }
+        logger.warn('Checking Kick failed', { error: String(error) })
+        setStatus('error', error instanceof Error ? error.message : String(error))
+      }
+      const wait = mode === 'mine' ? timing.checkEveryMs : timing.campaignsEveryMs
+      await scheduler.sleep(wait, AbortSignal.any([signal, woken])).catch(() => undefined)
+    }
+  }
+
+  const halt = (): void => {
+    running?.abort()
+    running = undefined
+    mode = undefined
+    watching = undefined
+    viewer.watch(undefined)
+  }
+
+  return {
+    start(next) {
+      if (mode === next) return
+      halt()
+      mode = next
+      const own = new AbortController()
+      running = own
+      loop = loop.then(() => run(own.signal))
+    },
+    async stop() {
+      halt()
+      setStatus('stopped')
+      await Promise.all([loop, viewer.stop()])
+    },
+    reload() {
+      campaignsAt = Number.NEGATIVE_INFINITY
+      channelsAt = Number.NEGATIVE_INFINITY
+      interrupt()
+    },
+    refreshGames: interrupt,
+    selectChannel(channelId) {
+      selectedId = channelId
+      interrupt()
+    },
+    campaigns: () => campaigns,
+    channels: () => channels,
+    snapshot() {
+      const open = stillToWatch(campaigns)
+      const context = ctx()
+      const campaign = watching
+        ? activeCampaign(watching, open, wanted, context, deps.queueRank(open))
+        : undefined
+      const drop = campaign ? firstEarnableDrop(campaign, context, watching) : undefined
+      return {
+        status,
+        ...(message ? { message } : {}),
+        ...(watching ? { watching } : {}),
+        ...(campaign && isActive(campaign, context.now)
+          ? { active: { campaign, ...(drop ? { drop } : {}) } }
+          : {}),
+        wanted,
+        ...(selectedId ? { selectedId } : {})
+      }
+    },
+    onChange: (listener) => events.on('change', listener)
+  }
+}

@@ -1,4 +1,9 @@
-import { TWITCH_ENDPOINTS, type TwitchEndpoints } from '@tdc/api'
+import {
+  KICK_ENDPOINTS,
+  TWITCH_ENDPOINTS,
+  type KickEndpoints,
+  type TwitchEndpoints
+} from '@tdc/api'
 import { z } from 'zod'
 
 const Override = z.strictObject({
@@ -20,6 +25,15 @@ export function itemViewUrl(
 ): string {
   const origin = env['TDC_ITEM_VIEWS_ORIGIN']
   return origin && !isPackaged ? new URL(new URL(url).pathname, origin).href : url
+}
+
+/** Kick's endpoints, all on TDC_KICK_ORIGIN in end-to-end tests. Ignored in packaged builds. */
+export function resolveKickEndpoints(
+  env: Readonly<Record<string, string | undefined>>,
+  isPackaged: boolean
+): KickEndpoints {
+  const origin = env['TDC_KICK_ORIGIN']
+  return origin && !isPackaged ? { web: origin, api: origin, sockets: origin } : KICK_ENDPOINTS
 }
 
 /**

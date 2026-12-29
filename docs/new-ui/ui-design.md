@@ -1,5 +1,18 @@
 # New UI design
 
+> **Since 2026-12-28 on the Kick branch, "One UI for both platforms" below is the current design.** Where the older sections after it differ (the Current banner, the Drops page's sections, the Library sidebar, the Steam look), it wins. They stay for the reasons behind the queue.
+
+## One UI for both platforms
+
+- **Look:** near-black surfaces, large box art, white primary buttons. Color is kept for the platforms (Twitch purple with a square, Kick green with a dot, never color alone), warnings and errors. Headings are Archivo, text is Inter; both are bundled.
+- **Top bar:** Up next (home), Library, History (Alt+1 to Alt+3), the bell, and Accounts, which signs in and out of each platform and has Settings.
+- **Players:** a bar along the bottom of every page, one half per platform: the drop being collected, its progress and time left, the channel, a channel menu, and Pause / Resume. Signed out, the half has that platform's sign-in.
+- **Up next:** covers in the order they start, with the time per platform. Both queues are one wall; each platform still collects its own. Below it: Waiting (not linked, or not started), Not set (when those aren't mined), and Completed. The selected game's campaigns are in the panel on the right.
+- **Priority:** groups in order, and games in order inside them; numbers run through all of them. Shown as tiles or as a list, which is remembered. It has no tab: the Library and Settings link to it ("Edit priority"). Both move by dragging, or with buttons and menus. Not set and Excluded are fixed at the end.
+- **Library:** covers by priority group (or another sort), and the Drops gallery. A game's page has a column per platform, its priority group, and Collect on: Both, Twitch or Kick.
+- **History:** one list for both, a platform filter, and totals per platform.
+- The smallest window is 920×400: nothing scrolls sideways there.
+
 Agreed with the user, 2026-11-04. The UI is built in `apps/desktop/src/renderer/src/next/`. It replaced the classic UI on 2026-11-14 (docs/decisions.md). Open points are listed at the end. The clickable mockup is [sample-ui-mockup.html](sample-ui-mockup.html); how Up next works, and the rules it can be set to while Twitch's behaviour is unconfirmed, are in [queue-rules.md](queue-rules.md). What is built so far, and what isn't yet, is in docs/decisions.md (2026-11-07).
 
 ## Look

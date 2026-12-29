@@ -3,7 +3,7 @@
 import { expect, test } from '@playwright/test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launchApp, newUserDataDir, twitchEndpoints } from './app'
+import { launchApp, newUserDataDir, player, signIn, twitchEndpoints } from './app'
 import { startMockTwitch } from './mock-twitch'
 
 const windowState = (app: Awaited<ReturnType<typeof launchApp>>['app']) =>
@@ -58,9 +58,9 @@ test('mining pauses while the computer sleeps and reloads on wake', async () => 
   const { app, window: page } = await launchApp(newUserDataDir(), {
     TDC_TWITCH_ENDPOINTS: JSON.stringify(twitchEndpoints(twitch.url))
   })
-  const status = page.getByTestId('next-ui').getByRole('region', { name: 'Current' })
+  const status = player(page)
   try {
-    await page.getByRole('button', { name: 'Sign in with Twitch' }).click()
+    await signIn(page)
     await expect(status).toContainText('No campaigns to mine right now', { timeout: 15_000 })
 
     await app.evaluate(({ powerMonitor }) => powerMonitor.emit('suspend'))

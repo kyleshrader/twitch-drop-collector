@@ -1,19 +1,14 @@
-// The top bar: brand, page links, and on the right app updates, notifications and the account.
+// The top bar: brand, page links, and on the right app updates, notifications and the accounts.
 import { useMutation } from '@tanstack/react-query'
-import {
-  imageSrc,
-  type ApiIssuesView,
-  type AuthStateView,
-  type MinerView,
-  type UpdateView
-} from '@tdc/ipc-contract'
-import { useState, type ReactNode } from 'react'
-import { invoke } from '../ipc'
+import { imageSrc, type ApiIssuesView, type UpdateView } from '@tdc/ipc-contract'
+import { Fragment, useState, type ReactNode } from 'react'
 import { useOpenExternal } from './data'
 import { minutesUntil } from './format'
 import { icons } from './icons'
-import { Popover } from './parts'
+import { PlatformName, Popover } from './parts'
+import { CALLS, PLATFORM_INFO, type Platform } from './platform'
 import { navigate, routeHref, type Route } from './router'
+import type { PlatformState } from './sources'
 import { strings } from './strings'
 import ui from './ui.module.css'
 
@@ -30,21 +25,19 @@ const {
   count,
   pip,
   account,
+  accountRow,
+  accountName,
   avatar,
   menuItem,
   menuItemEnd,
   popHeading,
   separator,
   note,
-  keyValue,
   btn,
   btnSmall,
   ghost,
   muted
 } = ui
-
-const TWITCH_INVENTORY_URL = 'https://www.twitch.tv/drops/inventory'
-const TWITCH_CAMPAIGNS_URL = 'https://www.twitch.tv/drops/campaigns'
 
 interface Notice {
   key: string
@@ -55,7 +48,7 @@ interface Notice {
 }
 
 function noticesOf(
-  miner: MinerView | undefined,
+  sources: readonly PlatformState[],
   apiIssues: ApiIssuesView | undefined,
   now: number
 ): Notice[] {
@@ -71,6 +64,14 @@ function noticesOf(
       to: { page: 'twitchApi' }
     })
   }
+  for (const source of sources) {
+    if (source.signedIn) notices.push(...platformNotices(source, now))
+  }
+  return notices
+}
+
+function platformNotices({ platform, miner }: PlatformState, now: number): Notice[] {
+  const notices: Notice[] = []
   if (!miner) return notices
   const byId = new Map(miner.campaigns.map((c) => [c.id, c]))
   for (const piece of miner.queue?.pieces ?? []) {
@@ -91,7 +92,7 @@ function noticesOf(
       if (!d.awaitsConnection) continue
       notices.push({
         key: `link:${d.id}`,
-        icon: <Icon.link style={{ color: 'var(--accent)' }} />,
+        icon: <Icon.link />,
         title: t.linkToClaim(d.name),
         detail: t.linkToClaimDetail(c.game),
         to: { page: 'drops', target: d.id }
@@ -100,9 +101,9 @@ function noticesOf(
   }
   if (miner.status === 'error') {
     notices.push({
-      key: `error:${miner.message ?? ''}`,
+      key: `error:${platform}:${miner.message ?? ''}`,
       icon: <Icon.error style={{ color: 'var(--bad)' }} />,
-      title: t.minerError,
+      title: t.minerError(PLATFORM_INFO[platform].name),
       ...(miner.message ? { detail: miner.message } : {}),
       to: { page: 'drops' }
     })
@@ -111,12 +112,12 @@ function noticesOf(
 }
 
 function Notifications(props: {
-  miner: MinerView | undefined
+  sources: readonly PlatformState[]
   apiIssues: ApiIssuesView | undefined
   now: number
 }): ReactNode {
-  const notices = noticesOf(props.miner, props.apiIssues, props.now)
-  // Read marks last while the app runs; the history data will keep them (ui-design.md).
+  const notices = noticesOf(props.sources, props.apiIssues, props.now)
+  // Read marks last while the app runs.
   const [read, setRead] = useState<ReadonlySet<string>>(new Set())
   const unread = notices.filter((n) => !read.has(n.key)).length
   return (
@@ -178,42 +179,107 @@ function Notifications(props: {
   )
 }
 
-function AccountMenu(props: {
-  auth: Extract<AuthStateView, { status: 'signedIn' }>
-  avatarUrl: string | undefined
-}): ReactNode {
-  const { auth, avatarUrl } = props
+function Account(props: { state: PlatformState; close: () => void }): ReactNode {
+  const { state, close } = props
+  const { platform, auth, miner } = state
+  const site = PLATFORM_INFO[platform]
   const [avatarFailed, setAvatarFailed] = useState(false)
   const openExternal = useOpenExternal()
-  const signOut = useMutation({ mutationFn: () => invoke('auth:signOut') })
+  const signOut = useMutation({ mutationFn: CALLS[platform].signOut })
+  const signIn = useMutation({ mutationFn: CALLS[platform].signIn })
+  const signedIn = auth?.status === 'signedIn' ? auth : undefined
+  const pageLink = (icon: ReactNode, label: string, url: string): ReactNode => (
+    <button type="button" className={menuItem} onClick={() => openExternal(url)}>
+      {icon}
+      {label}
+      <span className={menuItemEnd}>
+        <Icon.external />
+      </span>
+    </button>
+  )
+  return (
+    <div role="group" aria-label={site.name}>
+      <div className={accountRow}>
+        {signedIn && (
+          <span className={avatar} aria-hidden="true">
+            {signedIn.user.login.slice(0, 2)}
+            {miner?.avatarUrl && !avatarFailed && (
+              <img src={imageSrc(miner.avatarUrl)} alt="" onError={() => setAvatarFailed(true)} />
+            )}
+          </span>
+        )}
+        <div className={accountName}>
+          <PlatformName platform={platform} />
+          <span>
+            {signedIn
+              ? `${signedIn.user.login}${signedIn.verified ? '' : ` · ${t.unverified}`}`
+              : strings.signedOut.status}
+          </span>
+        </div>
+      </div>
+      {signedIn ? (
+        <>
+          {pageLink(<Icon.inventory />, t.inventory, site.inventoryUrl)}
+          {pageLink(<Icon.reward />, t.dropsPage, site.campaignsUrl)}
+          <button
+            type="button"
+            className={menuItem}
+            aria-label={t.signOutOf(site.name)}
+            onClick={() => {
+              close()
+              signOut.mutate()
+            }}
+          >
+            <Icon.signOut />
+            {t.signOut}
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          className={menuItem}
+          disabled={auth?.status !== 'signedOut'}
+          onClick={() => {
+            close()
+            signIn.mutate()
+          }}
+        >
+          <Icon.signIn />
+          {strings.signedOut.signIn(site.name)}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function Accounts(props: { sources: readonly PlatformState[] }): ReactNode {
+  const on: readonly Platform[] = props.sources.filter((s) => s.signedIn).map((s) => s.platform)
   return (
     <Popover
-      label={t.account}
+      label={t.accounts}
       buttonClass={account}
       button={
         <>
-          <span className={avatar}>
-            {auth.user.login.slice(0, 2)}
-            {avatarUrl && !avatarFailed && (
-              <img src={imageSrc(avatarUrl)} alt="" onError={() => setAvatarFailed(true)} />
-            )}
-          </span>
-          {auth.user.login}
+          {on.map((platform) => (
+            <PlatformName key={platform} platform={platform} />
+          ))}
+          {t.accounts}
           <Icon.down />
         </>
       }
       align="end"
-      width={250}
+      width={260}
       shortcut="F1"
-      tip={`${t.account} (F1)`}
+      tip={`${t.accounts} (F1)`}
     >
       {(close) => (
         <>
-          <div className={keyValue}>
-            <span>{t.session}</span>
-            <span>{auth.verified ? t.sessionOk : t.unverified}</span>
-          </div>
-          <hr className={separator} />
+          {props.sources.map((state) => (
+            <Fragment key={state.platform}>
+              <Account state={state} close={close} />
+              <hr className={separator} />
+            </Fragment>
+          ))}
           <button
             type="button"
             className={menuItem}
@@ -224,40 +290,6 @@ function AccountMenu(props: {
           >
             <Icon.settings />
             {t.settings}
-          </button>
-          <button
-            type="button"
-            className={menuItem}
-            onClick={() => openExternal(TWITCH_INVENTORY_URL)}
-          >
-            <Icon.inventory />
-            {t.inventory}
-            <span className={menuItemEnd}>
-              <Icon.external />
-            </span>
-          </button>
-          <button
-            type="button"
-            className={menuItem}
-            onClick={() => openExternal(TWITCH_CAMPAIGNS_URL)}
-          >
-            <Icon.reward />
-            {t.dropsPage}
-            <span className={menuItemEnd}>
-              <Icon.external />
-            </span>
-          </button>
-          <hr className={separator} />
-          <button
-            type="button"
-            className={menuItem}
-            onClick={() => {
-              close()
-              signOut.mutate()
-            }}
-          >
-            <Icon.signOut />
-            {t.signOut}
           </button>
         </>
       )}
@@ -273,26 +305,31 @@ const UPDATE_SHOWN: ReadonlySet<UpdateView['status']> = new Set([
 
 export function TopBar(props: {
   route: Route
-  auth: AuthStateView | undefined
-  miner: MinerView | undefined
+  sources: readonly PlatformState[]
   updates: UpdateView | undefined
   apiIssues: ApiIssuesView | undefined
   now: number
 }): ReactNode {
-  const { route, auth, miner, updates, apiIssues, now } = props
-  const signedIn = auth?.status === 'signedIn' ? auth : undefined
-  const link = (to: Route, label: string, shortcut: string, extra?: ReactNode): ReactNode => (
+  const { route, sources, updates, apiIssues, now } = props
+  // Priority belongs to the Library, like a game's page.
+  const here = route.page === 'priority' ? 'library' : route.page
+  const link = (to: Route, label: string, shortcut: string): ReactNode => (
     <a
       className={navLink}
       href={routeHref(to)}
-      aria-current={route.page === to.page ? 'page' : undefined}
+      aria-current={here === to.page ? 'page' : undefined}
       aria-keyshortcuts={shortcut}
       data-tip={`${label} (${shortcut})`}
     >
       {label}
-      {extra}
     </a>
   )
+  const update =
+    updates && UPDATE_SHOWN.has(updates.status) && !updates.dismissed
+      ? updates.status === 'ready'
+        ? t.updateReady
+        : t.updates
+      : undefined
   return (
     <header className={top}>
       <div className={brand}>
@@ -301,38 +338,25 @@ export function TopBar(props: {
         </span>
         {strings.brand}
       </div>
-      {signedIn && (
-        <nav className={nav} aria-label={strings.nav.label}>
-          {link({ page: 'library' }, strings.nav.library, 'Alt+1')}
-          {link(
-            { page: 'drops' },
-            strings.nav.drops,
-            'Alt+2',
-            miner?.userPaused && (
-              <span data-tip={strings.nav.pausedTip} aria-label={strings.nav.pausedTip} role="img">
-                <Icon.pause />
-              </span>
-            )
-          )}
-          {link({ page: 'history' }, strings.nav.history, 'Alt+3')}
-        </nav>
-      )}
+      <nav className={nav} aria-label={strings.nav.label}>
+        {link({ page: 'drops' }, strings.nav.drops, 'Alt+1')}
+        {link({ page: 'library' }, strings.nav.library, 'Alt+2')}
+        {link({ page: 'history' }, strings.nav.history, 'Alt+3')}
+      </nav>
       <div className={topRight}>
-        {updates && UPDATE_SHOWN.has(updates.status) && !updates.dismissed && (
+        {update && (
           <a
             className={iconButton}
             href={routeHref({ page: 'updates' })}
-            aria-label={updates.status === 'ready' ? t.updateReady : t.updates}
-            data-tip={updates.status === 'ready' ? t.updateReady : t.updates}
+            aria-label={update}
+            data-tip={update}
           >
             <Icon.update />
             <span className={pip} />
           </a>
         )}
-        {(signedIn || (apiIssues?.issues.length ?? 0) > 0) && (
-          <Notifications miner={miner} apiIssues={apiIssues} now={now} />
-        )}
-        {signedIn && <AccountMenu auth={signedIn} avatarUrl={miner?.avatarUrl} />}
+        <Notifications sources={sources} apiIssues={apiIssues} now={now} />
+        <Accounts sources={sources} />
       </div>
     </header>
   )

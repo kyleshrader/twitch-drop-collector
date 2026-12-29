@@ -14,6 +14,24 @@ const General = z.object({
   crashReports: z.boolean()
 })
 
+const Lists = z.object({
+  groups: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(64),
+        name: z.string().trim().min(1).max(60),
+        games: GameNames
+      })
+    )
+    .max(100),
+  exclude: GameNames,
+  onlyOn: z
+    .array(
+      z.object({ game: z.string().trim().min(1).max(200), platform: z.enum(['twitch', 'kick']) })
+    )
+    .max(1000)
+})
+
 const Mining = z.object({
   priority: GameNames,
   exclude: GameNames,
@@ -51,20 +69,30 @@ const Queue = z.object({
 
 export const SettingsView = z.object({
   general: General,
+  /** The user's groups of games, shared by both platforms. */
+  lists: Lists,
   mining: Mining,
   network: Network,
   logging: Logging,
   updates: Updates,
-  queue: Queue
+  queue: Queue,
+  /** Kick's own mining options and queue. */
+  kickMining: Mining,
+  kickQueue: Queue
 })
 export type SettingsView = z.infer<typeof SettingsView>
 
+const MiningPatch = z.strictObject(Mining.omit({ priority: true, exclude: true }).partial().shape)
+
 export const SettingsPatchInput = z.strictObject({
   general: z.strictObject(General.partial().shape).optional(),
-  mining: z.strictObject(Mining.partial().shape).optional(),
+  lists: z.strictObject(Lists.partial().shape).optional(),
+  mining: MiningPatch.optional(),
   network: z.strictObject(Network.partial().shape).optional(),
   logging: z.strictObject(Logging.partial().shape).optional(),
   updates: z.strictObject(Updates.partial().shape).optional(),
-  queue: z.strictObject(Queue.partial().shape).optional()
+  queue: z.strictObject(Queue.partial().shape).optional(),
+  kickMining: MiningPatch.optional(),
+  kickQueue: z.strictObject(Queue.partial().shape).optional()
 })
 export type SettingsPatchInput = z.infer<typeof SettingsPatchInput>

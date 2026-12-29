@@ -1,19 +1,24 @@
 // The app's window (docs/new-ui/ui-design.md). It reads live state from main and calls the typed
 // IPC; styles are CSS modules.
+import '@fontsource-variable/archivo'
 import '@fontsource-variable/inter'
-import type { ReactNode } from 'react'
-import { useApiIssues, useAuthState, useMiner, useSettings, useUpdates } from '../live'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { invoke } from '../ipc'
+import { useApiIssues, useSettings, useUpdates } from '../live'
 import { useMiddleClickScroll } from './autoscroll'
-import { useKeyboard } from './keyboard'
 import { useNow } from './data'
-import { DropsPage } from './drops/DropsPage'
+import { UpNextPage } from './drops/UpNextPage'
+import { useKeyboard } from './keyboard'
 import { HistoryPage } from './pages/HistoryPage'
 import { LibraryPage } from './pages/LibraryPage'
+import { PriorityPage } from './pages/PriorityPage'
 import { SettingsPage } from './pages/SettingsPage'
-import { SignedOut } from './pages/SignedOut'
+import { SignInPage } from './pages/SignInPage'
 import { TwitchApiPage } from './pages/TwitchApiPage'
 import { UpdatesPage } from './pages/UpdatesPage'
+import { Players } from './Players'
 import { useHistoryKeys, useRoute, type Route } from './router'
+import { useSources } from './sources'
 import { strings } from './strings'
 import { TopBar } from './TopBar'
 import ui from './ui.module.css'
@@ -21,8 +26,11 @@ import ui from './ui.module.css'
 const { app, main, autoscrollMarker } = ui
 
 export function NextApp(): ReactNode {
-  const auth = useAuthState()
-  const miner = useMiner()
+  // Kick's campaigns are public: they show before (or without) signing in there.
+  useEffect(() => {
+    void invoke('kick:open')
+  }, [])
+  const sources = useSources()
   const settings = useSettings()
   const updates = useUpdates()
   const apiIssues = useApiIssues()
@@ -31,51 +39,36 @@ export function NextApp(): ReactNode {
   useHistoryKeys()
   useKeyboard()
   useMiddleClickScroll(autoscrollMarker)
+  // Every page scrolls in the same element: each one opens at its top.
+  const scroller = useRef<HTMLElement>(null)
+  const shown = route.page === 'library' ? `library/${route.gameId ?? ''}` : route.page
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0
+  }, [shown])
 
-  const signedIn = auth?.status === 'signedIn'
   const page = (r: Route): ReactNode => {
     if (!settings) return null
-    if (r.page === 'settings') return <SettingsPage settings={settings} />
+    if (r.page === 'settings') return <SettingsPage settings={settings} sources={sources} />
     if (r.page === 'updates') return <UpdatesPage updates={updates} />
     if (r.page === 'twitchApi') {
       return <TwitchApiPage issues={apiIssues} settings={settings} issueId={r.issueId} />
     }
-    if (!signedIn) return <SignedOut auth={auth} />
-    if (r.page === 'history') return <HistoryPage miner={miner} now={now} />
+    if (r.page === 'history') return <HistoryPage sources={sources} now={now} />
+    if (r.page === 'priority') return <PriorityPage sources={sources} settings={settings} />
     if (r.page === 'library') {
-      return (
-        <LibraryPage
-          campaigns={miner?.campaigns ?? []}
-          seenByGame={miner?.seenByGame}
-          games={miner?.games}
-          gameId={r.gameId}
-          group={r.group}
-          view={r.view}
-        />
-      )
+      return <LibraryPage sources={sources} settings={settings} gameId={r.gameId} view={r.view} />
     }
-    return (
-      <DropsPage
-        miner={miner}
-        settings={settings}
-        target={r.page === 'drops' ? r.target : undefined}
-      />
-    )
+    if (sources.every((s) => !s.signedIn)) return <SignInPage sources={sources} />
+    return <UpNextPage sources={sources} settings={settings} target={r.target} />
   }
 
   return (
     <div className={app} data-testid="next-ui" data-theme={settings?.general.theme ?? 'system'}>
-      <TopBar
-        route={route}
-        auth={auth}
-        miner={miner}
-        updates={updates}
-        apiIssues={apiIssues}
-        now={now}
-      />
-      <main className={main} aria-label={strings.title}>
+      <TopBar route={route} sources={sources} updates={updates} apiIssues={apiIssues} now={now} />
+      <main ref={scroller} className={main} aria-label={strings.title}>
         {page(route)}
       </main>
+      {settings && <Players sources={sources} settings={settings} />}
     </div>
   )
 }

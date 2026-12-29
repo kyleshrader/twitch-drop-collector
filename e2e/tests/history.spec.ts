@@ -1,9 +1,9 @@
 // The History page: claims (here, Twitch's own award times from the inventory), what was
-// watched, and how campaigns ended, with totals that filter, a search, and a game filter.
+// watched, and how campaigns ended, with views, a search, a game filter, and totals.
 import { expect, test } from '@playwright/test'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { launchApp, newUserDataDir, twitchEndpoints } from './app'
+import { launchApp, newUserDataDir, pageLink, player, signIn, twitchEndpoints } from './app'
 import { MINING_GAME, startMockTwitch, type MockTwitch } from './mock-twitch'
 
 let twitch: MockTwitch
@@ -30,26 +30,23 @@ test('History lists claims, watching and ended campaigns, and filters them', asy
   })
   const ui = page.getByTestId('next-ui')
   try {
-    await page.getByRole('button', { name: 'Sign in with Twitch' }).click()
-    await expect(ui.getByRole('region', { name: 'Current' })).toContainText(
-      MINING_GAME.displayName,
-      { timeout: 20_000 }
-    )
+    await signIn(page)
+    const current = player(page)
+    await expect(current).toContainText(MINING_GAME.displayName, { timeout: 20_000 })
 
     // Pausing and resuming, and a list change, are recorded as they happen.
-    const current = ui.getByRole('region', { name: 'Current' })
-    await current.getByRole('button', { name: 'Pause' }).click()
-    await current.getByRole('button', { name: 'Resume' }).click()
-    await current.getByRole('button', { name: 'Pause' }).waitFor()
+    await current.getByRole('button', { name: 'Pause Twitch' }).click()
+    await current.getByRole('button', { name: 'Resume Twitch' }).click()
+    await current.getByRole('button', { name: 'Pause Twitch' }).waitFor()
     const settingsFile = join(userDataDir, 'settings.json')
-    // As the Library's list control does: through settings:update.
+    // As the game's menu does: through settings:update.
     await page.evaluate(
       (game) =>
         (
           window as unknown as {
             api: { invoke: (c: string, i: unknown) => Promise<unknown> }
           }
-        ).api.invoke('settings:update', { mining: { exclude: [game] } }),
+        ).api.invoke('settings:update', { lists: { exclude: [game] } }),
       'Rocket League'
     )
     await expect
@@ -57,39 +54,28 @@ test('History lists claims, watching and ended campaigns, and filters them', asy
       .toBe(true)
 
     // From the top bar (also Alt+3). It reads the history each time it opens.
-    const historyLink = ui.getByRole('link', { name: 'History' })
+    const historyLink = pageLink(page, 'History')
     await expect(historyLink).toHaveAttribute('aria-keyshortcuts', 'Alt+3')
     const entries = ui.getByTestId('history-entry')
     await expect
       .poll(
         async () => {
-          await ui.getByRole('link', { name: 'Drops' }).click()
+          await pageLink(page, 'Up next').click()
           await historyLink.click()
           await expect(entries.first()).toBeVisible()
-          return entries.filter({ hasText: /^Watched for/ }).count()
+          return entries.filter({ hasText: /Watched for/ }).count()
         },
         { timeout: 15_000 }
       )
       .toBeGreaterThan(0)
-    await expect(ui.getByRole('heading', { name: 'History', level: 2 })).toBeVisible()
-    const watched = entries.filter({ hasText: /^Watched for/ }).first()
+    await expect(ui.getByRole('heading', { name: 'History', level: 1 })).toBeVisible()
+    const watched = entries.filter({ hasText: /Watched for/ }).first()
     await expect(watched).toContainText(MINING_GAME.displayName)
 
     // Claims from Twitch's inventory say whose time it is.
     const claims = entries.and(page.locator('[data-kind="claim"]'))
     await expect(claims.first()).toBeVisible()
     await expect(claims.filter({ hasText: 'Time from Twitch' }).first()).toBeVisible()
-
-    // A total filters the list to its kind, and again shows everything.
-    const dropsStat = ui.getByRole('button', { name: /^Drops claimed/ })
-    await dropsStat.click()
-    await expect(dropsStat).toHaveAttribute('aria-pressed', 'true')
-    await expect(
-      ui.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Claimed' })
-    ).toHaveAttribute('aria-pressed', 'true')
-    expect(await entries.count()).toBe(await claims.count())
-    await dropsStat.click()
-    await expect(watched).toBeVisible()
 
     // New, Claimed, Missed and Completed each list only their own, or say there's none.
     const show = ui.getByRole('group', { name: 'Show' })
@@ -105,19 +91,14 @@ test('History lists claims, watching and ended campaigns, and filters them', asy
       await expect(entries.and(page.locator(`:not(:is(${own}))`))).toHaveCount(0)
       if ((await entries.count()) === 0) await expect(ui.getByText(none)).toBeVisible()
     }
-    // The missed total picks the Missed view, and again shows everything.
-    const missedStat = ui.getByRole('button', { name: /^Campaigns missed/ })
-    await missedStat.click()
-    await expect(show.getByRole('button', { name: 'Missed', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    )
-    await missedStat.click()
+    await show.getByRole('button', { name: 'Everything' }).click()
     await expect(watched).toBeVisible()
 
     // The search finds by reward, game, campaign or channel.
-    // The first line is the reward; the second, its game and campaign.
-    const [firstReward = ''] = (await claims.first().innerText()).split('\n')
+    const title = (await claims.first().innerText())
+      .split('\n')
+      .find((l) => l.startsWith('Claimed '))!
+    const firstReward = title.replace('Claimed ', '')
     const search = ui.getByRole('searchbox', { name: 'Search games, rewards and channels' })
     await search.fill(firstReward)
     await expect(entries.first()).toContainText(firstReward)
@@ -126,16 +107,24 @@ test('History lists claims, watching and ended campaigns, and filters them', asy
     await ui.getByRole('button', { name: 'Clear filters' }).click()
     await expect(search).toHaveValue('')
 
-    // A game in the side list narrows the list to it; its chip undoes that.
-    await ui
-      .getByRole('complementary', { name: 'Games' })
-      .getByRole('button', { name: MINING_GAME.displayName })
-      .click()
-    await expect(ui.getByRole('button', { name: 'All games', exact: true })).toBeVisible()
+    // The totals: claims by platform. (Nothing was watched for a whole minute, so no games.)
+    const totals = ui.getByRole('complementary', { name: 'Totals' })
+    const counted = String(await claims.count())
+    await expect(totals.getByRole('row', { name: /^Drops claimed/ }).getByRole('cell')).toHaveText([
+      counted,
+      '0',
+      counted
+    ])
+    // Kick has nothing of it.
+    const platforms = ui.getByRole('group', { name: 'Platform' })
+    await platforms.getByRole('button', { name: 'Kick' }).click()
+    await expect(claims).toHaveCount(0)
+    await platforms.getByRole('button', { name: 'Both' }).click()
+    await search.fill(MINING_GAME.displayName)
     for (const text of await entries.allInnerTexts()) {
       expect(text).toContain(MINING_GAME.displayName)
     }
-    await ui.getByRole('button', { name: 'All games', exact: true }).click()
+    await search.fill('')
     await expect(claims.first()).toBeVisible()
 
     // Library & app: the list change, and the pause and resume, newest first.
@@ -152,15 +141,11 @@ test('History lists claims, watching and ended campaigns, and filters them', asy
       .click()
 
     // The range is remembered on this device.
-    await ui
-      .getByRole('group', { name: 'Time range' })
-      .getByRole('button', { name: 'All time' })
-      .click()
-    await ui.getByRole('link', { name: 'Drops' }).click()
+    const range = totals.getByRole('combobox', { name: 'Time range' })
+    await range.selectOption({ label: 'All time' })
+    await pageLink(page, 'Up next').click()
     await historyLink.click()
-    await expect(
-      ui.getByRole('group', { name: 'Time range' }).getByRole('button', { name: 'All time' })
-    ).toHaveAttribute('aria-pressed', 'true')
+    await expect(range).toHaveValue('all')
   } finally {
     await app.close()
   }

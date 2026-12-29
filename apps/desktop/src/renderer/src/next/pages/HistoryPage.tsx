@@ -1,15 +1,18 @@
-// History (docs/new-ui/history.md): what the app did on this computer, newest first, by day:
-// claims, watching, new campaigns and how campaigns ended. Views narrow the list to one of these;
-// totals for the range sit on top and pick a view; the games beside it filter by game. Main builds
-// the timeline; sums and groups are in history.ts.
+// History (docs/new-ui/history.md): what the app did on this computer on both platforms, newest
+// first, by day: claims, watching, new campaigns and how campaigns ended. Views narrow the list to
+// one of these; beside it are the range's totals, and its games, which filter by game. Main builds
+// the timelines; sums and groups are in history.ts.
 import { useQuery } from '@tanstack/react-query'
-import { imageSrc, type HistoryEntryView, type MinerView } from '@tdc/ipc-contract'
+import { gameKey } from '@tdc/ipc-contract'
 import { useState, type ReactNode } from 'react'
-import { invoke } from '../../ipc'
-import { duration, fullDate } from '../format'
-import { icons, type Icon as IconType } from '../icons'
-import { ChannelLink, Cover, Truncated } from '../parts'
+import { useStoredFlag } from '../data'
+import { fullDate } from '../format'
+import games from '../Games.module.css'
+import { icons } from '../icons'
+import { ChannelLink, Cover, PlatformName, PlatformPicker, Segmented, Truncated } from '../parts'
+import { CALLS, PLATFORMS, type Platform, type PlatformChoice } from '../platform'
 import { routeHref } from '../router'
+import type { PlatformState } from '../sources'
 import { strings } from '../strings'
 import ui from '../ui.module.css'
 import {
@@ -19,60 +22,46 @@ import {
   HISTORY_FILTERS,
   HISTORY_RANGES,
   inScope,
+  mergeHistory,
   totalsOf,
   visibleEntries,
   type HistoryFilter,
-  type HistoryRange
+  type HistoryRange,
+  type HistoryRow,
+  type HistoryTotals
 } from './history'
 import styles from './History.module.css'
 
 const t = strings.history
 const Icon = icons
+const { split, splitMain, panel, bar } = games
 const {
-  page,
-  head,
-  lead,
-  stats,
-  stat,
-  statValue,
-  statLabel,
-  statNote,
-  toolbar,
-  searchBox,
-  layout,
-  timeline,
   day,
   dayHead,
-  dayName,
   dayDate,
-  daySummary,
   entry,
+  entryCover,
   badge,
-  badgeClaim,
-  badgeWatch,
-  badgeGood,
-  badgePartial,
-  badgeBad,
-  badgeNeutral,
-  badgeNew,
-  rewardImage,
   entryText,
   entryTitle,
   entrySub,
+  entryOn,
   entryTime,
   gameLink,
-  aside,
+  rangeSelect,
   asideHead,
+  table,
+  watched,
   gameRow,
-  gameRowOn,
-  gameName,
+  gameRowText,
+  gameRowHead,
   gameBar,
-  gameNumbers,
+  barTwitch,
+  barKick,
   startMarker,
-  more,
   emptyBox
 } = styles
-const { segmented, btn, btnSmall, ghost, chip, coverXs, muted, selectable } = ui
+const { search, btn, btnSmall, ghost, muted, selectable, grow } = ui
 
 /** How many entries show before "Show more". */
 const PAGE = 120
@@ -80,7 +69,7 @@ const PAGE = 120
 const GAMES_SHOWN = 8
 const RANGE_KEY = 'tdc.next.history.range'
 
-const TIME = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
+const TIME = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: 'long' })
 const DATE = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long' })
 const DATE_YEAR = new Intl.DateTimeFormat(undefined, {
@@ -99,147 +88,82 @@ function storedRange(): HistoryRange {
   }
 }
 
-/** "Today", "Yesterday", "Monday", or "3 November", with the date beside the first three. */
+/** "Today", "Yesterday" or "Monday" with the date beside it, or "Monday, 3 November". */
 function dayLabel(start: number, now: number): { name: string; date?: string } {
   const ago = daysAgo(start, now)
   const sameYear = new Date(start).getFullYear() === new Date(now).getFullYear()
   const date = (sameYear ? DATE : DATE_YEAR).format(new Date(start))
+  const weekday = WEEKDAY.format(new Date(start))
   if (ago === 0) return { name: t.today, date }
   if (ago === 1) return { name: t.yesterday, date }
-  if (ago < 7) return { name: WEEKDAY.format(new Date(start)), date }
-  return { name: `${WEEKDAY.format(new Date(start))} ${date}` }
+  if (ago < 7) return { name: weekday, date }
+  return { name: `${weekday}, ${date}` }
 }
 
-interface GameLookup {
-  (game: string): { id?: string | undefined; boxArtUrl?: string | undefined }
+const gameHref = (game: string): string => routeHref({ page: 'library', gameId: `name:${game}` })
+
+const APP_ICONS = { paused: Icon.pause, resumed: Icon.play, updated: Icon.update } as const
+
+function titleOf(e: HistoryRow): ReactNode {
+  switch (e.kind) {
+    case 'claim':
+      return <Truncated text={t.claimed(e.rewards.join(', ') || e.drop)} selectable />
+    case 'watch':
+      return (
+        <>
+          {t.watched(e.minutes)} {t.on}{' '}
+          <ChannelLink
+            platform={e.platforms[0] ?? 'twitch'}
+            login={e.channelLogin}
+            name={e.channelName}
+          />
+        </>
+      )
+    case 'ended':
+      return <Truncated text={t.ended[e.outcome](e.campaign)} selectable />
+    case 'started':
+      return <Truncated text={t.started(e.campaign)} selectable />
+    case 'list':
+      return `${e.game} ${t.list[e.list]}`
+    case 'linked':
+      return `${t.linked} ${e.game}`
+    case 'app':
+      return e.event === 'updated' ? t.app.updated(e.version ?? '', e.from) : t.app[e.event]
+    case 'newGame':
+      return t.newGame
+    case 'new':
+      return <Truncated text={t.newCampaigns(e.campaigns.map((c) => c.name))} selectable />
+  }
 }
 
-function GameName(props: { game: string; lookup: GameLookup }): ReactNode {
-  const { id } = props.lookup(props.game)
-  return id ? (
-    <a
-      className={gameLink}
-      href={routeHref({ page: 'library', gameId: id })}
-      data-tip={t.openGame(props.game)}
-    >
-      {props.game}
-    </a>
-  ) : (
-    <span>{props.game}</span>
-  )
+/** What follows the game's name under the title. */
+function detailsOf(e: HistoryRow): string[] {
+  switch (e.kind) {
+    case 'claim':
+    case 'watch':
+      return e.campaign ? [e.campaign] : []
+    case 'ended':
+      return [
+        t.endedDrops(e.claimed, e.total),
+        ...(e.outcome === 'notEarnable' ? [t.notEarnable] : []),
+        ...(e.watchedMinutes >= 1 ? [t.watchedFor(e.watchedMinutes)] : [])
+      ]
+    case 'newGame':
+      return e.campaigns.map((c) => c.name)
+    case 'new':
+      return e.campaigns.length > 1 ? e.campaigns.map((c) => c.name) : []
+    default:
+      return []
+  }
 }
 
-/** The mark at the start of a row: what kind of thing happened (a claim shows its reward). */
-function Badge(props: { e: HistoryEntryView }): ReactNode {
-  const { e } = props
-  const mark = (cls: string | undefined, Mark: IconType): ReactNode => (
-    <span className={`${badge} ${cls ?? ''}`} aria-hidden>
-      <Mark />
-    </span>
-  )
-  if (e.kind === 'claim') {
-    return e.imageUrl ? (
-      <span className={`${badge} ${badgeClaim}`} aria-hidden>
-        <img className={rewardImage} src={imageSrc(e.imageUrl)} alt="" loading="lazy" />
-      </span>
-    ) : (
-      mark(badgeClaim, Icon.reward)
-    )
-  }
-  if (e.kind === 'watch') return mark(badgeWatch, Icon.watched)
-  if (e.kind === 'new') return mark(badgeNew, Icon.newCampaign)
-  if (e.kind === 'newGame') return mark(badgeWatch, Icon.newGame)
-  if (e.kind === 'started') return mark(badgeNew, Icon.play)
-  if (e.kind === 'linked') return mark(badgeGood, Icon.link)
-  if (e.kind === 'list') {
-    if (e.list === 'priority') return mark(badgeWatch, Icon.up)
-    if (e.list === 'excluded') return mark(badgeNeutral, Icon.excluded)
-    return mark(badgeNeutral, Icon.undo)
-  }
-  if (e.kind === 'app') {
-    if (e.event === 'paused') return mark(badgePartial, Icon.pause)
-    if (e.event === 'resumed') return mark(badgeWatch, Icon.play)
-    return mark(badgeWatch, Icon.update)
-  }
-  if (e.outcome === 'completed') return mark(badgeGood, Icon.completed)
-  if (e.outcome === 'partial') return mark(badgePartial, Icon.partial)
-  if (e.outcome === 'missed') return mark(badgeBad, Icon.missed)
-  return mark(badgeNeutral, Icon.missed)
-}
-
-function Entry(props: { e: HistoryEntryView; lookup: GameLookup }): ReactNode {
-  const { e, lookup } = props
-  const name = gameOf(e)
-  const game = name === undefined ? null : <GameName game={name} lookup={lookup} />
-  let title: ReactNode
-  let sub: ReactNode
-  let when = time(e.at)
-  if (e.kind === 'claim') {
-    title = <Truncated text={e.rewards.join(', ') || e.drop} selectable />
-    sub = (
-      <>
-        {game}
-        {e.campaign && <span className={selectable}> · {e.campaign}</span>}
-        {e.fromTwitch && (
-          <>
-            {' · '}
-            <span data-tip={t.fromTwitchTip}>{t.fromTwitch}</span>
-          </>
-        )}
-      </>
-    )
-  } else if (e.kind === 'watch') {
-    when = `${time(e.at)} – ${time(e.endedAt)}`
-    title = (
-      <span>
-        {t.watched(e.minutes)} {t.on} <ChannelLink login={e.channelLogin} name={e.channelName} />
-      </span>
-    )
-    sub = (
-      <>
-        {game}
-        {e.campaign && <span className={selectable}> · {e.campaign}</span>}
-      </>
-    )
-  } else if (e.kind === 'ended') {
-    title = <Truncated text={t.ended[e.outcome](e.campaign)} selectable />
-    sub = (
-      <>
-        {game} · {t.endedDrops(e.claimed, e.total)}
-        {e.outcome === 'notEarnable' && <> · {t.notEarnable}</>}
-        {e.watchedMinutes >= 1 && <> · {t.watchedFor(e.watchedMinutes)}</>}
-      </>
-    )
-  } else if (e.kind === 'started') {
-    title = <Truncated text={t.started(e.campaign)} selectable />
-    sub = game
-  } else if (e.kind === 'list') {
-    title = (
-      <span>
-        {game} {t.list[e.list]}
-      </span>
-    )
-    sub = null
-  } else if (e.kind === 'linked') {
-    title = (
-      <span>
-        {t.linked} {game}
-      </span>
-    )
-    sub = null
-  } else if (e.kind === 'app') {
-    title = e.event === 'updated' ? t.app.updated(e.version ?? '', e.from) : t.app[e.event]
-    sub = t.appSub[e.event]
-  } else {
-    title = (
-      <span>
-        {e.kind === 'newGame' ? t.newGame : t.newCampaigns(e.campaigns.length)} · {game}
-      </span>
-    )
-    sub = (
-      <Truncated text={e.campaigns.map((c) => c.name).join(', ')} className={entrySub} selectable />
-    )
-  }
+function Entry(props: { e: HistoryRow; art: ReadonlyMap<string, string> }): ReactNode {
+  const { e, art } = props
+  const game = gameOf(e)
+  const AppIcon = e.kind === 'app' ? APP_ICONS[e.event] : undefined
+  const details = detailsOf(e)
+  // A list change or a linked account names its game in the title.
+  const named = e.kind === 'list' || e.kind === 'linked'
   return (
     <li
       className={entry}
@@ -247,55 +171,99 @@ function Entry(props: { e: HistoryEntryView; lookup: GameLookup }): ReactNode {
       data-kind={e.kind}
       data-outcome={e.kind === 'ended' ? e.outcome : undefined}
     >
-      <Badge e={e} />
+      {game !== undefined ? (
+        <a href={gameHref(game)} aria-label={strings.upNext.openGame(game)}>
+          <Cover game={game} url={art.get(gameKey(game))} size={entryCover} />
+        </a>
+      ) : (
+        <span className={badge} aria-hidden="true">
+          {AppIcon && <AppIcon />}
+        </span>
+      )}
       <div className={entryText}>
-        <div className={entryTitle}>{title}</div>
-        {e.kind === 'new' || e.kind === 'newGame'
-          ? sub
-          : sub && <div className={entrySub}>{sub}</div>}
+        <div className={entryTitle}>{titleOf(e)}</div>
+        {game !== undefined && !named && (
+          <div className={`${entrySub} ${selectable}`}>
+            <a className={gameLink} href={gameHref(game)}>
+              {game}
+            </a>
+            {details.map((d) => `, ${d}`).join('')}
+            {e.kind === 'claim' && e.fromTwitch && (
+              <span data-tip={t.fromTwitchTip}>{` (${t.fromTwitch})`}</span>
+            )}
+          </div>
+        )}
       </div>
+      <span className={entryOn}>
+        {e.platforms.map((p) => (
+          <PlatformName key={p} platform={p} />
+        ))}
+      </span>
       <time className={entryTime} dateTime={e.at} data-tip={fullDate(e.at)}>
-        {when}
+        {time(e.at)}
       </time>
     </li>
   )
 }
 
-function Stat(props: {
-  label: string
-  value: string
-  note: string
-  pressed: boolean
-  onClick: () => void
+const TOTALS: readonly {
+  key: keyof typeof t.stats
+  value: (totals: HistoryTotals) => string
+}[] = [
+  { key: 'drops', value: (x) => x.drops.toLocaleString() },
+  { key: 'watched', value: (x) => t.hours(x.minutes) },
+  { key: 'completed', value: (x) => x.completed.toLocaleString() },
+  { key: 'missed', value: (x) => x.missed.toLocaleString() }
+]
+
+function Totals(props: {
+  on: Readonly<Record<Platform, HistoryTotals>>
+  both: HistoryTotals
 }): ReactNode {
   return (
-    <button
-      type="button"
-      className={stat}
-      aria-pressed={props.pressed}
-      data-tip={t.statTip(props.label)}
-      onClick={props.onClick}
-    >
-      <span className={statLabel}>{props.label}</span>
-      <span className={statValue}>{props.value}</span>
-      <span className={statNote}>{props.note}</span>
-    </button>
+    <table className={table}>
+      <thead>
+        <tr>
+          <td />
+          {PLATFORMS.map((p) => (
+            <th key={p} scope="col">
+              <PlatformName platform={p} />
+            </th>
+          ))}
+          <th scope="col">{strings.platforms.both}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {TOTALS.map(({ key, value }) => (
+          <tr key={key}>
+            <th scope="row">{t.stats[key]}</th>
+            {PLATFORMS.map((p) => (
+              <td key={p}>{value(props.on[p])}</td>
+            ))}
+            <td>{value(props.both)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }
 
-export function HistoryPage(props: { miner: MinerView | undefined; now: number }): ReactNode {
-  const { miner, now } = props
-  const history = useQuery({
-    queryKey: ['history'],
-    queryFn: () => invoke('history:get'),
+export function HistoryPage(props: { sources: readonly PlatformState[]; now: number }): ReactNode {
+  const { sources, now } = props
+  const read = (platform: Platform) => ({
+    queryKey: ['history', platform],
+    queryFn: CALLS[platform].history,
     refetchInterval: 30_000
   })
+  const twitch = useQuery(read('twitch'))
+  const kick = useQuery(read('kick'))
   const [range, setRangeState] = useState<HistoryRange>(storedRange)
   const [filter, setFilterState] = useState<HistoryFilter>('all')
+  const [platform, setPlatformState] = useState<PlatformChoice>('both')
   const [text, setTextState] = useState('')
   const [game, setGameState] = useState<string>()
   const [limit, setLimit] = useState(PAGE)
-  const [allGames, setAllGames] = useState(false)
+  const [allGames, setAllGames] = useStoredFlag('tdc.next.history.allGames')
   // Any change to what's shown starts the list from the top again.
   const reset =
     <T,>(set: (value: T) => void) =>
@@ -312,238 +280,192 @@ export function HistoryPage(props: { miner: MinerView | undefined; now: number }
     }
   })
   const setFilter = reset(setFilterState)
+  const setPlatform = reset(setPlatformState)
   const setText = reset(setTextState)
   const setGame = reset(setGameState)
 
-  const lookup: GameLookup = (name) => {
-    const known = miner?.games?.[name]
-    const campaign = miner?.campaigns.find((c) => c.game === name)
-    return { id: known?.id ?? campaign?.gameId, boxArtUrl: known?.boxArtUrl ?? campaign?.boxArtUrl }
+  const art = new Map<string, string>()
+  for (const { miner } of sources) {
+    for (const [name, known] of Object.entries(miner?.games ?? {})) {
+      const key = gameKey(name)
+      if (known.boxArtUrl && !art.has(key)) art.set(key, known.boxArtUrl)
+    }
+    for (const c of miner?.campaigns ?? []) {
+      const key = gameKey(c.game)
+      if (c.boxArtUrl && !art.has(key)) art.set(key, c.boxArtUrl)
+    }
   }
 
-  const data = history.data
-  const entries = data?.entries ?? []
+  const loading = twitch.isLoading || kick.isLoading
+  const all = mergeHistory({
+    twitch: twitch.data?.entries ?? [],
+    kick: kick.data?.entries ?? []
+  })
+  const entries = all.filter((e) => platform === 'both' || e.platforms.includes(platform))
   const query = { range, filter, text, game, now }
-  const scope = inScope(entries, query)
-  const totals = totalsOf(scope)
   const shown = visibleEntries(entries, query)
   const days = byDay(shown.slice(0, limit))
-  const sessions = scope.filter((e) => e.kind === 'watch').length
   const narrowed = text !== '' || game !== undefined
   const filtered = filter !== 'all' || narrowed
-  const toggleFilter = (value: HistoryFilter): void => setFilter(filter === value ? 'all' : value)
-  const maxMinutes = Math.max(1, ...totals.games.map((g) => g.minutes))
-  const maxDrops = Math.max(1, ...totals.games.map((g) => g.drops))
-  const games = allGames ? totals.games : totals.games.slice(0, GAMES_SHOWN)
+  // The totals compare the platforms, so they ignore the platform picked for the list. The game
+  // picked in the list of games narrows the totals but not that list.
+  const totalsFor = (entry: readonly HistoryRow[]) => ({
+    on: {
+      twitch: totalsOf(entry.filter((e) => e.platforms.includes('twitch'))),
+      kick: totalsOf(entry.filter((e) => e.platforms.includes('kick')))
+    },
+    both: totalsOf(entry)
+  })
+  const totals = totalsFor(inScope(all, query))
+  const byGame = totalsFor(inScope(all, { range, text, now }))
+  const watchedGames = byGame.both.games.filter((g) => g.minutes >= 1)
+  const minutesOn = (p: Platform, name: string): number =>
+    byGame.on[p].games.find((g) => gameKey(g.game) === gameKey(name))?.minutes ?? 0
+  const most = Math.max(1, watchedGames[0]?.minutes ?? 0)
   // The very first entry is on screen: say that's where the history starts.
   const startsShown = range === 'all' && !filtered && shown.length <= limit
+  const running = (twitch.data?.runningAtStart ?? 0) + (kick.data?.runningAtStart ?? 0)
 
   return (
-    <div className={page}>
-      <div className={head}>
-        <h2>{t.heading}</h2>
-        <div className={segmented} role="group" aria-label={t.rangeLabel} data-keys="row">
-          {HISTORY_RANGES.map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={range === value}
-              onClick={() => setRange(value)}
-            >
-              {t.ranges[value]}
-            </button>
-          ))}
+    <div className={split}>
+      <div className={splitMain}>
+        <div className={bar}>
+          <h1>{t.heading}</h1>
+          <label className={search}>
+            <Icon.search />
+            <input
+              type="search"
+              placeholder={t.search}
+              aria-label={t.search}
+              aria-keyshortcuts="Control+F"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+            />
+          </label>
+          <PlatformPicker value={platform} onChange={setPlatform} />
+          <Segmented
+            label={t.filterLabel}
+            options={HISTORY_FILTERS.map((value) => ({ value, label: t.filters[value] }))}
+            value={filter}
+            onChange={setFilter}
+          />
         </div>
-      </div>
-      {data?.startedAt && (
-        <p className={lead}>{t.lead(DATE_YEAR.format(new Date(data.startedAt)))}</p>
-      )}
 
-      {history.isLoading && <div className={emptyBox}>{t.loading}</div>}
-      {history.isError && (
-        <div className={emptyBox} role="alert">
-          {t.failed}
-        </div>
-      )}
-      {data && entries.length === 0 && (
-        <div className={emptyBox}>
-          <Icon.history />
-          <span>{t.empty}</span>
-        </div>
-      )}
-
-      {data && entries.length > 0 && (
-        <>
-          <div className={stats} role="group" aria-label={t.heading}>
-            <Stat
-              label={t.stats.drops}
-              value={String(totals.drops)}
-              note={t.dropsNote(totals.games.filter((g) => g.drops > 0).length)}
-              pressed={filter === 'claimed'}
-              onClick={() => toggleFilter('claimed')}
-            />
-            <Stat
-              label={t.stats.watched}
-              value={totals.minutes >= 1 ? duration(totals.minutes) : '0 m'}
-              note={t.watchedNote(sessions)}
-              pressed={filter === 'watching'}
-              onClick={() => toggleFilter('watching')}
-            />
-            <Stat
-              label={t.stats.completed}
-              value={String(totals.completed)}
-              note={t.completedNote(totals.ended)}
-              pressed={filter === 'completed'}
-              onClick={() => toggleFilter('completed')}
-            />
-            <Stat
-              label={t.stats.missed}
-              value={String(totals.missed)}
-              note={t.missedNote(totals.partial)}
-              pressed={filter === 'missed'}
-              onClick={() => toggleFilter('missed')}
-            />
-          </div>
-
-          <div className={toolbar}>
-            <div className={segmented} role="group" aria-label={t.filterLabel} data-keys="row">
-              {HISTORY_FILTERS.map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={filter === value}
-                  onClick={() => setFilter(value)}
-                >
-                  {t.filters[value]}
-                </button>
-              ))}
-            </div>
-            {game && (
+        {loading && <p className={muted}>{t.loading}</p>}
+        {(twitch.isError || kick.isError) && <p role="alert">{t.failed}</p>}
+        {!loading && shown.length === 0 && (
+          <div className={emptyBox}>
+            <span>{all.length === 0 ? t.empty : narrowed ? t.noMatch : t.noneInRange[filter]}</span>
+            {filtered && all.length > 0 && (
               <button
                 type="button"
-                className={`${chip} ${gameLink}`}
-                onClick={() => setGame(undefined)}
-                aria-label={t.allGames}
+                className={`${btn} ${btnSmall}`}
+                onClick={() => {
+                  setFilter('all')
+                  setText('')
+                  setGame(undefined)
+                }}
               >
-                {t.onlyGame(game)}
-                <Icon.close />
+                {t.clearFilters}
               </button>
             )}
-            <label className={searchBox}>
-              <Icon.search />
-              <input
-                type="search"
-                placeholder={t.search}
-                aria-label={t.search}
-                aria-keyshortcuts="Control+F"
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-              />
-            </label>
           </div>
+        )}
+        {days.map((d) => {
+          const label = dayLabel(d.start, now)
+          return (
+            <section key={d.start} className={day} aria-label={label.name}>
+              <div className={dayHead}>
+                <h2>{label.name}</h2>
+                {label.date && <span className={dayDate}>{label.date}</span>}
+              </div>
+              <ol>
+                {d.entries.map((e) => (
+                  <Entry key={`${e.platforms.join()}:${e.id}`} e={e} art={art} />
+                ))}
+              </ol>
+            </section>
+          )
+        })}
+        {shown.length > limit && (
+          <div>
+            <button type="button" className={btn} onClick={() => setLimit(limit + PAGE)}>
+              {t.showMore(Math.min(PAGE, shown.length - limit))}
+            </button>
+          </div>
+        )}
+        {startsShown && all.length > 0 && <div className={startMarker}>{t.starts(running)}</div>}
+      </div>
 
-          <div className={layout}>
-            <div className={timeline}>
-              {shown.length === 0 && (
-                <div className={emptyBox}>
-                  <span>{narrowed ? t.noMatch : t.noneInRange[filter]}</span>
-                  {filtered && (
-                    <button
-                      type="button"
-                      className={`${btn} ${btnSmall}`}
-                      onClick={() => {
-                        setFilter('all')
-                        setText('')
-                        setGame(undefined)
-                      }}
-                    >
-                      {t.clearFilters}
-                    </button>
-                  )}
-                </div>
-              )}
-              {days.map((d) => {
-                const label = dayLabel(d.start, now)
-                const summary = t.daySummary(d.drops, d.minutes)
+      <aside className={panel} aria-label={t.totals}>
+        <div className={asideHead}>
+          <h2>{t.totals}</h2>
+          <select
+            className={rangeSelect}
+            aria-label={t.rangeLabel}
+            value={range}
+            onChange={(event) => setRange(event.target.value as HistoryRange)}
+          >
+            {HISTORY_RANGES.map((value) => (
+              <option key={value} value={value}>
+                {t.ranges[value]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <Totals {...totals} />
+        {watchedGames.length > 0 && (
+          <section className={watched} aria-label={t.games}>
+            <h2>{t.games}</h2>
+            <div data-keys="list">
+              {(allGames ? watchedGames : watchedGames.slice(0, GAMES_SHOWN)).map((g) => {
+                const on = game !== undefined && gameKey(game) === gameKey(g.game)
                 return (
-                  <section key={d.start} className={day} aria-label={label.name}>
-                    <h3 className={dayHead}>
-                      <span className={dayName}>{label.name}</span>
-                      {label.date && <span className={dayDate}>{label.date}</span>}
-                      {summary && <span className={daySummary}>{summary}</span>}
-                    </h3>
-                    <ol>
-                      {d.entries.map((e) => (
-                        <Entry key={e.id} e={e} lookup={lookup} />
-                      ))}
-                    </ol>
-                  </section>
+                  <button
+                    key={g.game}
+                    type="button"
+                    className={gameRow}
+                    aria-pressed={on}
+                    title={on ? t.allGames : t.onlyGame(g.game)}
+                    onClick={() => setGame(on ? undefined : g.game)}
+                  >
+                    <Cover game={g.game} url={art.get(gameKey(g.game))} size={entryCover} />
+                    <span className={gameRowText}>
+                      <span className={gameRowHead}>
+                        <span className={grow}>{g.game}</span>
+                        <span className={muted}>{t.hours(g.minutes)}</span>
+                      </span>
+                      <span className={gameBar}>
+                        {PLATFORMS.map((p) => {
+                          const minutes = minutesOn(p, g.game)
+                          return (
+                            minutes > 0 && (
+                              <i
+                                key={p}
+                                className={p === 'kick' ? barKick : barTwitch}
+                                style={{ width: `${(minutes / most) * 100}%` }}
+                              />
+                            )
+                          )
+                        })}
+                      </span>
+                    </span>
+                  </button>
                 )
               })}
-              {shown.length > limit && (
-                <div className={more}>
-                  <button
-                    type="button"
-                    className={`${btn} ${btnSmall}`}
-                    onClick={() => setLimit(limit + PAGE)}
-                  >
-                    {t.showMore(Math.min(PAGE, shown.length - limit))}
-                  </button>
-                </div>
-              )}
-              {startsShown && (
-                <div className={startMarker}>
-                  <Icon.history />
-                  {t.starts(data.runningAtStart)}
-                </div>
-              )}
             </div>
-
-            {totals.games.length > 0 && (
-              <aside className={aside} aria-label={t.games}>
-                <div className={asideHead}>
-                  <h3>{t.games}</h3>
-                  <span className={muted}>{t.gamesNote}</span>
-                </div>
-                <div data-keys="list">
-                  {games.map((g) => {
-                    const on = game === g.game
-                    const share = totals.minutes >= 1 ? g.minutes / maxMinutes : g.drops / maxDrops
-                    return (
-                      <button
-                        key={g.game}
-                        type="button"
-                        className={`${gameRow} ${on ? gameRowOn : ''}`}
-                        aria-pressed={on}
-                        data-tip={on ? t.allGames : t.onlyGame(g.game)}
-                        onClick={() => setGame(on ? undefined : g.game)}
-                      >
-                        <Cover game={g.game} url={lookup(g.game).boxArtUrl} size={coverXs} />
-                        <span className={gameName}>
-                          <Truncated text={g.game} />
-                          <span className={gameBar}>
-                            <i style={{ width: `${Math.max(4, share * 100)}%` }} />
-                          </span>
-                          <span className={gameNumbers}>{t.gameRow(g.minutes, g.drops)}</span>
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-                {totals.games.length > GAMES_SHOWN && (
-                  <button
-                    type="button"
-                    className={`${btn} ${btnSmall} ${ghost}`}
-                    onClick={() => setAllGames(!allGames)}
-                  >
-                    {allGames ? t.showFewerGames : t.showAllGames(totals.games.length)}
-                  </button>
-                )}
-              </aside>
+            {watchedGames.length > GAMES_SHOWN && (
+              <button
+                type="button"
+                className={`${btn} ${btnSmall} ${ghost}`}
+                onClick={() => setAllGames(!allGames)}
+              >
+                {allGames ? t.showFewerGames : t.showAllGames(watchedGames.length)}
+              </button>
             )}
-          </div>
-        </>
-      )}
+          </section>
+        )}
+      </aside>
     </div>
   )
 }

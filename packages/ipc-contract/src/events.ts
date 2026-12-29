@@ -9,6 +9,8 @@ import { UpdateView } from './updates'
 export const eventChannels = {
   'auth:state': AuthStateView,
   'miner:state': MinerView,
+  'kick:auth': AuthStateView,
+  'kick:state': MinerView,
   'updates:state': UpdateView,
   'apiIssues:state': ApiIssuesView
 } as const satisfies Record<string, z.ZodType>

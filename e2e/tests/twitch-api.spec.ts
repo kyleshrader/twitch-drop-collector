@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test'
 import { existsSync, readFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { launchApp, logOf, newUserDataDir, twitchEndpoints } from './app'
+import { launchApp, logOf, newUserDataDir, player, twitchEndpoints } from './app'
 import { startMockTwitch, type MockTwitch } from './mock-twitch'
 
 let twitch: MockTwitch
@@ -54,7 +54,7 @@ test('a changed Twitch response is logged, notified and shown with expected vs a
     // The bell collects it into one notice, which opens the Twitch API page.
     await ui.getByRole('button', { name: 'Notifications' }).click()
     await ui.getByRole('button', { name: /Twitch API: 1 error/ }).click()
-    await expect(ui.getByRole('heading', { name: 'Twitch API', level: 2 })).toBeVisible()
+    await expect(ui.getByRole('heading', { name: 'Twitch API', level: 1 })).toBeVisible()
     const row = ui.getByTestId('api-issue')
     await expect(row).toHaveCount(1)
     await expect(row).toContainText('UserAvatar')
@@ -103,7 +103,7 @@ test('a changed Twitch response is logged, notified and shown with expected vs a
     // Pause all activity, then resume.
     await ui.getByRole('button', { name: 'Pause all activity' }).click()
     await expect(ui.getByText(/All activity is paused/)).toBeVisible()
-    await ui.getByRole('button', { name: 'Resume' }).click()
+    await ui.getByRole('button', { name: 'Resume', exact: true }).click()
     await expect(ui.getByRole('button', { name: 'Pause all activity' })).toBeVisible()
 
     // Dismissed: gone from the page, the bell and the Settings row.
@@ -113,7 +113,7 @@ test('a changed Twitch response is logged, notified and shown with expected vs a
     const settingsRow = ui.getByText('Twitch API checks').locator('..').locator('..')
     await expect(settingsRow).toContainText('No problems')
     await settingsRow.getByRole('link', { name: 'Open' }).click()
-    await expect(ui.getByRole('heading', { name: 'Twitch API', level: 2 })).toBeVisible()
+    await expect(ui.getByRole('heading', { name: 'Twitch API', level: 1 })).toBeVisible()
 
     // Simulate a change: a made-up mismatch goes through the same log, notification and page.
     await ui.getByRole('button', { name: 'Simulate a change' }).click()
@@ -155,7 +155,9 @@ test('an outage shows in the 30-day health, not as an API change', async () => {
   const ui = page.getByTestId('next-ui')
   try {
     await page.getByRole('button', { name: 'Sign in with Twitch' }).click()
-    await expect(ui.getByRole('link', { name: 'Library' })).toBeVisible()
+    await expect(player(page)).toContainText('No campaigns to mine right now', {
+      timeout: 15_000
+    })
     await page.evaluate(() => (location.hash = '#/twitch-api'))
     const days = ui.getByRole('list', { name: 'Last 30 days' }).getByRole('listitem')
     await expect(days).toHaveCount(30)

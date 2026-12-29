@@ -2,8 +2,15 @@
 // a field is added to one and not the other; the runtime checks catch rule differences
 // (enums, ranges) that types alone can't see.
 import { DEFAULT_SETTINGS, Settings, SettingsPatch } from '@tdc/config'
-import { SettingsPatchInput, SettingsView } from '@tdc/ipc-contract'
+import { gameKey as sharedGameKey, SettingsPatchInput, SettingsView } from '@tdc/ipc-contract'
+import { gameKey } from '@tdc/kernel'
 import { describe, expect, expectTypeOf, it } from 'vitest'
+
+it('both copies of gameKey agree', () => {
+  for (const name of ['Rust', 'Pokémon GO', 'Counter-Strike 2', '???', '原神', ' ELDEN RING ']) {
+    expect(sharedGameKey(name)).toBe(gameKey(name))
+  }
+})
 
 describe('settings transport schema', () => {
   it('has the same type as the config schema', () => {
@@ -48,6 +55,11 @@ describe('settings transport schema', () => {
       // The rules Twitch settled aren't settings any more.
       { queue: { split: 'byChannels' } },
       { queue: { paused: true, focus: '' } },
+      { lists: { groups: [{ id: 'a', name: 'A', games: ['Rust'] }], exclude: [] } },
+      { lists: { groups: [{ id: 'a', name: ' ', games: [] }] } },
+      { lists: { groups: [{ id: '', name: 'A', games: [] }] } },
+      { lists: { onlyOn: [{ game: 'Rust', platform: 'youtube' }] } },
+      { mining: { priority: ['Rust'] } },
       { general: { unknown: true } },
       { other: {} }
     ]

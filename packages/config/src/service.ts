@@ -1,5 +1,6 @@
 import type { Logger } from '@tdc/kernel'
 import { SettingsPatch, type Settings } from './schema'
+import { withLists } from './lists'
 import { loadSettingsFile, toSettingsFile } from './stored'
 
 /** Persistence for the settings file. Implemented in apps/desktop (a JSON file in userData). */
@@ -19,14 +20,17 @@ export interface SettingsService {
 }
 
 function applyPatch(current: Settings, patch: SettingsPatch): Settings {
-  return {
+  return withLists({
     general: { ...current.general, ...patch.general },
+    lists: { ...current.lists, ...patch.lists },
     mining: { ...current.mining, ...patch.mining },
     network: { ...current.network, ...patch.network },
     logging: { ...current.logging, ...patch.logging },
     updates: { ...current.updates, ...patch.updates },
-    queue: { ...current.queue, ...patch.queue }
-  }
+    queue: { ...current.queue, ...patch.queue },
+    kickMining: { ...current.kickMining, ...patch.kickMining },
+    kickQueue: { ...current.kickQueue, ...patch.kickQueue }
+  })
 }
 
 export async function createSettingsService(deps: {

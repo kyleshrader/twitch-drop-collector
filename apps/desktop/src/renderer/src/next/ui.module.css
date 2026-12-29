@@ -3,29 +3,40 @@
    classic UI. Theme: data-theme on .app follows settings (system, light or dark). */
 
 .app {
-  --bg: #0c0f13;
-  --win: #1a1e25;
-  --top: #13171d;
-  --surface: #222831;
-  --section: #272f3a;
-  --raised: #2d3641;
-  --hover: #343e4b;
-  --scroll: #3d4857;
-  --line: #313a46;
-  --text: #dde3ea;
-  --muted: #929fae;
-  --faint: #677485;
-  --accent: #4d9be6;
-  --accent-soft: rgba(77, 155, 230, 0.15);
-  --glow: rgba(110, 180, 255, 0.65);
-  --warn: #f1b65a;
-  --warn-bg: rgba(241, 182, 90, 0.1);
-  --warn-line: rgba(241, 182, 90, 0.3);
-  --bad: #ff7d6e;
-  --good: #5fb83a;
-  --tip-bg: #05070a;
-  --tip-text: #e4e9ef;
-  --shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+  --bg: #0e0f13;
+  --win: #17181e;
+  --top: #17181e;
+  --surface: #1f2129;
+  --section: #24262f;
+  --raised: #2b2d37;
+  --hover: #454856;
+  --control: #353743;
+  --selected: #454856;
+  --track: #454856;
+  --switch-off: #555868;
+  --menu: #353743;
+  --menu-hover: #454856;
+  --scroll: #454856;
+  --line: #353743;
+  --edge: #454856;
+  --text: #f3f3f6;
+  --muted: #b7b9c4;
+  --faint: #8d909e;
+  --accent: #f3f3f6;
+  --accent-hover: #ffffff;
+  --on-accent: #0e0f13;
+  --accent-soft: #353743;
+  --twitch: #b79aff;
+  --kick: #74df42;
+  --warn: #ffc977;
+  --warn-bg: rgba(255, 201, 119, 0.1);
+  --warn-line: rgba(255, 201, 119, 0.3);
+  --bad: #ff8d80;
+  --good: #74df42;
+  --tip-bg: #0a0b0e;
+  --tip-text: #f3f3f6;
+  --shadow: 0 16px 44px rgba(0, 0, 0, 0.55);
+  --display: 'Archivo Variable', 'Inter Variable', 'Segoe UI', sans-serif;
   color-scheme: dark;
 
   position: fixed;
@@ -53,57 +64,77 @@
 }
 
 .app[data-theme='light'] {
-  --bg: #e9edf2;
-  --win: #f5f7fa;
-  --top: #ffffff;
+  --bg: #e4e5ec;
+  --win: #f4f4f7;
+  --top: #f4f4f7;
   --surface: #ffffff;
-  --section: #e1e6ed;
-  --raised: #edf0f4;
-  --hover: #e4e9ef;
-  --scroll: #c4ccd6;
-  --line: #d3d9e1;
-  --text: #18212d;
-  --muted: #556274;
-  --faint: #8692a2;
-  --accent: #1d6ec2;
-  --accent-soft: rgba(29, 110, 194, 0.11);
-  --glow: rgba(29, 110, 194, 0.5);
-  --warn: #9a5a00;
+  --section: #e9eaf0;
+  --raised: #eff0f4;
+  --hover: #d6d8e2;
+  --control: #e1e3eb;
+  --selected: #ffffff;
+  --track: #cfd1dc;
+  --switch-off: #a0a3b3;
+  --menu: #ffffff;
+  --menu-hover: #ebecf2;
+  --scroll: #c3c6d2;
+  --line: #d9dbe4;
+  --edge: #cdd0db;
+  --text: #17181e;
+  --muted: #555866;
+  --faint: #6f7282;
+  --accent: #17181e;
+  --accent-hover: #353743;
+  --on-accent: #ffffff;
+  --accent-soft: #dfe1ea;
+  --twitch: #6a3fd0;
+  --kick: #2a7a12;
+  --warn: #8f5300;
   --warn-bg: #fdf0d8;
   --warn-line: #efd29a;
   --bad: #b3362b;
-  --good: #4f9d2e;
-  --tip-bg: #1b2430;
-  --tip-text: #eef2f6;
-  --shadow: 0 10px 30px rgba(20, 32, 48, 0.16);
+  --good: #2f7d1a;
+  --tip-bg: #17181e;
+  --tip-text: #f3f3f6;
+  --shadow: 0 12px 34px rgba(23, 24, 30, 0.18);
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: light) {
   .app[data-theme='system'] {
-    --bg: #e9edf2;
-    --win: #f5f7fa;
-    --top: #ffffff;
+    --bg: #e4e5ec;
+    --win: #f4f4f7;
+    --top: #f4f4f7;
     --surface: #ffffff;
-    --section: #e1e6ed;
-    --raised: #edf0f4;
-    --hover: #e4e9ef;
-    --scroll: #c4ccd6;
-    --line: #d3d9e1;
-    --text: #18212d;
-    --muted: #556274;
-    --faint: #8692a2;
-    --accent: #1d6ec2;
-    --accent-soft: rgba(29, 110, 194, 0.11);
-    --glow: rgba(29, 110, 194, 0.5);
-    --warn: #9a5a00;
+    --section: #e9eaf0;
+    --raised: #eff0f4;
+    --hover: #d6d8e2;
+    --control: #e1e3eb;
+    --selected: #ffffff;
+    --track: #cfd1dc;
+    --switch-off: #a0a3b3;
+    --menu: #ffffff;
+    --menu-hover: #ebecf2;
+    --scroll: #c3c6d2;
+    --line: #d9dbe4;
+    --edge: #cdd0db;
+    --text: #17181e;
+    --muted: #555866;
+    --faint: #6f7282;
+    --accent: #17181e;
+    --accent-hover: #353743;
+    --on-accent: #ffffff;
+    --accent-soft: #dfe1ea;
+    --twitch: #6a3fd0;
+    --kick: #2a7a12;
+    --warn: #8f5300;
     --warn-bg: #fdf0d8;
     --warn-line: #efd29a;
     --bad: #b3362b;
-    --good: #4f9d2e;
-    --tip-bg: #1b2430;
-    --tip-text: #eef2f6;
-    --shadow: 0 10px 30px rgba(20, 32, 48, 0.16);
+    --good: #2f7d1a;
+    --tip-bg: #17181e;
+    --tip-text: #f3f3f6;
+    --shadow: 0 12px 34px rgba(23, 24, 30, 0.18);
     color-scheme: light;
   }
 }
@@ -113,9 +144,10 @@
 .app *::after {
   box-sizing: inherit;
 }
-.app button,
-.app input,
-.app select {
+/* No specificity, so any class can set its own size and color. */
+:where(.app) button,
+:where(.app) input,
+:where(.app) select {
   font: inherit;
   color: inherit;
 }
@@ -142,6 +174,24 @@
 .app h2,
 .app h3 {
   margin: 0;
+}
+.app h1,
+.app h2 {
+  font-family: var(--display);
+  font-weight: 800;
+  line-height: 1.15;
+}
+.app h1 {
+  font-size: 30px;
+  letter-spacing: -0.02em;
+}
+.app h2 {
+  font-size: 22px;
+  letter-spacing: -0.01em;
+}
+.app h3 {
+  font-size: 15px;
+  font-weight: 700;
 }
 
 /* Scrollbars: a slim rounded thumb in the theme's colours on a clear track, no arrow buttons
@@ -170,6 +220,7 @@
 
 .main {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   position: relative;
 }
@@ -180,15 +231,6 @@
   flex: 1;
   min-width: 0;
 }
-.visuallyHidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 /* Tooltips: data-tip on any element. */
 .app [data-tip] {
   position: relative;
@@ -236,13 +278,15 @@
 /* ---- top bar ---- */
 .top {
   flex: none;
+  position: relative;
+  z-index: 30;
   display: flex;
   align-items: center;
-  height: 56px;
-  padding: 0 14px 0 18px;
+  gap: 42px;
+  height: 60px;
+  padding: 0 28px;
   background: var(--top);
   border-bottom: 1px solid var(--line);
-  gap: 26px;
 }
 .top [data-tip]:hover::after {
   bottom: auto;
@@ -251,14 +295,15 @@
 .brand {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 10px;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 15px;
   letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 .mark {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 6px;
   display: grid;
   place-items: center;
@@ -266,44 +311,59 @@
   background: linear-gradient(140deg, #4d9be6, #6a4fd8);
 }
 .mark svg {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
 }
 .nav {
   display: flex;
   height: 100%;
+  margin-left: -16px;
 }
 .navLink {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 14px;
+  padding: 0 16px;
   color: var(--muted);
   text-decoration: none;
-  font-weight: 700;
-  font-size: 13px;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
+  font-weight: 600;
+  white-space: nowrap;
 }
-.navLink:hover {
-  color: var(--text);
-}
+.navLink:hover,
 .navLink[aria-current='page'] {
   color: var(--text);
-  border-bottom-color: var(--accent);
-}
-.navLink svg {
-  width: 14px;
-  height: 14px;
-  color: var(--warn);
 }
 .topRight {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 8px;
+}
+
+/* A platform's name with its mark: a square for Twitch, a dot for Kick. */
+.platformName {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.platformName i {
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+}
+.platformTwitch {
+  color: var(--twitch);
+}
+.platformTwitch i {
+  border-radius: 1px;
+}
+.platformKick {
+  color: var(--kick);
+}
+.platformKick i {
+  border-radius: 50%;
 }
 
 /* ---- buttons ---- */
@@ -345,7 +405,7 @@
   height: 16px;
   border-radius: 8px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 10px;
   font-weight: 700;
   display: grid;
@@ -366,38 +426,54 @@
 .account {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 14px;
+  height: 40px;
   margin-left: 8px;
-  padding: 4px 8px 4px 4px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
   border-radius: 6px;
   background: none;
-  border: 0;
   cursor: pointer;
   font-weight: 600;
   font-size: 13px;
+  white-space: nowrap;
 }
 .account:hover,
 .account[aria-expanded='true'] {
-  background: var(--raised);
+  background: var(--section);
 }
 .account svg {
   width: 14px;
   height: 14px;
+}
+.accountRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 4px;
+}
+.accountName {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.accountName > :last-child {
   color: var(--muted);
+  font-size: 12.5px;
 }
 .avatar {
-  width: 28px;
-  height: 28px;
-  border-radius: 5px;
   position: relative;
-  overflow: hidden;
-  background: linear-gradient(135deg, #8a63f0, #3f8fe0);
-  color: #fff;
-  font-weight: 700;
-  font-size: 11px;
+  flex: none;
   display: grid;
   place-items: center;
-  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--hover);
+  font-weight: 700;
+  font-size: 11px;
   text-transform: uppercase;
 }
 /* The account picture covers the initials once it loads. */
@@ -410,17 +486,17 @@
 }
 
 .btn {
-  height: 32px;
-  padding: 0 12px;
+  min-height: 36px;
+  padding: 0 14px;
   border-radius: 4px;
-  border: 1px solid var(--line);
-  background: var(--raised);
+  border: 0;
+  background: var(--control);
   color: var(--text);
   font-size: 13px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   cursor: pointer;
   white-space: nowrap;
   flex: none;
@@ -438,59 +514,34 @@
   height: 15px;
 }
 .btnSmall {
-  height: 28px;
-  padding: 0 10px;
-  font-size: 12.5px;
-}
-.btnLarge {
-  height: 44px;
-  padding: 0 22px;
-  font-size: 15px;
-}
-.btnLarge svg {
-  width: 18px;
-  height: 18px;
+  min-height: 32px;
+  padding: 0 12px;
 }
 .ghost {
   background: none;
-  border-color: transparent;
   color: var(--muted);
 }
 .ghost:hover {
   background: var(--raised);
   color: var(--text);
 }
-.green {
-  background: linear-gradient(180deg, #79b72d, #5a9221);
-  border-color: #55891f;
-  color: #fff;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.15);
+.primary {
+  background: var(--accent);
+  color: var(--on-accent);
 }
-.green:hover {
-  background: linear-gradient(180deg, #86c535, #619c25);
+.primary:hover {
+  background: var(--accent-hover);
 }
-.blue {
-  background: linear-gradient(180deg, #4f9fea, #2e76c2);
-  border-color: #2c6fb5;
-  color: #fff;
+
+/* A game's priority group: a long name is cut. */
+.placeButton {
+  max-width: 100%;
 }
-.blue:hover {
-  background: linear-gradient(180deg, #5eaaf0, #3580cc);
-}
-.claimed {
-  background: var(--raised);
-  color: var(--faint);
-  border-color: var(--line);
-  cursor: default;
-}
-.glass {
-  background: rgba(255, 255, 255, 0.13);
-  border-color: rgba(255, 255, 255, 0.22);
-  color: #fff;
-  backdrop-filter: blur(8px);
-}
-.glass:hover {
-  background: rgba(255, 255, 255, 0.22);
+.placeLabel {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ---- chips and segmented controls ---- */
@@ -510,45 +561,61 @@
   width: 12px;
   height: 12px;
 }
-.chipAccent {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
 .chipNew {
-  background: var(--good);
-  color: #fff;
-}
-.chipWarn {
-  background: var(--warn-bg);
-  color: var(--warn);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .segmented {
   display: inline-flex;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  overflow: hidden;
-  flex: none;
-  background: var(--surface);
+  flex-wrap: wrap;
+  flex: 0 1 auto;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 6px;
+  background: var(--section);
 }
 .segmented button {
+  min-height: 32px;
+  padding: 0 14px;
   border: 0;
+  border-radius: 4px;
   background: none;
-  padding: 5px 10px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--muted);
   cursor: pointer;
-}
-.segmented button + button {
-  border-left: 1px solid var(--line);
+  white-space: nowrap;
 }
 .segmented button:hover {
   color: var(--text);
-  background: var(--raised);
 }
 .segmented button[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--text);
+  background: var(--selected);
+}
+
+/* ---- search fields ---- */
+.search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 1 260px;
+  min-width: 140px;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: var(--muted);
+  background: var(--section);
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+}
+.search input::placeholder {
+  color: var(--muted);
 }
 
 /* ---- popovers and menus ---- */
@@ -560,11 +627,10 @@
   position: absolute;
   top: calc(100% + 6px);
   z-index: 50;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--menu);
   border-radius: 8px;
   box-shadow: var(--shadow);
-  min-width: 240px;
+  min-width: 220px;
   max-height: min(70vh, 520px);
   overflow-y: auto;
   padding: 6px;
@@ -581,6 +647,17 @@
 .popUp {
   top: auto;
   bottom: calc(100% + 6px);
+}
+/* Beside a game's cover, which the wrapper fills. */
+.popWrapFill {
+  display: block;
+}
+.popSide {
+  left: calc(100% + 12px);
+}
+.popSideLeft {
+  left: auto;
+  right: calc(100% + 12px);
 }
 .popHeading {
   display: flex;
@@ -611,7 +688,7 @@
   font-weight: 400;
 }
 .menuItem:hover:not(:disabled) {
-  background: var(--raised);
+  background: var(--menu-hover);
 }
 .menuItem svg {
   width: 16px;
@@ -625,7 +702,7 @@
 .menuItemEnd {
   margin-left: auto;
   font-size: 12px;
-  color: var(--faint);
+  color: var(--muted);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -640,28 +717,16 @@
 }
 .separator {
   height: 1px;
-  background: var(--line);
+  background: var(--hover);
   margin: 6px 4px;
   border: 0;
 }
 .note {
   padding: 6px 10px 8px;
   font-size: 12px;
-  color: var(--faint);
+  color: var(--muted);
   line-height: 1.4;
 }
-.keyValue {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 3px 10px;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-.keyValue span:last-child {
-  color: var(--text);
-}
-
 /* ---- covers (Twitch box art, with a placeholder while it loads or when there's none) ---- */
 .cover {
   position: relative;
@@ -690,43 +755,20 @@
   line-height: 1;
   opacity: 0.22;
 }
-.coverXxs {
-  width: 30px;
-  border-radius: 3px;
-  box-shadow: none;
-}
-.coverXs {
-  width: 42px;
-  box-shadow: none;
-}
-.coverSm {
-  width: 57px;
-}
-.coverMd {
-  width: 120px;
-}
-.coverLg {
-  width: 126px;
-}
 .coverFill {
   width: 100%;
 }
 
 .empty {
-  padding: 16px;
-  border: 1px dashed var(--line);
-  border-radius: 6px;
   color: var(--muted);
-  font-size: 13px;
 }
 .alert {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   background: var(--warn-bg);
-  border: 1px solid var(--warn-line);
   color: var(--warn);
-  border-radius: 5px;
+  border-radius: 6px;
   padding: 7px 10px;
   font-size: 12.5px;
   font-weight: 500;
@@ -793,22 +835,19 @@
 }
 .dropList {
   list-style: none;
-  margin: 4px 0 2px;
-  padding: 4px 0;
-  border-radius: 6px;
-  background: var(--section);
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 .dropRow {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 190px 150px;
+  display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 6px 12px;
-}
-.dropRow + .dropRow {
-  border-top: 1px solid var(--line);
+  gap: 14px;
 }
 .dropArt {
+  flex: none;
   width: 40px;
   height: 40px;
   border-radius: 6px;
@@ -824,36 +863,24 @@
   object-fit: contain;
 }
 .dropText {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  font-size: 12.5px;
-}
-.dropName {
-  display: flex;
-  font-weight: 600;
+  gap: 2px;
   font-size: 13px;
-}
-.dropRewards {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
   color: var(--muted);
 }
-.dropRewards svg {
-  width: 13px;
-  height: 13px;
-}
-.dropProgress {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
+.dropName {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text);
 }
 .dropBar {
   height: 4px;
-  background: var(--raised);
+  margin-top: 4px;
   border-radius: 2px;
+  background: var(--track);
   overflow: hidden;
 }
 .dropBar i {
@@ -864,19 +891,15 @@
 .dropState {
   display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 5px;
-  font-size: 12px;
-  font-weight: 600;
+  flex: none;
+  font-size: 13px;
   color: var(--muted);
-  text-align: right;
+  white-space: nowrap;
 }
 .dropState svg {
-  width: 13px;
-  height: 13px;
-}
-.dropDone {
-  color: var(--good);
+  width: 15px;
+  height: 15px;
 }
 .dropWarn {
   color: var(--warn);

@@ -1,6 +1,52 @@
-// The History page's sums and groups, apart from the page so they can be tested: what's in the
-// chosen range and filter, the totals, the games, and the days.
-import type { HistoryEntryView } from '@tdc/ipc-contract'
+// The History page's sums and groups, apart from the page so they can be tested: both platforms'
+// histories as one, what's in the chosen range and filter, the totals, the games, and the days.
+import { gameKey, type HistoryEntryView } from '@tdc/ipc-contract'
+import { PLATFORMS, type Platform } from '../platform'
+
+/** An entry, and the platforms it happened on (both, for a change that covers the two). */
+export type HistoryRow = HistoryEntryView & { platforms: readonly Platform[] }
+
+/** How far apart the two platforms may record one change. */
+const SAME_CHANGE_MS = 60_000
+
+/** Both platforms' entries, newest first; a list change or app event on both shows once. */
+export function mergeHistory(
+  entries: Partial<Record<Platform, readonly HistoryEntryView[]>>
+): HistoryRow[] {
+  const rows = PLATFORMS.flatMap((p) =>
+    (entries[p] ?? []).map((e): HistoryRow => ({ ...e, platforms: [p] }))
+  ).sort((a, b) => b.at.localeCompare(a.at))
+  const changes = new Map<string, { at: number; index: number }>()
+  const merged: HistoryRow[] = []
+  for (const row of rows) {
+    const change = changeOf(row)
+    if (change) {
+      const at = Date.parse(row.at)
+      const last = changes.get(change)
+      const other = last && merged[last.index]
+      if (
+        last &&
+        other &&
+        last.at - at <= SAME_CHANGE_MS &&
+        !other.platforms.includes(row.platforms[0]!)
+      ) {
+        merged[last.index] = { ...other, platforms: PLATFORMS }
+        changes.delete(change)
+        continue
+      }
+      changes.set(change, { at, index: merged.length })
+    }
+    merged.push(row)
+  }
+  return merged
+}
+
+/** What a change that can cover both platforms was; other entries belong to one. */
+function changeOf(e: HistoryEntryView): string | undefined {
+  if (e.kind === 'list') return `list:${gameKey(e.game)}:${e.list}`
+  if (e.kind === 'app') return `app:${e.event}:${e.version ?? ''}`
+  return undefined
+}
 
 export type HistoryRange = '7d' | '30d' | '90d' | 'all'
 export const HISTORY_RANGES: readonly HistoryRange[] = ['7d', '30d', '90d', 'all']
@@ -88,25 +134,26 @@ export interface HistoryQuery {
 }
 
 /** The entries in the range that match the search and game, of any kind (for the totals). */
-export function inScope(
-  entries: readonly HistoryEntryView[],
+export function inScope<E extends HistoryEntryView>(
+  entries: readonly E[],
   q: Omit<HistoryQuery, 'filter'>
-): HistoryEntryView[] {
+): E[] {
   const from = rangeStart(q.range, q.now)
+  const only = q.game === undefined ? undefined : gameKey(q.game)
   const words = q.text.toLowerCase().split(/\s+/).filter(Boolean)
   return entries.filter(
     (e) =>
       Date.parse(e.kind === 'watch' ? e.endedAt : e.at) >= from &&
-      (q.game === undefined || gameOf(e) === q.game) &&
+      (only === undefined || gameKey(gameOf(e) ?? '') === only) &&
       words.every((w) => searchText(e).includes(w))
   )
 }
 
 /** What the list shows: the entries in scope that belong to the view. */
-export function visibleEntries(
-  entries: readonly HistoryEntryView[],
+export function visibleEntries<E extends HistoryEntryView>(
+  entries: readonly E[],
   q: HistoryQuery
-): HistoryEntryView[] {
+): E[] {
   return inScope(entries, q).filter(inView[q.filter])
 }
 
@@ -131,8 +178,9 @@ export interface HistoryTotals {
 export function totalsOf(entries: readonly HistoryEntryView[]): HistoryTotals {
   const games = new Map<string, GameTotal>()
   const game = (name: string): GameTotal => {
-    const known = games.get(name) ?? { game: name, minutes: 0, drops: 0 }
-    games.set(name, known)
+    const key = gameKey(name)
+    const known = games.get(key) ?? { game: name, minutes: 0, drops: 0 }
+    games.set(key, known)
     return known
   }
   const totals: HistoryTotals = {
@@ -164,17 +212,17 @@ export function totalsOf(entries: readonly HistoryEntryView[]): HistoryTotals {
   return totals
 }
 
-export interface HistoryDay {
+export interface HistoryDay<E extends HistoryEntryView = HistoryEntryView> {
   /** Local midnight. */
   start: number
-  entries: HistoryEntryView[]
+  entries: E[]
   drops: number
   minutes: number
 }
 
 /** Entries (newest first) by local day; a watch session belongs to the day it started. */
-export function byDay(entries: readonly HistoryEntryView[]): HistoryDay[] {
-  const days: HistoryDay[] = []
+export function byDay<E extends HistoryEntryView>(entries: readonly E[]): HistoryDay<E>[] {
+  const days: HistoryDay<E>[] = []
   for (const e of entries) {
     const midnight = new Date(e.at)
     midnight.setHours(0, 0, 0, 0)

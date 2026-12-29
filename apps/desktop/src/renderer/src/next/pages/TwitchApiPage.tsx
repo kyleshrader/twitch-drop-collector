@@ -53,7 +53,7 @@ const {
   healthEnds,
   healthLegend
 } = styles
-const { btn, btnSmall, ghost, green, empty, muted, selectable, chip } = ui
+const { btn, btnSmall, ghost, primary, empty, muted, selectable, chip } = ui
 
 const SEVERITY = { error: missed ?? '', warning: unclaimed ?? '' }
 
@@ -109,7 +109,7 @@ function Health(): ReactNode {
   return (
     <>
       <div className={headingRow}>
-        <h3>{h.heading}</h3>
+        <h2>{h.heading}</h2>
         <span className={muted} data-testid="api-health-summary">
           {h.summary(total('ok'), total('failed'))}
         </span>
@@ -139,7 +139,7 @@ function Health(): ReactNode {
       </div>
       {outages.length > 0 && (
         <>
-          <h3>{h.outages}</h3>
+          <h2>{h.outages}</h2>
           <div className={panel}>
             {outages.map((outage) => (
               <div key={outage.startAt} className={callItem} data-testid="api-outage">
@@ -244,7 +244,7 @@ function TestCalls(props: { onIssues: (view: ApiIssuesView) => void }): ReactNod
   return (
     <>
       <div className={headingRow}>
-        <h3>{t.testCalls}</h3>
+        <h2>{t.testCalls}</h2>
         <button
           type="button"
           className={`${btn} ${btnSmall}`}
@@ -331,7 +331,7 @@ function PauseToggle(props: { settings: SettingsView }): ReactNode {
   return props.settings.queue.paused ? (
     <button
       type="button"
-      className={`${btn} ${green}`}
+      className={`${btn} ${primary}`}
       disabled={saving}
       onClick={() => onChange(false)}
     >
@@ -423,11 +423,11 @@ function IssueDetail(props: {
   if (!issue) return <div className={empty}>{t.notFound}</div>
   return (
     <>
-      <h3 style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <h2 style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <Severity issue={issue} />
         <span className={`${issueEndpoint} ${selectable}`}>{issue.endpoint}</span>
         {issue.demo && <span className={chip}>{t.demoChip}</span>}
-      </h3>
+      </h2>
       <p className={selectable}>{issue.summary}</p>
       <p className={muted}>
         {t.source[issue.source]} · {t.kind[issue.kind]} ·{' '}
@@ -450,7 +450,7 @@ function IssueDetail(props: {
       </div>
       <PausedNote settings={settings} />
       <p className={small}>{t.reportNote}</p>
-      <h3>{t.differences}</h3>
+      <h2>{t.differences}</h2>
       {issue.checks.map((check, i) => (
         <Difference key={`${check.path}:${i}`} check={check} />
       ))}
@@ -485,7 +485,7 @@ export function TwitchApiPage(props: {
           {t.back}
         </a>
       ) : (
-        <h2>{t.heading}</h2>
+        <h1>{t.heading}</h1>
       )}
       {!issueId && (
         <p className={lead}>
@@ -502,7 +502,7 @@ export function TwitchApiPage(props: {
         <>
           <Toolbar settings={settings} issues={issues} onIssues={onIssues} />
           <Health />
-          <h3>{t.issuesHeading}</h3>
+          <h2>{t.issuesHeading}</h2>
           <IssueList issues={issues} />
           <TestCalls onIssues={onIssues} />
         </>

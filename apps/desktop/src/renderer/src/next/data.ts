@@ -2,17 +2,31 @@
 // then pushes the new miner view) or the existing miner and shell calls.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
-  CampaignView,
   CollectedDropView,
   GameSearchResult,
   SettingsPatchInput,
   SettingsView
 } from '@tdc/ipc-contract'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { invoke } from '../ipc'
 import { SETTINGS_KEY, useSettings } from '../live'
+import type { Lists } from './lists'
+import { CALLS, onPlatform, type Platform, type PlatformCampaign } from './platform'
 
-export type ListChoice = 'priority' | 'notSet' | 'excluded'
+type Queue = SettingsView['queue']
+type Mining = SettingsView['mining']
+
+export const queueOf = (settings: SettingsView, platform: Platform): Queue =>
+  platform === 'kick' ? settings.kickQueue : settings.queue
+export const miningOf = (settings: SettingsView, platform: Platform): Mining =>
+  platform === 'kick' ? settings.kickMining : settings.mining
+
+export const queuePatch = (platform: Platform, queue: Partial<Queue>): SettingsPatchInput =>
+  platform === 'kick' ? { kickQueue: queue } : { queue }
+export const miningPatch = (
+  platform: Platform,
+  mining: Partial<Pick<Mining, 'priorityMode' | 'enableBadgesEmotes'>>
+): SettingsPatchInput => (platform === 'kick' ? { kickMining: mining } : { mining })
 
 /** Saves a settings patch and puts what main saved in the cache. */
 export function useSettingsPatch(): {
@@ -23,39 +37,30 @@ export function useSettingsPatch(): {
   const queryClient = useQueryClient()
   const mutation = useMutation({
     mutationFn: (patch: SettingsPatchInput) => invoke('settings:update', patch),
-    onSuccess: (saved) => queryClient.setQueryData(SETTINGS_KEY, saved)
+    // Moved games stay where they were dropped while main saves.
+    onMutate: ({ lists }) => {
+      if (!lists) return
+      queryClient.setQueryData<SettingsView>(
+        SETTINGS_KEY,
+        (was) => was && { ...was, lists: { ...was.lists, ...lists } }
+      )
+    },
+    onSuccess: (saved) => queryClient.setQueryData(SETTINGS_KEY, saved),
+    onError: () => queryClient.invalidateQueries({ queryKey: SETTINGS_KEY })
   })
   return { save: mutation.mutate, saving: mutation.isPending, failed: mutation.isError }
 }
 
-export function listOf(settings: SettingsView | undefined, game: string): ListChoice {
-  if (settings?.mining.exclude.includes(game)) return 'excluded'
-  return settings?.mining.priority.includes(game) ? 'priority' : 'notSet'
-}
+const NO_LISTS: Lists = { groups: [], exclude: [], onlyOn: [] }
 
-/** Puts a game on the priority list (at the end), the excluded list, or neither. */
-export function listPatch(
-  settings: SettingsView,
-  game: string,
-  choice: ListChoice
-): SettingsPatchInput {
-  const priority = settings.mining.priority.filter((g) => g !== game)
-  const exclude = settings.mining.exclude.filter((g) => g !== game)
-  if (choice === 'priority') priority.push(game)
-  if (choice === 'excluded') exclude.push(game)
-  return { mining: { priority, exclude } }
-}
-
-export function useGameList(): {
-  listOf: (game: string) => ListChoice
-  setList: (game: string, choice: ListChoice) => void
-} {
-  const settings = useSettings()
+/** The user's game lists, and saving an edit of them (lists.ts). */
+export function useLists(): { lists: Lists; setLists: (next: Lists | undefined) => void } {
+  const lists = useSettings()?.lists ?? NO_LISTS
   const { save } = useSettingsPatch()
   return {
-    listOf: (game) => listOf(settings, game),
-    setList: (game, choice) => {
-      if (settings) save(listPatch(settings, game, choice))
+    lists,
+    setLists: (next) => {
+      if (next && next !== lists) save({ lists: next })
     }
   }
 }
@@ -63,12 +68,15 @@ export function useGameList(): {
 /** A new Up next order: switches the sort to Custom, remembering the automatic sort it left. */
 export function customOrderPatch(
   settings: SettingsView,
+  platform: Platform,
   order: readonly string[]
 ): SettingsPatchInput {
-  const { sort, baseSort } = settings.queue
-  return {
-    queue: { sort: 'custom', baseSort: sort === 'custom' ? baseSort : sort, order: [...order] }
-  }
+  const { sort, baseSort } = queueOf(settings, platform)
+  return queuePatch(platform, {
+    sort: 'custom',
+    baseSort: sort === 'custom' ? baseSort : sort,
+    order: [...order]
+  })
 }
 
 export function useOpenExternal(): (url: string) => void {
@@ -138,28 +146,43 @@ export function useStoredFlag(key: string): [boolean, (on: boolean) => void] {
   return [on, store]
 }
 
+const REREAD_MS = 60_000
+
 /**
- * Campaigns Twitch no longer lists, as the app last saved them (newest first): the Library shows
- * them with the current ones. Read again every minute while it's open.
+ * Campaigns the platforms no longer list, as the app last saved them (newest first): the Library
+ * shows them with the current ones. Read again every minute while it's open.
  */
-export function usePastCampaigns(): readonly CampaignView[] {
-  const past = useQuery({
-    queryKey: ['pastCampaigns'],
-    queryFn: () => invoke('library:pastCampaigns'),
-    refetchInterval: 60_000
+export function usePastCampaigns(): readonly PlatformCampaign[] {
+  const past = (platform: Platform) => ({
+    queryKey: ['pastCampaigns', platform],
+    queryFn: CALLS[platform].pastCampaigns,
+    refetchInterval: REREAD_MS
   })
-  return past.data ?? NO_CAMPAIGNS
+  const twitch = useQuery(past('twitch')).data
+  const kick = useQuery(past('kick')).data
+  return useMemo(
+    () => [...onPlatform(twitch ?? [], 'twitch'), ...onPlatform(kick ?? [], 'kick')],
+    [twitch, kick]
+  )
 }
-const NO_CAMPAIGNS: readonly CampaignView[] = []
+
+export type PlatformDrop = CollectedDropView & { platform: Platform }
 
 /** Every claimed drop, while the gallery is shown; undefined until it's read. */
-export function useCollected(enabled: boolean): readonly CollectedDropView[] | undefined {
-  return useQuery({
-    queryKey: ['collected'],
-    queryFn: () => invoke('library:collected'),
-    refetchInterval: 60_000,
+export function useCollected(enabled: boolean): readonly PlatformDrop[] | undefined {
+  const collected = (platform: Platform) => ({
+    queryKey: ['collected', platform],
+    queryFn: CALLS[platform].collected,
+    refetchInterval: REREAD_MS,
     enabled
-  }).data
+  })
+  const twitch = useQuery(collected('twitch')).data
+  const kick = useQuery(collected('kick')).data
+  return useMemo(
+    () =>
+      twitch && kick ? [...onPlatform(twitch, 'twitch'), ...onPlatform(kick, 'kick')] : undefined,
+    [twitch, kick]
+  )
 }
 
 /** Shortest search that asks Twitch; one letter matches too much to be useful. */

@@ -66,12 +66,12 @@ export function isSameOrigin(url: string, origin: string): boolean {
   return a !== null && b !== null && a.protocol === b.protocol && a.host === b.host
 }
 
-/** Twitch's image CDN; the only host the image cache fetches from. */
-const IMAGE_HOST = /(^|\.)jtvnw\.net$/
+/** Twitch's and Kick's image hosts; the only ones the image cache fetches from. */
+const IMAGE_HOST = /(^|\.)jtvnw\.net$|^(files|ext\.cdn)\.kick\.com$/
 
 /**
  * The remote image a tdc-image:// request asks for, or null unless it is an https image on
- * Twitch's CDN. Keeps the image cache from being used to fetch anything else.
+ * Twitch's or Kick's CDN. Keeps the image cache from being used to fetch anything else.
  */
 export function remoteImageUrl(requestUrl: string, imageOrigin: string): string | null {
   const request = parse(requestUrl)

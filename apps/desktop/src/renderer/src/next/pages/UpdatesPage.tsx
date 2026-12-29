@@ -12,7 +12,7 @@ import styles from './Pages.module.css'
 const t = strings.updates
 const Icon = icons
 const { page, lead, panel, updateBox, updateIcon, actions } = styles
-const { btn, green, ghost, grow, muted } = ui
+const { btn, primary, ghost, grow, muted } = ui
 
 const RELATIVE = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
 const ago = (ms: number): string => {
@@ -50,7 +50,7 @@ export function UpdatesPage(props: { updates: UpdateView | undefined }): ReactNo
 
   return (
     <div className={page}>
-      <h2>{t.heading}</h2>
+      <h1>{t.heading}</h1>
       <p className={lead} data-testid="app-version">
         {t.version(updates.currentVersion)}{' '}
         {updates.lastChecked !== undefined && t.checked(ago(updates.lastChecked))}
@@ -67,7 +67,7 @@ export function UpdatesPage(props: { updates: UpdateView | undefined }): ReactNo
               {status === 'ready' && (
                 <button
                   type="button"
-                  className={`${btn} ${green}`}
+                  className={`${btn} ${primary}`}
                   onClick={() => install.mutate()}
                 >
                   {t.install}
@@ -76,7 +76,7 @@ export function UpdatesPage(props: { updates: UpdateView | undefined }): ReactNo
               {status === 'available' && (
                 <button
                   type="button"
-                  className={`${btn} ${green}`}
+                  className={`${btn} ${primary}`}
                   onClick={() => run.mutate('updates:download')}
                 >
                   {t.download}

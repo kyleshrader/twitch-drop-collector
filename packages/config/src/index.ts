@@ -7,10 +7,12 @@ export {
   QueueSettings,
   DEFAULT_SETTINGS,
   GeneralSettings,
+  ListSettings,
   LOG_LEVELS,
   LoggingSettings,
   MiningSettings,
   NetworkSettings,
+  PLATFORMS,
   PRIORITY_MODES,
   SETTINGS_VERSION,
   Settings,
@@ -20,6 +22,7 @@ export {
   UpdateSettings,
   type SettingsSection
 } from './schema'
+export { withTwitchNames } from './lists'
 export {
   createSettingsService,
   type SettingsListener,

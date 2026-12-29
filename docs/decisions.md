@@ -605,3 +605,29 @@ One entry per decision: date, decision, alternatives considered, reason. Newest 
 - Items are matched by name: the same words, or all the words of one name inside the other ("Team hJune" for "Team hJune Turret"). A name that fits several items gets no video.
 - Main serves the saved files on `tdc-video://` (the only `media-src` in the content policy), with ranges so they loop. Video is still, with controls, when the system asks for reduced motion.
 - `TDC_ITEM_VIEWS_ORIGIN` points tests at a mock site; ignored in packaged builds.
+
+## 2026-12-27 · Kick beside Twitch (test branch)
+
+- A Twitch / Kick switch in the top bar. Both use the same pages; the platform is the first part of the address (`#/kick/library`), and Twitch's addresses are unchanged. What differs between them is in `next/platform.ts`.
+- Kick has its own session (`kick-session.bin`), database (`kick.db`) and settings sections (`kickMining`, `kickQueue`). Theme, tray, notifications, network and updates are shared. The Twitch miner isn't touched: Kick's is `packages/core/src/kick`, and both can run at once.
+- Nothing contacts Kick until the user opens it or has a saved Kick session. Its campaigns are public, so they show before signing in.
+- Sign-in is Kick's own form in a window whose cookies stay in memory. Kick has no login page (`/login` is the homepage, and the form is a dialog behind a button hidden in narrow windows), so the app presses that button and hides the homepage until the form shows. Its Google and Apple sign-in pages are allowed in that window. The app takes the `session_token` cookie once Kick says whose it is, and stores it encrypted.
+- Watching is a viewer socket that names the livestream every two minutes; no video is played. Kick's reward ids repeat between campaigns, so a drop's id is the campaign's and the reward's.
+- Checked live: campaigns, live channels, channel details, the watch interval, and how each request answers when signed out. **Not checked against a real account:** sign-in, progress, claims and the viewer socket, which follow the open-source kickdropsminer.
+- A bot check (an answer that isn't JSON) is reported as an error. The app doesn't try to get past it.
+- Kick's search needs more than a public request, so on Kick the Library finds only games with campaigns. The Twitch API page has no Kick counterpart yet.
+- `yarn workspace @tdc/desktop build:test-app` builds a separate app, "Drop Collector Kick Test", with its own data and no updates, to try the branch beside the real one.
+- `TDC_KICK_ORIGIN` points tests at a mock Kick (`e2e/tests/mock-kick.ts`); ignored in packaged builds.
+
+## 2026-12-28 · One UI for Twitch and Kick; priority groups (Kick branch)
+
+- The platform switch is gone: both platforms share every page, with a player for each along the bottom. The design is in docs/new-ui/ui-design.md, "One UI for both platforms". Addresses no longer start with a platform.
+- **Priority groups** replace the single priority list. `settings.lists` holds the groups, the excluded games, and games collected on one platform only. It is the one place they're kept: `mining` and `kickMining` get their `priority` and `exclude` from it (`packages/config/src/lists.ts`), so neither miner changed, and settings updates can't set those two directly.
+- Settings are version 2. A version 1 file is converted when read: the Twitch priority list becomes a group named Priority, followed by Kick's games that weren't on it. An older build that opens a version 2 file keeps the priority order and the excluded games, and loses the groups.
+- Priority isn't a tab. It opens from the Library and Settings, belongs to the Library in the top bar, and has a tile view and a list view (remembered in browser storage, like other view choices).
+- Games are matched between platforms by name, ignoring case, accents and punctuation (`gameKey`). Twitch's spelling is saved once it's known, because the miners match exact names.
+- Kick's public campaigns load when the app starts, so they show before signing in. This replaces "nothing contacts Kick until the user opens it" from 2026-12-27; signed out, that list is the only thing requested.
+- Group by (Game or Campaign) is removed from Up next: it shows games, and the panel shows each campaign. The setting stays in the file, unused by the UI.
+- History merges both databases in the renderer. Campaign totals and list changes count per platform; a change to a shared list shows once.
+- Archivo (`@fontsource-variable/archivo` 5.3.1, OFL) for headings.
+- The site, README and trailer still show the old UI. They're to be redone if this branch is merged.

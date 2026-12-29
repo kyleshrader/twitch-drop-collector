@@ -10,15 +10,20 @@ import type {
   UpdateView
 } from '@tdc/ipc-contract'
 import { invoke } from './ipc'
+import type { Platform } from './next/platform'
 
 export const MINER_KEY = ['miner'] as const
 export const AUTH_KEY = ['auth'] as const
+export const KICK_MINER_KEY = ['kick', 'miner'] as const
+export const KICK_AUTH_KEY = ['kick', 'auth'] as const
 export const UPDATES_KEY = ['updates'] as const
 export const API_ISSUES_KEY = ['apiIssues'] as const
 
 const LIVE: { [E in EventChannel]: readonly string[] } = {
   'miner:state': MINER_KEY,
   'auth:state': AUTH_KEY,
+  'kick:state': KICK_MINER_KEY,
+  'kick:auth': KICK_AUTH_KEY,
   'updates:state': UPDATES_KEY,
   'apiIssues:state': API_ISSUES_KEY
 }
@@ -42,11 +47,18 @@ function useLive<E extends EventChannel>(
     .data
 }
 
-export const useMiner = (): MinerView | undefined =>
-  useLive('miner:state', () => invoke('miner:getState'))
+/** A platform's miner. */
+export function useMiner(platform: Platform): MinerView | undefined {
+  const twitch = useLive('miner:state', () => invoke('miner:getState'))
+  const kick = useLive('kick:state', () => invoke('kick:getState'))
+  return platform === 'kick' ? kick : twitch
+}
 
-export const useAuthState = (): AuthStateView | undefined =>
-  useLive('auth:state', () => invoke('auth:getState'))
+export function useAuthState(platform: Platform): AuthStateView | undefined {
+  const twitch = useLive('auth:state', () => invoke('auth:getState'))
+  const kick = useLive('kick:auth', () => invoke('kick:getAuth'))
+  return platform === 'kick' ? kick : twitch
+}
 
 export const useUpdates = (): UpdateView | undefined =>
   useLive('updates:state', () => invoke('updates:getState'))

@@ -3,8 +3,8 @@
 // Shortcuts are declared where their control is drawn, with aria-keyshortcuts (which screen
 // readers announce too); this file finds the control and presses or focuses it:
 //   Ctrl+F     the page's search (the Library's, from a page without one)
-//   F1         the account menu
-//   Alt+1/2/3  Library / Drops / History
+//   F1         the Accounts menu
+//   Alt+1…3    Up next / Library / History
 // Back and forward (Alt+←/→, mouse buttons 4/5) are in router.ts; refreshing (Ctrl+R, F5) is
 // handled in main, which keeps the window itself from reloading.
 //
@@ -179,9 +179,11 @@ export function shortcutOf(event: KeyboardEvent): string {
     .join('+')
 }
 
+const SEARCH = 'Control+F'
+
 /** Pages a shortcut opens when nothing on screen declares it. */
 const FALLBACK: Readonly<Record<string, Route>> = {
-  'Control+F': { page: 'library' }
+  [SEARCH]: { page: 'library' }
 }
 
 function withShortcut(shortcut: string): HTMLElement | undefined {
@@ -198,6 +200,25 @@ function press(el: HTMLElement): void {
   } else {
     el.click()
   }
+}
+
+/** Opens the page's search, or the Library's from a page without one. */
+export function openSearch(): void {
+  const here = withShortcut(SEARCH)
+  if (here) press(here)
+  else openWith(SEARCH, { page: 'library' })
+}
+
+/** Opens a page, then presses its control for `shortcut` once the page is drawn. */
+function openWith(shortcut: string, route: Route): void {
+  navigate(route)
+  let tries = 0
+  const retry = (): void => {
+    const el = withShortcut(shortcut)
+    if (el) press(el)
+    else if (++tries < 20) requestAnimationFrame(retry)
+  }
+  requestAnimationFrame(retry)
 }
 
 export function useKeyboard(): void {
@@ -241,15 +262,7 @@ export function useKeyboard(): void {
       const fallback = FALLBACK[shortcut]
       if (fallback) {
         event.preventDefault()
-        navigate(fallback)
-        // The page draws on the next frames; press its control once it's there.
-        let tries = 0
-        const retry = (): void => {
-          const el = withShortcut(shortcut)
-          if (el) press(el)
-          else if (++tries < 20) requestAnimationFrame(retry)
-        }
-        requestAnimationFrame(retry)
+        openWith(shortcut, fallback)
         return
       }
       if (!ARROW_KEYS.has(event.key) || event.ctrlKey || event.altKey || event.metaKey) return

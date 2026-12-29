@@ -1,10 +1,11 @@
 // The Library's Drops view: every claimed drop as a picture, and a closer look at one.
 // What's an item and how they're grouped comes from gallery-items.ts; this file only draws them.
-import { imageSrc, type CollectedDropView } from '@tdc/ipc-contract'
+import { gameKey, imageSrc, type CollectedDropView } from '@tdc/ipc-contract'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { huesOf } from '../art'
 import { fullDate } from '../format'
 import { icons } from '../icons'
+import { Segmented } from '../parts'
 import { routeHref } from '../router'
 import { strings } from '../strings'
 import ui from '../ui.module.css'
@@ -17,11 +18,11 @@ import {
   type GallerySort
 } from './gallery-items'
 import galleryStyles from './Gallery.module.css'
-import styles from './Pages.module.css'
+import games from '../Games.module.css'
 
 const t = strings.library.gallery
 const Icon = icons
-const { shelfHead, search } = styles
+const { shelf, shelfHead, count: countOf } = games
 const {
   bar,
   items: itemsClass,
@@ -35,7 +36,7 @@ const {
   close,
   facts
 } = galleryStyles
-const { segmented, empty, muted, iconButton, grow, selectable } = ui
+const { search, empty, muted, iconButton, grow, selectable } = ui
 
 function Picture(props: { item: GalleryItem }): ReactNode {
   const { item } = props
@@ -128,22 +129,22 @@ function Viewer(props: {
 
 export function Gallery(props: {
   drops: readonly CollectedDropView[] | undefined
-  /** Only these games' drops, by name; every game's when absent. */
+  /** Only these games' drops, by gameKey; every game's when absent. */
   games?: ReadonlySet<string>
   /** On a game's own page, its name needn't repeat. */
   oneGame?: boolean
   gameIdOf: (game: string) => string | undefined
   now: number
 }): ReactNode {
-  const { drops, games, oneGame = false, gameIdOf, now } = props
+  const { drops, games: only, oneGame = false, gameIdOf, now } = props
   const [sort, setSort] = useState<GallerySort>('newest')
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<GalleryItem | undefined>()
   const all = useMemo(() => itemsOf(drops ?? []), [drops])
   if (!drops) return null
-  const inScope = games ? all.filter((item) => games.has(item.game)) : all
+  const inScope = only ? all.filter((item) => only.has(gameKey(item.game))) : all
   const shown = searchItems(inScope, query)
-  if (inScope.length === 0) return <div className={empty}>{t.none}</div>
+  if (inScope.length === 0) return <p className={empty}>{t.none}</p>
   return (
     <>
       <div className={bar}>
@@ -160,28 +161,28 @@ export function Gallery(props: {
             type="search"
             placeholder={t.search}
             aria-label={t.search}
+            aria-keyshortcuts="Control+F"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
         {!oneGame && (
-          <div className={segmented} role="group" aria-label={t.sortLabel} data-keys="row">
-            {GALLERY_SORTS.map((s) => (
-              <button key={s} type="button" aria-pressed={sort === s} onClick={() => setSort(s)}>
-                {t.sorts[s]}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label={t.sortLabel}
+            options={GALLERY_SORTS.map((value) => ({ value, label: t.sorts[value] }))}
+            value={sort}
+            onChange={setSort}
+          />
         )}
       </div>
       {shown.length === 0 && <div className={empty}>{t.noMatch}</div>}
       {groupItems(shown, sort, now).map((group) => {
         const heading = group.by === 'game' ? group.game : strings.library.headings[group.bucket]
         return (
-          <section key={heading} aria-label={heading}>
+          <section key={heading} className={shelf} aria-label={heading}>
             <div className={shelfHead}>
-              {heading}
-              <span>{t.items(group.items.length)}</span>
+              <h2>{heading}</h2>
+              <span className={countOf}>{t.items(group.items.length)}</span>
             </div>
             <div className={itemsClass} data-keys="grid">
               {group.items.map((item) => (

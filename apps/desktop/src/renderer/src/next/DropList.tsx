@@ -1,5 +1,4 @@
-// A campaign's drops, shown when the campaign is expanded (Up next, Upcoming, the Library):
-// each drop's reward, progress and state.
+// A campaign's drops: each one's picture, reward and progress, or that it's claimed.
 import { imageSrc, type CampaignView, type DropView } from '@tdc/ipc-contract'
 import type { ReactNode } from 'react'
 import { huesOf } from './art'
@@ -18,26 +17,11 @@ const {
   dropArt,
   dropText,
   dropName,
-  dropRewards,
-  dropProgress,
   dropBar,
   dropState,
-  dropDone,
   dropWarn,
-  muted,
-  empty,
-  selectable
+  muted
 } = ui
-
-type State = keyof typeof t.status
-
-function stateOf(d: DropView, now: number): State {
-  if (d.claimed) return 'claimed'
-  if (d.awaitsConnection) return 'awaitsLink'
-  if (d.minutes >= d.requiredMinutes) return 'finished'
-  if (minutesUntil(d.endsAt, now) <= 0) return 'ended'
-  return d.minutes > 0 ? 'inProgress' : 'notStarted'
-}
 
 /** The chevron that expands a campaign; `controls` is the ID of the list it shows. */
 export function ExpandButton(props: {
@@ -47,14 +31,13 @@ export function ExpandButton(props: {
   onToggle: () => void
 }): ReactNode {
   const { campaign, expanded, controls, onToggle } = props
-  const label = expanded ? t.hide(campaign) : t.show(campaign)
   return (
     <button
       type="button"
       className={expandButton}
       aria-expanded={expanded}
       aria-controls={controls}
-      aria-label={label}
+      aria-label={expanded ? t.hide(campaign) : t.show(campaign)}
       onClick={onToggle}
     >
       <Icon.down />
@@ -62,12 +45,36 @@ export function ExpandButton(props: {
   )
 }
 
-export function DropList(props: { id: string; campaign: CampaignView; now: number }): ReactNode {
+function DropState(props: { drop: DropView; now: number }): ReactNode {
+  const { drop: d, now } = props
+  if (d.claimed) {
+    return (
+      <span className={dropState}>
+        <Icon.check />
+        {t.status.claimed}
+      </span>
+    )
+  }
+  if (d.awaitsConnection) {
+    return <span className={`${dropState} ${dropWarn}`}>{t.status.awaitsLink}</span>
+  }
+  if (d.minutes >= d.requiredMinutes) return <span className={dropState}>{t.status.finished}</span>
+  if (minutesUntil(d.endsAt, now) <= 0) return <span className={dropState}>{t.status.ended}</span>
+  return (
+    <span className={dropState}>
+      {d.minutes > 0
+        ? t.minutes(Math.floor(d.minutes), d.requiredMinutes)
+        : t.needs(d.requiredMinutes)}
+    </span>
+  )
+}
+
+export function DropList(props: { id?: string; campaign: CampaignView; now: number }): ReactNode {
   const { id, campaign, now } = props
   const drops = [...campaign.drops].sort((a, b) => a.requiredMinutes - b.requiredMinutes)
   if (drops.length === 0) {
     return (
-      <div id={id} className={empty}>
+      <div id={id} className={muted}>
         {t.empty}
       </div>
     )
@@ -75,13 +82,12 @@ export function DropList(props: { id: string; campaign: CampaignView; now: numbe
   return (
     <ul id={id} className={dropList} aria-label={t.label(campaign.name)}>
       {drops.map((d) => {
-        const state = stateOf(d, now)
-        const startsIn = minutesUntil(d.startsAt, now)
         // Drops with their own dates inside the campaign's say so (the same days don't count).
         const ownWindow =
           shortDate(d.startsAt) !== shortDate(campaign.startsAt) ||
           shortDate(d.endsAt) !== shortDate(campaign.endsAt)
-        const percent = Math.min(100, (d.minutes / Math.max(1, d.requiredMinutes)) * 100)
+        const rewards = d.rewards.join(', ')
+        const started = !d.claimed && d.minutes > 0 && d.minutes < d.requiredMinutes
         return (
           <li key={d.id} className={dropRow}>
             <span className={dropArt} style={huesOf(d.name)} aria-hidden="true">
@@ -89,43 +95,22 @@ export function DropList(props: { id: string; campaign: CampaignView; now: numbe
             </span>
             <div className={dropText}>
               <Truncated text={d.name} className={dropName} selectable />
-              {d.rewards.length > 0 && (
-                <span className={`${dropRewards} ${selectable}`}>
-                  <Icon.reward />
-                  {d.rewards.join(', ')}
-                </span>
-              )}
-              {ownWindow && (
-                <span className={`${muted} ${selectable}`}>
-                  {t.window(shortDate(d.startsAt), shortDate(d.endsAt))}
-                </span>
+              {rewards && rewards !== d.name && <Truncated text={rewards} selectable />}
+              {ownWindow && <span>{t.window(shortDate(d.startsAt), shortDate(d.endsAt))}</span>}
+              {started && (
+                <div
+                  className={dropBar}
+                  role="progressbar"
+                  aria-label={d.name}
+                  aria-valuemin={0}
+                  aria-valuemax={d.requiredMinutes}
+                  aria-valuenow={Math.floor(d.minutes)}
+                >
+                  <i style={{ width: `${(d.minutes / d.requiredMinutes) * 100}%` }} />
+                </div>
               )}
             </div>
-            <div className={dropProgress}>
-              <div
-                className={dropBar}
-                role="progressbar"
-                aria-label={d.name}
-                aria-valuemin={0}
-                aria-valuemax={d.requiredMinutes}
-                aria-valuenow={Math.floor(d.minutes)}
-              >
-                <i style={{ width: `${percent}%` }} />
-              </div>
-              <span className={muted}>{t.minutes(Math.floor(d.minutes), d.requiredMinutes)}</span>
-            </div>
-            <span
-              className={`${dropState} ${
-                state === 'claimed' || state === 'finished'
-                  ? dropDone
-                  : state === 'awaitsLink' || state === 'ended'
-                    ? dropWarn
-                    : ''
-              }`}
-            >
-              {state === 'claimed' && <Icon.check />}
-              {state === 'notStarted' && startsIn > 0 ? t.startsIn(startsIn) : t.status[state]}
-            </span>
+            <DropState drop={d} now={now} />
           </li>
         )
       })}

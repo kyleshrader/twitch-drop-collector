@@ -3,7 +3,15 @@
 import { expect, test, type Page } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { launchApp, newUserDataDir, twitchEndpoints } from './app'
+import {
+  launchApp,
+  newUserDataDir,
+  openGame,
+  pageLink,
+  player,
+  signIn,
+  twitchEndpoints
+} from './app'
 import { startMockTwitch, type MockTwitch } from './mock-twitch'
 
 /** The Overwatch campaign in the mock's inventory. */
@@ -17,22 +25,11 @@ test.afterEach(async () => {
   await twitch.close()
 })
 
-async function signIn(page: Page): Promise<void> {
-  const button = page.getByRole('button', { name: 'Sign in with Twitch' })
+async function signedIn(page: Page): Promise<void> {
   // The saved session may restore by itself on the second launch.
-  await Promise.race([
-    button.waitFor({ timeout: 15_000 }).then(() => button.click()),
-    page.getByTestId('next-ui').getByRole('link', { name: 'Library' }).waitFor({ timeout: 15_000 })
-  ])
-}
-
-async function openOverwatch(page: Page): Promise<void> {
-  const ui = page.getByTestId('next-ui')
-  await ui.getByRole('link', { name: 'Library' }).click()
-  await ui
-    .getByRole('navigation', { name: 'Library' })
-    .getByRole('link', { name: /^Overwatch/ })
-    .click()
+  const twitchPlayer = player(page)
+  await expect(twitchPlayer).not.toContainText('Checking your session…')
+  if ((await twitchPlayer.textContent())?.includes('Not signed in')) await signIn(page)
 }
 
 test('a campaign Twitch stops listing is still shown, from its saved copy', async () => {
@@ -44,28 +41,27 @@ test('a campaign Twitch stops listing is still shown, from its saved copy', asyn
   {
     const { app, window: page } = await launchApp(userDataDir, env)
     try {
-      await signIn(page)
-      await openOverwatch(page)
-      const row = page.getByRole('row', { name: new RegExp(OVERWATCH.name) })
-      await expect(row).toBeVisible({ timeout: 15_000 })
-      await expect(row).not.toContainText('No longer listed')
+      await signedIn(page)
+      await openGame(page, 'Overwatch')
+      await expect(page.getByRole('region', { name: OVERWATCH.name })).toBeVisible({
+        timeout: 15_000
+      })
     } finally {
       await app.close()
     }
   }
 
-  // Second run: Twitch no longer lists it. The Library still shows it, marked, with its drops.
+  // Second run: Twitch no longer lists it. The Library still shows it, with its drops.
   twitch.hidden.add(OVERWATCH.id)
   const { app, window: page } = await launchApp(userDataDir, env)
   try {
-    await signIn(page)
-    await openOverwatch(page)
+    await signedIn(page)
+    await openGame(page, 'Overwatch')
     const ui = page.getByTestId('next-ui')
-    const row = ui.getByRole('row', { name: new RegExp(OVERWATCH.name) })
-    await expect(row).toBeVisible({ timeout: 15_000 })
-    await expect(row).toContainText('No longer listed')
-    await expect(ui.getByText(/campaigns? seen, 0 listed by Twitch now/)).toBeVisible()
-    await row.getByRole('button', { name: /^Show the drops in / }).click()
+    const past = ui.getByRole('button', { name: `Show the drops in ${OVERWATCH.name}` })
+    // Not ended: Twitch only stopped listing it, so it's still with the current campaigns.
+    await expect(ui.getByText(OVERWATCH.name).first()).toBeVisible({ timeout: 15_000 })
+    if (await past.isVisible()) await past.click()
     await expect(
       ui
         .getByRole('list', { name: /^Drops in / })
@@ -86,9 +82,9 @@ test('the Library shows claimed drops as a gallery, for every game or one', asyn
     TDC_TWITCH_ENDPOINTS: JSON.stringify(twitchEndpoints(twitch.url))
   })
   try {
-    await signIn(page)
+    await signedIn(page)
     const ui = page.getByTestId('next-ui')
-    await ui.getByRole('link', { name: 'Library' }).click()
+    await pageLink(page, 'Library').click()
     const views = ui.getByRole('group', { name: 'View' })
     await views.getByRole('button', { name: 'Drops' }).click()
     const items = ui.getByTestId('gallery-item')
@@ -114,18 +110,13 @@ test('the Library shows claimed drops as a gallery, for every game or one', asyn
       .click()
     await expect(items).toHaveCount(everything)
 
-    // The view stays while moving to a game, which shows only its own drops, and back again.
-    await ui
-      .getByRole('navigation', { name: 'Library' })
-      .getByRole('link', { name: /^Overwatch/ })
-      .click()
-    await expect(views.getByRole('button', { name: 'Drops' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    )
+    // A game's page has the same view, of only its own drops.
+    await views.getByRole('button', { name: 'Games' }).click()
+    await openGame(page, 'Overwatch')
+    await views.getByRole('button', { name: 'Drops' }).click()
     await expect.poll(() => items.count()).toBeLessThan(everything)
     await views.getByRole('button', { name: 'Campaigns' }).click()
-    await expect(page.getByRole('row', { name: new RegExp(OVERWATCH.name) })).toBeVisible()
+    await expect(page.getByRole('region', { name: OVERWATCH.name })).toBeVisible()
   } finally {
     await app.close()
   }

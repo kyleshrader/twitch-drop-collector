@@ -28,8 +28,8 @@ describe('date headings', () => {
 
 describe('durations', () => {
   it('uses the two largest units', () => {
-    expect(duration(45)).toBe('45 m')
-    expect(duration(125)).toBe('2 h 5 m')
+    expect(duration(45)).toBe('45 min')
+    expect(duration(125)).toBe('2 h 5 min')
     expect(duration(3 * 1440 + 240)).toBe('3 d 4 h')
   })
 })

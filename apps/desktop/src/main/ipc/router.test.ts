@@ -53,6 +53,20 @@ function setup(overrides: Partial<InvokeHandlers> = {}): {
         pastCampaigns: () => [],
         collected: () => []
       },
+      kick: {
+        auth: {
+          state: () => ({ status: 'signedOut' }),
+          signIn: async () => {},
+          cancelSignIn: () => {},
+          signOut: async () => {}
+        },
+        open: () => {},
+        view: () => ({ status: 'stopped', wanted: [], channels: [], campaigns: [] }),
+        selectChannel: () => {},
+        history: () => ({ runningAtStart: 0, entries: [] }),
+        pastCampaigns: () => [],
+        collected: () => []
+      },
       apiIssues: {
         view: () => ({ issues: [], errors: 0, warnings: 0, logFile: 'twitch-api.log' }),
         get: () => undefined,

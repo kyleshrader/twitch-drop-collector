@@ -4,7 +4,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { huesOf } from './art'
 import { MAX_HEIGHT, placePopover, type Placement } from './placement'
 import { icons } from './icons'
-import { useOpenExternal, type ListChoice } from './data'
+import { useOpenExternal } from './data'
+import { PLATFORM_INFO, PLATFORMS, type Platform, type PlatformChoice } from './platform'
 import { strings as t } from './strings'
 import ui from './ui.module.css'
 
@@ -16,9 +17,13 @@ const {
   popStart,
   popEnd,
   popUp,
+  popSide,
+  popSideLeft,
+  popWrapFill,
   segmented,
-  chip,
-  chipAccent,
+  platformName,
+  platformTwitch,
+  platformKick,
   sectionToggle,
   truncated,
   truncatedText,
@@ -44,6 +49,9 @@ export function Cover(props: {
   )
 }
 
+/** Between a button and a popover beside it. */
+const SIDE_GAP = 12
+
 /**
  * A button that opens a panel below it (or above, with `up`), moved and sized to stay inside
  * the window. Closes on Escape, on a click outside, on resize, or when the panel calls `close`.
@@ -54,6 +62,8 @@ export function Popover(props: {
   button: ReactNode
   align?: 'start' | 'end'
   up?: boolean
+  /** Beside the button instead (a game's cover): on its right, or its left without room. */
+  side?: boolean
   width?: number
   tip?: string
   /** A key that opens it from anywhere (aria-keyshortcuts spelling, as "F1"). */
@@ -66,6 +76,7 @@ export function Popover(props: {
     button,
     align = 'start',
     up = false,
+    side = false,
     width,
     tip,
     shortcut,
@@ -75,6 +86,7 @@ export function Popover(props: {
   // Opened from the keyboard: the first item gets focus, so arrows work straight away.
   const [byKeyboard, setByKeyboard] = useState(false)
   const [placement, setPlacement] = useState<Placement>({ up, align })
+  const [beside, setBeside] = useState({ left: false, shift: 0 })
   const wrap = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -84,11 +96,21 @@ export function Popover(props: {
   useLayoutEffect(() => {
     if (!open || !trigger.current || !panel.current) return
     const box = panel.current.getBoundingClientRect()
+    // A page's popover ends above the players, not under them.
+    const page = trigger.current.closest('main')?.getBoundingClientRect()
+    const area = { width: window.innerWidth, height: page?.bottom ?? window.innerHeight }
+    if (side) {
+      const button = trigger.current.getBoundingClientRect()
+      setBeside({
+        left: button.right + SIDE_GAP + box.width > area.width,
+        shift: Math.min(0, Math.max(8 - button.top, area.height - 8 - box.height - button.top))
+      })
+    }
     setPlacement(
       placePopover({
         button: trigger.current.getBoundingClientRect(),
         panel: { width: box.width, height: Math.min(panel.current.scrollHeight, MAX_HEIGHT) },
-        window: { width: window.innerWidth, height: window.innerHeight },
+        window: area,
         prefer: { up, align }
       })
     )
@@ -97,7 +119,7 @@ export function Popover(props: {
         .querySelector<HTMLElement>('button:not(:disabled), a[href], input, select')
         ?.focus()
     }
-  }, [open, up, align, byKeyboard])
+  }, [open, up, align, side, byKeyboard])
 
   /** Closes it; focus goes back to the button when it was inside the panel. */
   const close = (): void => {
@@ -130,7 +152,7 @@ export function Popover(props: {
   }, [open])
 
   return (
-    <div className={popWrap} ref={wrap}>
+    <div className={`${popWrap} ${side ? popWrapFill : ''}`} ref={wrap}>
       <button
         ref={trigger}
         id={`${id}-button`}
@@ -157,10 +179,17 @@ export function Popover(props: {
           aria-label={label}
           ref={panel}
           data-keys="menu"
-          className={`${pop} ${placement.align === 'end' ? popEnd : popStart} ${placement.up ? popUp : ''}`}
+          className={`${pop} ${
+            side
+              ? `${popSide} ${beside.left ? popSideLeft : ''}`
+              : `${placement.align === 'end' ? popEnd : popStart} ${placement.up ? popUp : ''}`
+          }`}
           style={{
             ...(width ? { minWidth: width } : {}),
-            ...(placement.maxHeight !== undefined ? { maxHeight: placement.maxHeight } : {})
+            ...(side ? { top: beside.shift } : {}),
+            ...(!side && placement.maxHeight !== undefined
+              ? { maxHeight: placement.maxHeight }
+              : {})
           }}
         >
           {children(close)}
@@ -170,35 +199,59 @@ export function Popover(props: {
   )
 }
 
-const CHOICES: readonly ListChoice[] = ['priority', 'notSet', 'excluded']
-
-/** Priority / Not set / Excluded for one game. */
-export function ListControl(props: {
-  game: string
-  value: ListChoice
-  onChange: (choice: ListChoice) => void
-}): ReactNode {
-  const { game, value, onChange } = props
+/** Twitch or Kick, always with its own mark beside the name. */
+export function PlatformName(props: { platform: Platform }): ReactNode {
+  const { platform } = props
   return (
-    <div className={segmented} role="group" aria-label={t.list.groupLabel(game)} data-keys="row">
-      {CHOICES.map((choice) => (
+    <span className={`${platformName} ${platform === 'kick' ? platformKick : platformTwitch}`}>
+      <i aria-hidden="true" />
+      {PLATFORM_INFO[platform].name}
+    </span>
+  )
+}
+
+/** A few choices side by side, one of them on. */
+export function Segmented<T extends string>(props: {
+  label: string
+  options: readonly { value: T; label: string }[]
+  value: T
+  onChange: (value: T) => void
+}): ReactNode {
+  return (
+    <div className={segmented} role="group" aria-label={props.label} data-keys="row">
+      {props.options.map(({ value, label }) => (
         <button
-          key={choice}
+          key={value}
           type="button"
-          aria-pressed={value === choice}
-          onClick={() => value !== choice && onChange(choice)}
+          aria-pressed={props.value === value}
+          onClick={() => props.onChange(value)}
         >
-          {t.list[choice]}
+          {label}
         </button>
       ))}
     </div>
   )
 }
 
-export function ListChip(props: { value: ListChoice }): ReactNode {
-  if (props.value === 'priority')
-    return <span className={`${chip} ${chipAccent}`}>{t.list.priority}</span>
-  return <span className={chip}>{t.list[props.value]}</span>
+const PLATFORM_OPTIONS: readonly { value: PlatformChoice; label: string }[] = [
+  { value: 'both', label: t.platforms.both },
+  ...PLATFORMS.map((value) => ({ value, label: PLATFORM_INFO[value].name }))
+]
+
+/** Both, Twitch or Kick: what a page shows, or where a game is collected. */
+export function PlatformPicker(props: {
+  label?: string
+  value: PlatformChoice
+  onChange: (value: PlatformChoice) => void
+}): ReactNode {
+  return (
+    <Segmented
+      label={props.label ?? t.platforms.label}
+      options={PLATFORM_OPTIONS}
+      value={props.value}
+      onChange={props.onChange}
+    />
+  )
 }
 
 /** A section's heading that collapses it; the section keeps its count and header. */
@@ -253,20 +306,21 @@ export function Truncated(props: {
   )
 }
 
-/** A channel's address on Twitch. */
-const channelUrl = (login: string): string =>
-  `https://www.twitch.tv/${encodeURIComponent(login.toLowerCase())}`
-
-/** A channel's name that opens the channel on Twitch, in the browser, to watch it there. */
-export function ChannelLink(props: { login: string; name?: string | undefined }): ReactNode {
+/** A channel's name that opens the channel on its platform, in the browser, to watch it there. */
+export function ChannelLink(props: {
+  platform: Platform
+  login: string
+  name?: string | undefined
+}): ReactNode {
   const { login, name } = props
   const openExternal = useOpenExternal()
-  const url = channelUrl(login)
+  const platform = PLATFORM_INFO[props.platform]
+  const url = platform.channelUrl(login)
   return (
     <a
       className={channelLink}
       href={url}
-      data-tip={t.watchOnTwitch}
+      data-tip={t.watchOn(platform.name)}
       onClick={(event) => {
         // The window never navigates; main opens it in the browser.
         event.preventDefault()

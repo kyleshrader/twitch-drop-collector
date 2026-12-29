@@ -111,7 +111,9 @@ describe('remoteImageUrl', () => {
 
   it.each([
     'https://static-cdn.jtvnw.net/ttv-boxart/2009321156_IGDB.jpg',
-    'https://static-cdn.jtvnw.net/twitch-quests-assets/REWARD/a.png'
+    'https://static-cdn.jtvnw.net/twitch-quests-assets/REWARD/a.png',
+    'https://files.kick.com/images/subcategories/13/banner/a.jpg',
+    'https://ext.cdn.kick.com/drops/reward-image/a.png'
   ])('serves %s', (remote) => {
     expect(remoteImageUrl(ask(remote), origin)).toBe(remote)
   })
@@ -122,6 +124,8 @@ describe('remoteImageUrl', () => {
     'https://user@static-cdn.jtvnw.net/a.png',
     'https://jtvnw.net.evil.com/a.png',
     'https://evil-jtvnw.net/a.png',
+    'https://kick.com/api/v1/user',
+    'https://files.kick.com.evil.com/a.png',
     'https://localhost/a.png',
     'file:///C:/Windows/win.ini',
     'not a url'

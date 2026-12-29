@@ -6,7 +6,9 @@ export type Route =
   /** `target`: a campaign or drop id to scroll to (from a notification). */
   | { page: 'drops'; target?: string }
   /** `view: 'drops'` shows claimed drops as a gallery instead of the campaigns. */
-  | { page: 'library'; gameId?: string; group?: string; view?: 'drops' }
+  | { page: 'library'; gameId?: string; view?: 'drops' }
+  /** The user's groups of games, in order. */
+  | { page: 'priority' }
   | { page: 'history' }
   | { page: 'settings' }
   | { page: 'updates' }
@@ -14,17 +16,20 @@ export type Route =
   | { page: 'twitchApi'; issueId?: string }
 
 export function parseRoute(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, '').split('/')
+  const parts = hash
+    .replace(/^#?\/?/, '')
+    // Kick's pages had their own addresses once.
+    .replace(/^kick(\/|$)/, '')
+    .split('/')
   // A Library address ends in /drops for the gallery: #/library/drops, #/library/<id>/drops.
   const view = parts[0] === 'library' && parts.length > 1 && parts.at(-1) === 'drops'
-  const [page, id, group] = view ? parts.slice(0, -1) : parts
+  const [page, id] = view ? parts.slice(0, -1) : parts
   if (page === 'library') {
-    // #/library/group/<key> shows one heading's games; #/library/<id> shows one game.
     const shown = view ? { view: 'drops' as const } : {}
-    if (id === 'group' && group) return { page, group: decodeURIComponent(group), ...shown }
     return id ? { page, gameId: decodeURIComponent(id), ...shown } : { page, ...shown }
   }
-  if (page === 'settings' || page === 'updates' || page === 'history') return { page }
+  if (page === 'priority' || page === 'settings' || page === 'updates' || page === 'history')
+    return { page }
   if (page === 'twitch-api') {
     return id ? { page: 'twitchApi', issueId: decodeURIComponent(id) } : { page: 'twitchApi' }
   }
@@ -32,6 +37,7 @@ export function parseRoute(hash: string): Route {
   return { page: 'drops' }
 }
 
+/** A page's address. */
 export function routeHref(route: Route): string {
   if (route.page === 'twitchApi') {
     return route.issueId ? `#/twitch-api/${encodeURIComponent(route.issueId)}` : '#/twitch-api'
@@ -39,7 +45,6 @@ export function routeHref(route: Route): string {
   if (route.page === 'library') {
     const end = route.view === 'drops' ? '/drops' : ''
     if (route.gameId) return `#/library/${encodeURIComponent(route.gameId)}${end}`
-    if (route.group) return `#/library/group/${encodeURIComponent(route.group)}${end}`
     return `#/library${end}`
   }
   if (route.page === 'drops' && route.target) {

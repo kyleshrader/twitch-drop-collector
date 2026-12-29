@@ -1,7 +1,7 @@
 // User settings: one zod schema per section, the defaults, and the patch shape for updates.
 import { z } from 'zod'
 
-export const SETTINGS_VERSION = 1
+export const SETTINGS_VERSION = 2
 
 export const PRIORITY_MODES = ['priorityOnly', 'endingSoonest', 'lowAvailabilityFirst'] as const
 export const THEMES = ['system', 'light', 'dark'] as const
@@ -21,10 +21,35 @@ export const GeneralSettings = z.object({
   crashReports: z.boolean()
 })
 
+export const PLATFORMS = ['twitch', 'kick'] as const
+
+/**
+ * The user's game lists, shared by Twitch and Kick: groups in order, and the games in each in
+ * order. What each platform mines (`priority` and `exclude` below) follows from these.
+ */
+export const ListSettings = z.object({
+  groups: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(64),
+        name: z.string().trim().min(1).max(60),
+        games: GameNames
+      })
+    )
+    .max(100),
+  /** Games never mined. */
+  exclude: GameNames,
+  /** Games collected on one platform only; the others are collected on both. */
+  onlyOn: z
+    .array(z.object({ game: z.string().trim().min(1).max(200), platform: z.enum(PLATFORMS) }))
+    .max(1000)
+})
+export type ListSettings = z.infer<typeof ListSettings>
+
 export const MiningSettings = z.object({
-  /** Game names in priority order. */
+  /** Game names in priority order. Worked out from `lists`; not set directly. */
   priority: GameNames,
-  /** Game names never mined. */
+  /** Game names never mined. Worked out from `lists` too. */
   exclude: GameNames,
   priorityMode: z.enum(PRIORITY_MODES),
   /** Mine campaigns whose rewards are badges or emotes (they need no account link). */
@@ -90,14 +115,35 @@ export type QueueSettings = z.infer<typeof QueueSettings>
 
 export const Settings = z.object({
   general: GeneralSettings,
+  lists: ListSettings,
   mining: MiningSettings,
   network: NetworkSettings,
   logging: LoggingSettings,
   updates: UpdateSettings,
-  queue: QueueSettings
+  queue: QueueSettings,
+  /** Kick's own mining options and queue; the sections above are Twitch's. */
+  kickMining: MiningSettings,
+  kickQueue: QueueSettings
 })
 export type Settings = z.infer<typeof Settings>
 export type SettingsSection = keyof Settings
+
+const DEFAULT_MINING: z.infer<typeof MiningSettings> = {
+  priority: [],
+  exclude: [],
+  priorityMode: 'priorityOnly',
+  enableBadgesEmotes: false
+}
+const DEFAULT_QUEUE: QueueSettings = {
+  layout: 'games',
+  sort: 'priority',
+  baseSort: 'priority',
+  order: [],
+  focus: '',
+  paused: false,
+  linkedFirst: true,
+  newInCustom: 'byTimeRemaining'
+}
 
 export const DEFAULT_SETTINGS: Settings = {
   general: {
@@ -108,12 +154,12 @@ export const DEFAULT_SETTINGS: Settings = {
     theme: 'system',
     crashReports: false
   },
-  mining: {
-    priority: [],
+  lists: {
+    groups: [{ id: 'priority', name: 'Priority', games: [] }],
     exclude: [],
-    priorityMode: 'priorityOnly',
-    enableBadgesEmotes: false
+    onlyOn: []
   },
+  mining: DEFAULT_MINING,
   network: {
     proxy: '',
     connectionQuality: 1
@@ -126,25 +172,26 @@ export const DEFAULT_SETTINGS: Settings = {
     prereleases: false,
     skippedVersion: ''
   },
-  queue: {
-    layout: 'games',
-    sort: 'priority',
-    baseSort: 'priority',
-    order: [],
-    focus: '',
-    paused: false,
-    linkedFirst: true,
-    newInCustom: 'byTimeRemaining'
-  }
+  queue: DEFAULT_QUEUE,
+  kickMining: DEFAULT_MINING,
+  kickQueue: DEFAULT_QUEUE
 }
+
+/** Which games are mined comes from `lists`, so a patch can't set it here. */
+const MiningPatch = z.strictObject(
+  MiningSettings.omit({ priority: true, exclude: true }).partial().shape
+)
 
 /** A partial update: any subset of fields in any subset of sections. Unknown keys are rejected. */
 export const SettingsPatch = z.strictObject({
   general: z.strictObject(GeneralSettings.partial().shape).optional(),
-  mining: z.strictObject(MiningSettings.partial().shape).optional(),
+  lists: z.strictObject(ListSettings.partial().shape).optional(),
+  mining: MiningPatch.optional(),
   network: z.strictObject(NetworkSettings.partial().shape).optional(),
   logging: z.strictObject(LoggingSettings.partial().shape).optional(),
   updates: z.strictObject(UpdateSettings.partial().shape).optional(),
-  queue: z.strictObject(QueueSettings.partial().shape).optional()
+  queue: z.strictObject(QueueSettings.partial().shape).optional(),
+  kickMining: MiningPatch.optional(),
+  kickQueue: z.strictObject(QueueSettings.partial().shape).optional()
 })
 export type SettingsPatch = z.infer<typeof SettingsPatch>

@@ -31,13 +31,13 @@ import {
   systemScheduler,
   type ApiIssue
 } from '@tdc/api'
-import { createSettingsService } from '@tdc/config'
+import { createSettingsService, withTwitchNames } from '@tdc/config'
 import { createAuthService, createConnectivity } from '@tdc/core'
 import type { MinerView } from '@tdc/ipc-contract'
 import { systemClock } from '@tdc/kernel'
 import { NewerDatabaseError, openStorage } from '@tdc/storage'
 import icon from '../../resources/icon.png?asset'
-import { itemViewUrl, resolveEndpoints } from './adapters/endpoints'
+import { itemViewUrl, resolveEndpoints, resolveKickEndpoints } from './adapters/endpoints'
 import { createApiHealth } from './api-issues/api-health'
 import {
   API_LOG_FILE,
@@ -49,11 +49,18 @@ import { createRedactor } from './api-issues/redact'
 import { createLogAppender } from './api-issues/report'
 import { createJsonFileStore } from './adapters/json-file-store'
 import { createLoginItem } from './adapters/login-item'
-import { browserUserAgent, createLoginWindow, LOGIN_PARTITION } from './adapters/login-window'
+import { KICK_LOGIN_PARTITION, kickLoginSite } from './adapters/kick-login'
+import {
+  browserUserAgent,
+  createLoginWindow,
+  LOGIN_PARTITION,
+  twitchLoginSite
+} from './adapters/login-window'
 import { applyProxy, createNetFetch, requestTimeoutMs } from './adapters/network'
 import { createSafeStorageSessionStore } from './adapters/session-store'
 import { runGqlProbe } from './dev/gql-probe'
 import { createEventPublisher, throttle } from './ipc/events'
+import { createKickRuntime } from './kick/runtime'
 import { createMiningRuntime } from './miner/runtime'
 import { createInvokeHandlers } from './ipc/handlers'
 import { registerInvokeRoute } from './ipc/register'
@@ -86,6 +93,8 @@ const devServerUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
 // up on the developer's screen. Honoured in packaged builds too, for the packaged smoke test; it
 // changes nothing but how windows are shown.
 const invisibleForTests = process.env['TDC_E2E_INVISIBLE'] === '1'
+// Set when building a test app that installs beside the real one (electron-builder.test-build.yml).
+const testAppId = import.meta.env.MAIN_VITE_TEST_APP_ID
 const rendererOrigin = devServerUrl ?? APP_ORIGIN
 const logsFolder = (): string => join(app.getPath('userData'), 'logs')
 const logger = createAppLogger({
@@ -203,7 +212,7 @@ if (!app.requestSingleInstanceLock()) {
 
   void (async (): Promise<void> => {
     await app.whenReady()
-    electronApp.setAppUserModelId('com.github.twitchdropcollector')
+    electronApp.setAppUserModelId(testAppId ?? 'com.github.twitchdropcollector')
 
     // F12 toggles DevTools in development; reload shortcuts are ignored in production.
     app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
@@ -237,8 +246,10 @@ if (!app.requestSingleInstanceLock()) {
     }
 
     // Updates are on in packaged builds whose format electron-updater can update (not in
-    // invisible test runs, which stay off the network).
-    const updatesEnabled = app.isPackaged && !invisibleForTests && autoUpdater.isUpdaterActive()
+    // invisible test runs, which stay off the network, or in test apps, which an update would
+    // replace with the real one).
+    const updatesEnabled =
+      app.isPackaged && !invisibleForTests && !testAppId && autoUpdater.isUpdaterActive()
     const syncProxy = (proxy: string): void => {
       // electron-updater downloads through its own session.
       const sessions = [session.defaultSession, ...(updatesEnabled ? [autoUpdater.netSession] : [])]
@@ -405,8 +416,7 @@ if (!app.requestSingleInstanceLock()) {
         BaseWindow,
         WebContentsView,
         session: session.fromPartition(LOGIN_PARTITION),
-        web: endpoints.web,
-        profile,
+        site: twitchLoginSite(endpoints.web, profile),
         userAgent: browserUserAgent(app.userAgentFallback),
         allowNavigation,
         invisible: invisibleForTests,
@@ -516,6 +526,72 @@ if (!app.requestSingleInstanceLock()) {
     const stoppedView: MinerView = { status: 'stopped', wanted: [], channels: [], campaigns: [] }
     const minerView = (): MinerView => mining?.view() ?? stoppedView
 
+    // Kick, beside Twitch (kick/runtime.ts): its own session, database and settings sections.
+    const kickEndpoints = resolveKickEndpoints(process.env, app.isPackaged)
+    const kickStorage = openStorage({
+      file: join(app.getPath('userData'), 'kick.db'),
+      clock: systemClock,
+      logger: logger.child('storage')
+    })
+    app.on('will-quit', () => kickStorage.close())
+    const kick = createKickRuntime({
+      http: createHttpClient({
+        fetch: createNetFetch(net),
+        userAgent: browserUserAgent(app.userAgentFallback),
+        timeoutMs: () => requestTimeoutMs(settings.get().network.connectionQuality),
+        scheduler: systemScheduler,
+        logger: logger.child('http')
+      }),
+      endpoints: kickEndpoints,
+      connect: (url) => new WebSocket(url),
+      store: await createSafeStorageSessionStore({
+        safeStorage,
+        platform: process.platform,
+        file: join(app.getPath('userData'), 'kick-session.bin'),
+        logger: logger.child('auth')
+      }),
+      loginWindow: (client) =>
+        createLoginWindow({
+          BaseWindow,
+          WebContentsView,
+          session: session.fromPartition(KICK_LOGIN_PARTITION),
+          site: kickLoginSite({
+            web: kickEndpoints.web,
+            logger: logger.child('login'),
+            accepts: (token) =>
+              client.user(undefined, token).then(
+                () => true,
+                (error: unknown) => {
+                  logger.child('login').warn('Kick sign-in not confirmed', { error: String(error) })
+                  return false
+                }
+              )
+          }),
+          userAgent: browserUserAgent(app.userAgentFallback),
+          allowNavigation,
+          invisible: invisibleForTests,
+          logger: logger.child('login')
+        }),
+      settings,
+      storage: kickStorage,
+      connectivity,
+      onClaim: (notice) => {
+        if (!settings.get().general.trayNotifications) return
+        notify({
+          title: `Kick drop claimed: ${notice.gameName}`,
+          body: notice.rewards.join(', ') || notice.dropName
+        })
+      },
+      // End-to-end tests check every second or so instead of every couple of minutes.
+      ...(process.env['TDC_E2E_KICK_CHECK_MS'] && !app.isPackaged
+        ? { timing: { checkEveryMs: Number(process.env['TDC_E2E_KICK_CHECK_MS']) } }
+        : {}),
+      logger: logger.child('kick')
+    })
+    kick.auth.onChange((state) => events.publish('kick:auth', state))
+    kick.onChange(throttle(() => events.publish('kick:state', kick.view()), 250))
+    app.on('before-quit', () => void kick.stop())
+
     // The tray keeps the app reachable while the window is hidden. Not in invisible e2e runs, so
     // tests don't put an icon on the developer's taskbar; those runs act as if the tray exists.
     const toggleWindow = (): void => {
@@ -533,12 +609,17 @@ if (!app.requestSingleInstanceLock()) {
           windowVisible: () => mainWindow?.isVisible() ?? false,
           onAction: (action) => {
             if (action === 'toggleWindow') toggleWindow()
-            else if (action === 'reload') mining?.reload()
-            else app.quit()
+            else if (action === 'reload') {
+              mining?.reload()
+              kick.reload()
+            } else app.quit()
           }
         })
     tray?.update(minerView())
-    onRefreshKey = () => mining?.reload()
+    onRefreshKey = () => {
+      mining?.reload()
+      kick.reload()
+    }
     hideOnClose = () =>
       settings.get().general.closeToTray && (tray !== undefined || invisibleForTests)
     onWindowVisibility = () => tray?.refresh()
@@ -553,6 +634,18 @@ if (!app.requestSingleInstanceLock()) {
           const view = mining.view()
           events.publish('miner:state', view)
           tray?.update(view)
+          // Games put on the lists from Kick get Twitch's spelling once Twitch lists them.
+          const lists = withTwitchNames(
+            settings.get().lists,
+            view.campaigns.map((c) => c.game)
+          )
+          if (lists) {
+            void settings
+              .update({ lists })
+              .catch((error: unknown) =>
+                logger.warn('Saving the game lists with Twitch names failed', { error })
+              )
+          }
         }, 250)
       )
       app.on('before-quit', () => void mining.stop())
@@ -620,6 +713,7 @@ if (!app.requestSingleInstanceLock()) {
               return itemViews.attach(drops)
             }
           },
+          kick,
           apiIssues,
           apiHealth,
           redact: redactApi,
@@ -635,6 +729,7 @@ if (!app.requestSingleInstanceLock()) {
     })
     // Restoring validates the saved token over the network; don't hold up the window for it.
     void auth.start()
+    if (!probeMode) void kick.start()
 
     // Dev-only: TDC_DEV_GQL_PROBE=1 runs read-only GQL queries on the saved session, saves the
     // raw responses under userData/gql-probe, then quits. Ignored in packaged builds.

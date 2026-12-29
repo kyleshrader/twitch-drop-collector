@@ -1,13 +1,14 @@
-// The Library's games: built from the campaigns in the miner view and the app's own history,
-// then filtered, sorted and grouped (with date headings for the time-based sorts). Pure, so it's
+// The Library's games: built from both platforms' campaigns and the app's own history, then
+// filtered, sorted and grouped (with date headings for the time-based sorts). Pure, so it's
 // unit-tested apart from the page.
-import type { CampaignView } from '@tdc/ipc-contract'
-import type { ListChoice } from '../data'
+import { gameKey, type CampaignView } from '@tdc/ipc-contract'
 import { DATE_BUCKETS, dateBucket, type DateBucket } from '../format'
+import { EXCLUDED, NOT_SET, type Place } from '../lists'
+import { PLATFORMS, type Platform, type PlatformCampaign } from '../platform'
 
 export type Sorting = 'list' | 'account' | 'name' | 'seen' | 'claimed'
 export const SORTINGS: readonly Sorting[] = ['list', 'account', 'name', 'seen', 'claimed']
-export type Account = 'linked' | 'notLinked' | 'notNeeded'
+export type Account = 'linked' | 'notLinked' | 'unknown' | 'notNeeded'
 export type CampaignStatus =
   'active' | 'upcoming' | 'unclaimed' | 'completed' | 'partial' | 'missed'
 export const CAMPAIGN_STATUSES: readonly CampaignStatus[] = [
@@ -18,22 +19,31 @@ export const CAMPAIGN_STATUSES: readonly CampaignStatus[] = [
   'partial',
   'missed'
 ]
-/** The quick filters beside the collection menu. */
+/** The filters in the sort menu. */
 export type Filter = 'hideExcluded' | 'active' | 'recentlyClaimed' | 'unclaimed'
 export const FILTERS: readonly Filter[] = ['hideExcluded', 'active', 'recentlyClaimed', 'unclaimed']
 /** "Recently claimed" means within this many days. */
 export const RECENT_DAYS = 7
 
-export interface LibraryGame {
-  id: string
-  name: string
-  boxArtUrl?: string
-  /** Its address on Twitch, when known. */
+/** What's known about a game on one platform. */
+export interface GameOn {
+  id?: string
+  /** Its address there, when known. */
   slug?: string
   linkUrl?: string
-  /** The campaigns Twitch lists now. */
-  campaigns: CampaignView[]
-  /** Every campaign the app has seen for the game, including ones Twitch no longer lists. */
+}
+
+export interface LibraryGame {
+  /** For its address: Twitch's game ID, Kick's as "kick:<id>", or its name (nameId). */
+  id: string
+  key: string
+  name: string
+  boxArtUrl?: string
+  /** The platforms it's known on. */
+  on: Partial<Record<Platform, GameOn>>
+  /** Its campaigns: the listed ones, and the app's copies of the ones no longer listed. */
+  campaigns: PlatformCampaign[]
+  /** Every campaign the app has seen for the game, including ones without a copy. */
   seen: number
   /** When the newest campaign was first seen. */
   lastSeenAt?: string
@@ -41,100 +51,117 @@ export interface LibraryGame {
   lastClaimedAt?: string
 }
 
+export const platformsOf = (game: LibraryGame): Platform[] =>
+  PLATFORMS.filter((p) => game.on[p] !== undefined)
+
 const latest = (times: readonly (string | undefined)[]): string | undefined =>
   times.reduce<string | undefined>(
     (best, at) => (at && (!best || at > best) ? at : best),
     undefined
   )
 
-/** What a search told us about a game, by name: lists hold names only. */
+/** What the app or a search knows about a game. */
 export interface KnownGame {
-  /** Twitch's game ID, when saved: it finds the campaigns seen for a game on a list. */
   id?: string
   boxArtUrl?: string
   slug?: string
 }
+/** Known games by gameKey, for each platform. */
+export type KnownGames = Partial<Record<Platform, ReadonlyMap<string, KnownGame>>>
 
-/** The id of a game known only by name: on a list, or found by a search, without campaigns. */
+/** The id of a game by name: on a list, or found by a search, without campaigns. */
 export const nameId = (name: string): string => `name:${name}`
+const NAME_ID = /^name:(.+)$/
 
-/** A game without campaigns, known only by name (and what a search found about it). */
-export function gameFromName(name: string, known: KnownGame = {}): LibraryGame {
+function gameFrom(
+  name: string,
+  campaigns: PlatformCampaign[],
+  known: KnownGames,
+  seen: SeenByGame
+): LibraryGame {
+  const key = gameKey(name)
+  const on: LibraryGame['on'] = {}
+  let id: string | undefined
+  let boxArtUrl: string | undefined
+  let count = 0
+  for (const platform of PLATFORMS) {
+    const own = campaigns.filter((c) => c.platform === platform)
+    const saved = known[platform]?.get(key)
+    if (own.length === 0 && !saved) continue
+    const gameId = own[0]?.gameId ?? saved?.id
+    const slug = own.find((c) => c.gameSlug)?.gameSlug ?? saved?.slug
+    const linkUrl = own.find((c) => c.linkUrl)?.linkUrl
+    on[platform] = {
+      ...(gameId ? { id: gameId } : {}),
+      ...(slug ? { slug } : {}),
+      ...(linkUrl ? { linkUrl } : {})
+    }
+    if (own[0]) id ??= platform === 'kick' ? `kick:${own[0].gameId}` : own[0].gameId
+    boxArtUrl ??= own.find((c) => c.boxArtUrl)?.boxArtUrl ?? saved?.boxArtUrl
+    // No campaigns now, but the history may have some, counted by the platform's game ID.
+    count += Math.max(gameId ? (seen[platform]?.[gameId] ?? 0) : 0, own.length)
+  }
+  const lastSeenAt = latest(campaigns.map((c) => c.firstSeenAt))
+  const lastClaimedAt = latest(campaigns.flatMap((c) => c.drops.map((d) => d.claimedAt)))
   return {
-    id: nameId(name),
+    id: id ?? nameId(name),
+    key,
     name,
-    ...(known.boxArtUrl ? { boxArtUrl: known.boxArtUrl } : {}),
-    ...(known.slug ? { slug: known.slug } : {}),
-    campaigns: [],
-    seen: 0
+    on,
+    campaigns,
+    seen: count,
+    ...(boxArtUrl ? { boxArtUrl } : {}),
+    ...(lastSeenAt ? { lastSeenAt } : {}),
+    ...(lastClaimedAt ? { lastClaimedAt } : {})
   }
 }
+
+/** A game without campaigns, known only by name (and what a search found about it). */
+export const gameFromName = (name: string, known: KnownGames = {}): LibraryGame =>
+  gameFrom(name, [], known, {})
 
 /** The game an address names: one in the Library, or one known only by name. */
 export function findGame(
   games: readonly LibraryGame[],
   id: string,
-  known: ReadonlyMap<string, KnownGame> = new Map()
+  known: KnownGames = {}
 ): LibraryGame | undefined {
-  const found = games.find((g) => g.id === id)
-  if (found || !id.startsWith('name:')) return found
-  const name = id.slice('name:'.length)
-  return name ? gameFromName(name, known.get(name)) : undefined
+  const name = NAME_ID.exec(id)?.[1]
+  if (!name)
+    return games.find((g) => g.id === id || (g.on.kick?.id && `kick:${g.on.kick.id}` === id))
+  const key = gameKey(name)
+  return games.find((g) => g.key === key) ?? gameFromName(name, known)
 }
 
-/**
- * Twitch's page for a game: its category (twitch.tv/directory/category/<slug>), or a search for
- * its name when the slug isn't known.
- */
-export function twitchPageOf(game: Pick<LibraryGame, 'name' | 'slug'>): string {
-  return game.slug
-    ? `https://www.twitch.tv/directory/category/${encodeURIComponent(game.slug)}`
-    : `https://www.twitch.tv/search?term=${encodeURIComponent(game.name)}&type=categories`
-}
+/** How many campaigns the app has seen, by platform and that platform's game ID. */
+export type SeenByGame = Partial<Record<Platform, Readonly<Record<string, number>>>>
 
 /**
- * Every game with campaigns, plus the games on the priority and excluded lists that have none
- * (games without drops the user still wants to rank or skip). `known` is what searches found
- * about those, by name.
+ * Every game with campaigns on either platform, once, plus the games on the user's lists that
+ * have none (games without drops the user still wants to rank or skip).
  */
 export function gamesOf(
-  campaigns: readonly CampaignView[],
-  seenByGame: Readonly<Record<string, number>> = {},
-  listed: readonly string[] = [],
-  known: ReadonlyMap<string, KnownGame> = new Map()
+  campaigns: readonly PlatformCampaign[],
+  more: { seen?: SeenByGame; listed?: readonly string[]; known?: KnownGames } = {}
 ): LibraryGame[] {
-  const byId = new Map<string, CampaignView[]>()
-  for (const c of campaigns) byId.set(c.gameId, [...(byId.get(c.gameId) ?? []), c])
-  const withCampaigns = new Set(campaigns.map((c) => c.game))
-  const nameOnly = [...new Set(listed)]
-    .filter((name) => !withCampaigns.has(name))
-    .map((name) => {
-      const saved = known.get(name)
-      // No campaigns now, but the history may have some, counted by Twitch's game ID.
-      const seen = saved?.id ? (seenByGame[saved.id] ?? 0) : 0
-      return { ...gameFromName(name, saved), seen }
-    })
-  return [...byId.entries()]
-    .map(([id, list]): LibraryGame => {
-      const saved = known.get(list[0]!.game)
-      const boxArtUrl = list.find((c) => c.boxArtUrl)?.boxArtUrl ?? saved?.boxArtUrl
-      const slug = list.find((c) => c.gameSlug)?.gameSlug ?? saved?.slug
-      const linkUrl = list.find((c) => c.linkUrl)?.linkUrl
-      const lastSeenAt = latest(list.map((c) => c.firstSeenAt))
-      const lastClaimedAt = latest(list.flatMap((c) => c.drops.map((d) => d.claimedAt)))
-      return {
-        id,
-        name: list[0]!.game,
-        ...(boxArtUrl ? { boxArtUrl } : {}),
-        ...(slug ? { slug } : {}),
-        ...(linkUrl ? { linkUrl } : {}),
-        campaigns: list,
-        seen: Math.max(seenByGame[id] ?? 0, list.length),
-        ...(lastSeenAt ? { lastSeenAt } : {}),
-        ...(lastClaimedAt ? { lastClaimedAt } : {})
-      }
-    })
-    .concat(nameOnly)
+  const { seen = {}, listed = [], known = {} } = more
+  const byKey = new Map<string, { name: string; campaigns: PlatformCampaign[] }>()
+  // Twitch's campaigns first: its spelling of a name is the one shown.
+  for (const platform of PLATFORMS) {
+    for (const c of campaigns) {
+      if (c.platform !== platform) continue
+      const key = gameKey(c.game)
+      const game = byKey.get(key)
+      if (game) game.campaigns.push(c)
+      else byKey.set(key, { name: c.game, campaigns: [c] })
+    }
+  }
+  for (const name of listed) {
+    const key = gameKey(name)
+    if (!byKey.has(key)) byKey.set(key, { name, campaigns: [] })
+  }
+  return [...byKey.values()]
+    .map((g) => gameFrom(g.name, g.campaigns, known, seen))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
@@ -150,8 +177,9 @@ export function statusOf(c: CampaignView): CampaignStatus {
 }
 
 export function accountOf(game: LibraryGame): Account {
-  if (game.campaigns.every((c) => c.badgesEmotes)) return 'notNeeded'
-  return game.campaigns.some((c) => c.linked) ? 'linked' : 'notLinked'
+  if (game.campaigns.length > 0 && game.campaigns.every((c) => c.badgesEmotes)) return 'notNeeded'
+  if (game.campaigns.some((c) => c.linked && !c.linkUnknown)) return 'linked'
+  return game.campaigns.some((c) => c.linkUnknown) ? 'unknown' : 'notLinked'
 }
 
 export const countStatus = (game: LibraryGame, status: CampaignStatus): number =>
@@ -173,13 +201,13 @@ export function breakdown(game: LibraryGame): {
 export function applyFilters(
   games: readonly LibraryGame[],
   filters: ReadonlySet<Filter>,
-  listOf: (game: string) => ListChoice,
+  placeOf: (game: string) => Place,
   now: number
 ): LibraryGame[] {
   const recent = now - RECENT_DAYS * 24 * 3_600_000
   return games.filter(
     (g) =>
-      (!filters.has('hideExcluded') || listOf(g.name) !== 'excluded') &&
+      (!filters.has('hideExcluded') || placeOf(g.name) !== EXCLUDED) &&
       (!filters.has('active') || g.campaigns.some((c) => c.state === 'active')) &&
       (!filters.has('unclaimed') || countStatus(g, 'unclaimed') > 0) &&
       (!filters.has('recentlyClaimed') ||
@@ -187,8 +215,9 @@ export function applyFilters(
   )
 }
 
-/** A heading's key: a list or account state, a date bucket, or one of the catch-alls. */
-export type GroupKey = ListChoice | Account | DateBucket | 'all' | 'neverClaimed'
+/** A heading's key: a group's ID, Not set or Excluded, an account state, a date bucket, or one of the catch-alls. */
+export type GroupKey = string
+type Heading = Account | DateBucket | 'all' | 'neverClaimed'
 
 export interface GameGroup {
   key: GroupKey
@@ -214,11 +243,23 @@ export function byCampaignEnd(a: LibraryGame, b: LibraryGame): number {
   return lastEnded(b).localeCompare(lastEnded(a)) || a.name.localeCompare(b.name)
 }
 
+/** Games with campaigns running, then ones to come, then the rest; by name in each. */
+export function byActivity(a: LibraryGame, b: LibraryGame): number {
+  const order = (g: LibraryGame): number =>
+    countState(g, 'active') > 0 ? 0 : countState(g, 'upcoming') > 0 ? 1 : 2
+  return order(a) - order(b) || a.name.localeCompare(b.name)
+}
+const countState = (g: LibraryGame, state: CampaignView['state']): number =>
+  g.campaigns.filter((c) => c.state === state).length
+
+/** A game's number across the priority groups, by gameKey. */
+export type Rank = (key: string) => number | undefined
+
 function byDate(
   games: readonly LibraryGame[],
   timeOf: (g: LibraryGame) => string | undefined,
   now: number,
-  missing: GroupKey,
+  missing: Heading,
   /** Order inside a heading (default: newest time first). */
   order: (a: LibraryGame, b: LibraryGame) => number = (a, b) =>
     (timeOf(b) ?? '').localeCompare(timeOf(a) ?? '') || a.name.localeCompare(b.name)
@@ -241,7 +282,7 @@ function byDate(
 export function groupGames(
   games: readonly LibraryGame[],
   sorting: Sorting,
-  listOf: (game: string) => ListChoice,
+  lists: { groups: readonly string[]; placeOf: (game: string) => Place; rank: Rank },
   now: number
 ): GameGroup[] {
   if (sorting === 'name') return games.length ? [{ key: 'all', games: [...games] }] : []
@@ -249,26 +290,43 @@ export function groupGames(
   // not seen since the history started count as seen long ago.
   if (sorting === 'seen') return byDate(games, (g) => g.lastSeenAt, now, 'older', byCampaignEnd)
   if (sorting === 'claimed') return byDate(games, (g) => g.lastClaimedAt, now, 'neverClaimed')
-  const keys: readonly GroupKey[] =
+  const inOrder =
     sorting === 'list'
-      ? (['priority', 'notSet', 'excluded'] as const)
-      : (['linked', 'notLinked', 'notNeeded'] as const)
-  const keyOf = (g: LibraryGame): GroupKey => (sorting === 'list' ? listOf(g.name) : accountOf(g))
+      ? [...games].sort(
+          (a, b) =>
+            (lists.rank(a.key) ?? Infinity) - (lists.rank(b.key) ?? Infinity) || byActivity(a, b)
+        )
+      : games
+  const keys =
+    sorting === 'list'
+      ? [...lists.groups, NOT_SET, EXCLUDED]
+      : ['linked', 'notLinked', 'unknown', 'notNeeded']
+  const keyOf = (g: LibraryGame): GroupKey =>
+    sorting === 'list' ? lists.placeOf(g.name) : accountOf(g)
   return keys
-    .map((key) => ({ key, games: games.filter((g) => keyOf(g) === key) }))
+    .map((key) => ({ key, games: inOrder.filter((g) => keyOf(g) === key) }))
     .filter((g) => g.games.length > 0)
 }
 
-/** The Priority list with `game` moved one place up (-1) or down (1); unchanged at either end. */
-export function movePriority(
-  priority: readonly string[],
-  game: string,
-  direction: -1 | 1
-): string[] {
-  const list = [...priority]
-  const from = list.indexOf(game)
-  const to = from + direction
-  if (from < 0 || to < 0 || to >= list.length) return list
-  ;[list[from], list[to]] = [list[to]!, list[from]!]
-  return list
+/** What a tile says about a game: the first of these that holds. */
+export type TileState =
+  | { kind: 'collecting' | 'notLinked' | 'none' }
+  | { kind: 'unclaimed' | 'active'; count: number }
+  | { kind: 'starts'; at: string }
+
+export function tileState(game: LibraryGame, collecting: boolean): TileState {
+  if (collecting) return { kind: 'collecting' }
+  const unclaimed = countStatus(game, 'unclaimed')
+  if (unclaimed > 0) return { kind: 'unclaimed', count: unclaimed }
+  const active = game.campaigns.filter((c) => c.state === 'active')
+  if (active.length > 0) {
+    return active.every((c) => !c.linked && !c.badgesEmotes)
+      ? { kind: 'notLinked' }
+      : { kind: 'active', count: active.length }
+  }
+  const [next] = game.campaigns
+    .filter((c) => c.state === 'upcoming')
+    .map((c) => c.startsAt)
+    .sort()
+  return next ? { kind: 'starts', at: next } : { kind: 'none' }
 }

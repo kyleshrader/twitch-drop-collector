@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
-import { launchApp, newUserDataDir, twitchEndpoints } from './app'
+import { launchApp, newUserDataDir, signIn, twitchEndpoints } from './app'
 import { startMockTwitch } from './mock-twitch'
 
 const VIDEO = readFileSync(fileURLToPath(new URL('../fixtures/turning.mp4', import.meta.url)))
@@ -38,7 +38,7 @@ test('a claimed Rust item shows its video, saved from the drops page', async () 
        VALUES ('rust-hammer', 'rustmas', 'Rust', 'Polar Bear Hammer', '["Polar Bear Hammer"]', ?)`
     ).run(Date.now())
     db.close()
-    await page.getByRole('button', { name: 'Sign in with Twitch' }).click()
+    await signIn(page)
     const ui = page.getByTestId('next-ui')
     await ui.getByRole('link', { name: 'Library' }).waitFor()
 

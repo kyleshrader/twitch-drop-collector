@@ -59,6 +59,8 @@ export const CampaignView = z.object({
   gameSlug: z.string().optional(),
   state: z.enum(['active', 'upcoming', 'expired']),
   linked: z.boolean(),
+  /** Kick hasn't said whether the game account is linked yet (`linked` is true meanwhile). */
+  linkUnknown: z.boolean().optional(),
   linkUrl: z.string().optional(),
   startsAt: z.string(),
   endsAt: z.string(),

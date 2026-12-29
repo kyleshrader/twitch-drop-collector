@@ -98,6 +98,7 @@ export function campaignView(
     ...(c.game.slug ? { gameSlug: c.game.slug } : {}),
     state: stateOf(c, now),
     linked: c.linked,
+    ...(c.linkUnknown ? { linkUnknown: true } : {}),
     ...(c.linkUrl ? { linkUrl: c.linkUrl } : {}),
     startsAt: c.startsAt.toISOString(),
     endsAt: c.endsAt.toISOString(),

@@ -36,7 +36,10 @@ describe('loadSettingsFile', () => {
   it('keeps valid values and fills in missing ones', () => {
     const { settings, problems } = loadSettingsFile({
       version: SETTINGS_VERSION,
-      settings: { mining: { priority: ['Rust'], priorityMode: 'endingSoonest' } }
+      settings: {
+        lists: { groups: [{ id: 'a', name: 'A', games: ['Rust'] }] },
+        mining: { priorityMode: 'endingSoonest' }
+      }
     })
     expect(problems).toEqual([])
     expect(settings.mining.priority).toEqual(['Rust'])
@@ -140,7 +143,7 @@ describe('settings service', () => {
     { general: { theme: 'neon' } },
     { network: { connectionQuality: 0 } },
     { network: { proxy: 'not a url' } },
-    { mining: { priority: [''] } },
+    { lists: { exclude: [''] } },
     { general: { unknownKey: true } },
     { unknownSection: {} }
   ])('rejects the invalid patch %j without writing', async (patch) => {

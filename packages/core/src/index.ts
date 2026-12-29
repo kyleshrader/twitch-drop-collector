@@ -59,3 +59,12 @@ export {
   type MinerStatus
 } from './miner/miner'
 export { createWatchService, type WatchService } from './watch/watch-service'
+export { createKickAuth, type KickAuth } from './kick/kick-auth'
+export { stillToWatch } from './kick/kick-mapping'
+export {
+  createKickMiner,
+  KICK_TIMING,
+  type KickMiner,
+  type KickMinerTiming,
+  type KickMode
+} from './kick/kick-miner'

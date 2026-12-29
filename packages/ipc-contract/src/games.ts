@@ -13,3 +13,13 @@ export const GameSearchResult = z.object({
   slug: z.string().optional()
 })
 export type GameSearchResult = z.infer<typeof GameSearchResult>
+
+/** One key per game, whatever the spelling. A copy of @tdc/kernel's (rule 7), checked by a test. */
+export function gameKey(name: string): string {
+  const key = name
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '')
+  return key || name.trim().toLowerCase()
+}

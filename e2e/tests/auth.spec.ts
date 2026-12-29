@@ -3,7 +3,7 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launchApp, newUserDataDir, twitchEndpoints } from './app'
+import { launchApp, newUserDataDir, player, signIn, twitchEndpoints } from './app'
 import {
   ANDROID_CLIENT_ID,
   DEVICE_TOKEN,
@@ -25,7 +25,7 @@ const launch = (userDataDir = newUserDataDir()): ReturnType<typeof launchApp> =>
 
 /** The visible sign-in: Twitch's login window (Android app client), as upstream. */
 async function startWindowSignIn(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Sign in with Twitch' }).click()
+  await signIn(page)
 }
 
 /**
@@ -43,14 +43,21 @@ async function startCodeSignIn(page: Page): Promise<void> {
   await page.reload()
 }
 
-/** The signed-out screen's status (signing in, session expired, and so on). */
-const status = (page: Page): ReturnType<Page['getByTestId']> => page.getByTestId('auth-status')
-/** Signed in: the account menu shows the login. */
-const account = (page: Page): ReturnType<Page['getByRole']> =>
-  page.getByTestId('next-ui').getByRole('button', { name: 'Account', exact: true })
+/** Twitch's status while signed out (signing in, session expired, and so on). */
+const status = (page: Page): ReturnType<Page['getByTestId']> =>
+  page.getByTestId('twitch-auth-status')
+/** Signed in: the Accounts menu shows the login. */
+async function expectSignedIn(page: Page): Promise<void> {
+  await expect(status(page)).toHaveCount(0, { timeout: 10_000 })
+  await page.getByRole('button', { name: 'Accounts' }).click()
+  await expect(
+    page.getByRole('dialog', { name: 'Accounts' }).getByRole('group', { name: 'Twitch' })
+  ).toContainText('e2euser')
+  await page.keyboard.press('Escape')
+}
 async function signOut(page: Page): Promise<void> {
-  await account(page).click()
-  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.getByRole('button', { name: 'Accounts' }).click()
+  await page.getByRole('button', { name: 'Sign out of Twitch' }).click()
 }
 
 /** Everything the renderer can see or ask main for, as one string. */
@@ -83,7 +90,7 @@ test('signs in with the Twitch login window and keeps the token out of the rende
   try {
     await expect(status(page)).toHaveText('Not signed in')
     await startWindowSignIn(page)
-    await expect(account(page)).toContainText('e2euser')
+    await expectSignedIn(page)
 
     // The login page was asked for exactly what Twitch's Android app asks for.
     expect(twitch.loginRequests[0]?.searchParams.get('client_id')).toBe(ANDROID_CLIENT_ID)
@@ -107,12 +114,12 @@ test('restores the session after a restart, then signs out completely', async ()
   const userDataDir = newUserDataDir()
   const first = await launch(userDataDir)
   await startWindowSignIn(first.window)
-  await expect(account(first.window)).toContainText('e2euser')
+  await expectSignedIn(first.window)
   await first.app.close()
 
   const second = await launch(userDataDir)
   try {
-    await expect(account(second.window)).toContainText('e2euser')
+    await expectSignedIn(second.window)
     expect(twitch.loginRequests).toHaveLength(1) // restored, not signed in again
 
     await signOut(second.window)
@@ -131,10 +138,10 @@ test('signs in with a device code', async () => {
   const { app, window: page } = await launch()
   try {
     // The login window is the only visible method; code sign-in is reachable only through IPC.
-    await expect(page.getByRole('button', { name: /^Sign in/ })).toHaveCount(1)
+    await expect(player(page).getByRole('button')).toHaveText(['Sign in with Twitch'])
     await startCodeSignIn(page)
     await expect(page.getByTestId('device-code')).toHaveText('E2ECODE1')
-    await expect(account(page)).toContainText('e2euser', { timeout: 10_000 })
+    await expectSignedIn(page)
     expect(await everythingTheRendererCanReach(app, page)).not.toContain(DEVICE_TOKEN)
   } finally {
     await app.close()
@@ -145,7 +152,7 @@ test('asks to sign in again when the saved token has been revoked', async () => 
   const userDataDir = newUserDataDir()
   const first = await launch(userDataDir)
   await startWindowSignIn(first.window)
-  await expect(account(first.window)).toContainText('e2euser')
+  await expectSignedIn(first.window)
   await first.app.close()
 
   twitch.validTokens.delete(WINDOW_TOKEN)

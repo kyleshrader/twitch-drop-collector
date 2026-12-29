@@ -5,6 +5,7 @@ import {
   daysAgo,
   gameOf,
   inScope,
+  mergeHistory,
   rangeStart,
   totalsOf,
   visibleEntries,
@@ -50,6 +51,28 @@ const ended = (
   total: 3,
   outcome,
   watchedMinutes: 0
+})
+
+describe('both platforms’ histories', () => {
+  it('puts them in one order, and shows a change made on both once', () => {
+    const list = (t: number, id: string): HistoryEntryView => ({
+      kind: 'list',
+      id,
+      at: iso(t),
+      game: 'Rust',
+      list: 'priority'
+    })
+    const rows = mergeHistory({
+      twitch: [list(NOW, 'a'), claim(NOW - 3000)],
+      kick: [claim(NOW - 1000, 'Rust', 'Knife'), list(NOW - 2000, 'b'), list(NOW - 500_000, 'c')]
+    })
+    expect(rows.map((r) => [r.kind, r.platforms.join()])).toEqual([
+      ['list', 'twitch,kick'],
+      ['claim', 'kick'],
+      ['claim', 'twitch'],
+      ['list', 'kick']
+    ])
+  })
 })
 
 describe('the History page', () => {

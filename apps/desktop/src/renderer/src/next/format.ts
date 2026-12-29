@@ -1,16 +1,16 @@
-// Times and durations as the new UI writes them: "3 d 4 h", "2 h 5 m", "45 m".
+// Times and durations as the new UI writes them: "3 d 4 h", "2 h 5 min", "45 min".
 const MINUTE = 60_000
 
 /** A duration in minutes, to the two largest units. */
 export function duration(minutes: number): string {
   const m = Math.max(0, Math.round(minutes))
   if (m < 1) return 'under a minute'
-  if (m < 60) return `${m} m`
+  if (m < 60) return `${m} min`
   const days = Math.floor(m / 1440)
   const hours = Math.floor((m % 1440) / 60)
   const rest = m % 60
   if (days > 0) return hours > 0 ? `${days} d ${hours} h` : `${days} d`
-  return rest > 0 ? `${hours} h ${rest} m` : `${hours} h`
+  return rest > 0 ? `${hours} h ${rest} min` : `${hours} h`
 }
 
 /** Minutes from `now` until an ISO time (negative once it's past). */
@@ -75,4 +75,14 @@ export function whenLabel(iso: string, now: number): string {
   if (bucket === 'today') return `Today, ${time}`
   if (bucket === 'yesterday') return `Yesterday, ${time}`
   return `${shortDate(iso)}, ${time}`
+}
+
+/** When something starts: "in 3 h" today, else "tomorrow" or "in 5 d". */
+export function relativeStart(iso: string, now: number): string {
+  const minutes = minutesUntil(iso, now)
+  if (minutes < 1) return 'now'
+  const midnight = (ms: number): number => new Date(ms).setHours(0, 0, 0, 0)
+  const days = Math.round((midnight(Date.parse(iso)) - midnight(now)) / DAY)
+  if (days < 1) return `in ${duration(minutes)}`
+  return days === 1 ? 'tomorrow' : `in ${days} d`
 }

@@ -142,20 +142,39 @@ function lockDown(contents: Electron.WebContents): void {
   })
 }
 
+/** A sign-in page: where it is, where it may go, and how to tell that signing in worked. */
+export interface LoginSite {
+  name: string
+  url: string
+  allows(url: string): boolean
+  /** The token in an address the page goes to, if that's where the site puts it. */
+  tokenIn(url: string): string | undefined
+  /** Runs before the page loads, for a site whose form needs opening. */
+  prepare?(contents: Electron.WebContents): void
+  /** Calls back with a token that turns up some other way; returns how to stop watching. */
+  watch?(session: Session, found: (token: string) => void): () => void
+}
+
+export const twitchLoginSite = (web: string, profile: ClientProfile): LoginSite => ({
+  name: 'Twitch',
+  url: loginUrl(web, profile),
+  allows: (url) => isLoginNavigationAllowed(url, web),
+  tokenIn: (url) => tokenFromRedirect(url, web)
+})
+
 export function createLoginWindow(deps: {
   BaseWindow: typeof BaseWindowType
   WebContentsView: typeof WebContentsViewType
   session: Session
-  web: string
-  profile: ClientProfile
+  site: LoginSite
   userAgent: string
   allowNavigation: (contents: Electron.WebContents, allow: (url: string) => boolean) => void
   /** Hidden windows for end-to-end tests (see TDC_E2E_INVISIBLE). */
   invisible?: boolean
   logger: Logger
 }): LoginWindow {
-  const { BaseWindow, WebContentsView, session, web, profile, userAgent, allowNavigation, logger } =
-    deps
+  const { BaseWindow, WebContentsView, session, site, userAgent, allowNavigation, logger } = deps
+  const heading = `Sign in to ${site.name}`
 
   // The login page needs no camera, notifications or the like.
   session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
@@ -169,7 +188,7 @@ export function createLoginWindow(deps: {
         const window = new BaseWindow({
           width: 500,
           height: 800,
-          title: 'Sign in to Twitch',
+          title: heading,
           show: false,
           resizable: false,
           maximizable: false,
@@ -198,11 +217,11 @@ export function createLoginWindow(deps: {
 
         const contents = page.webContents
         contents.setUserAgent(userAgent)
-        allowNavigation(contents, (url) => isLoginNavigationAllowed(url, web))
+        allowNavigation(contents, (url) => site.allows(url))
 
         const showAddress = (url: string): void => {
           const { host } = addressBarView(url)
-          window.setTitle(host ? `Sign in to Twitch (${host})` : 'Sign in to Twitch')
+          window.setTitle(host ? `${heading} (${host})` : heading)
           void bar.webContents
             .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(addressBarHtml(url))}`)
             .catch(() => undefined)
@@ -212,18 +231,23 @@ export function createLoginWindow(deps: {
         const finish = (outcome: { token: string } | { error: Error }): void => {
           if (settled) return
           settled = true
+          stopWatching?.()
           signal.removeEventListener('abort', onAbort)
           if (!window.isDestroyed()) window.close()
           if ('token' in outcome) resolve(outcome.token)
           else reject(outcome.error)
         }
+        const stopWatching = site.watch?.(session, (token) => {
+          logger.info(`${site.name} login completed`)
+          finish({ token })
+        })
         const onAbort = (): void => finish({ error: new AbortError() })
         signal.addEventListener('abort', onAbort, { once: true })
 
         const check = (url: string): void => {
-          const token = tokenFromRedirect(url, web)
+          const token = site.tokenIn(url)
           if (token) {
-            logger.info('Twitch login completed')
+            logger.info(`${site.name} login completed`)
             finish({ token })
           } else {
             showAddress(url)
@@ -231,7 +255,7 @@ export function createLoginWindow(deps: {
         }
         for (const event of ['will-redirect', 'will-navigate'] as const) {
           contents.on(event as 'will-navigate', (_event, url) => {
-            if (tokenFromRedirect(url, web)) check(url)
+            if (site.tokenIn(url)) check(url)
           })
         }
         contents.on('did-navigate', (_event, url) => check(url))
@@ -243,7 +267,8 @@ export function createLoginWindow(deps: {
           finish({ error: new AbortError('Login window closed') })
         })
 
-        const url = loginUrl(web, profile)
+        const { url } = site
+        site.prepare?.(contents)
         showAddress(url)
         if (!deps.invisible) window.show()
         void contents.loadURL(url).catch((error: unknown) => {

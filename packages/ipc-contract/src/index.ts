@@ -36,7 +36,7 @@ export {
   type HistoryKind
 } from './history'
 export { AuthStateView, SignInMethod } from './auth'
-export { GameSearchResult, SearchGamesInput } from './games'
+export { gameKey, GameSearchResult, SearchGamesInput } from './games'
 export { eventChannels, isEventChannel, type EventChannel, type EventPayload } from './events'
 export { IMAGE_ORIGIN, IMAGE_SCHEME, imageSrc, VIDEO_ORIGIN, VIDEO_SCHEME } from './images'
 export {

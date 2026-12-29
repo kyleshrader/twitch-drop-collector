@@ -25,7 +25,13 @@ Twitch's viewer Help Center has said that only one campaign progresses at a time
 - Which campaigns are in the queue: the active, unfinished campaigns of games that aren't excluded, which the account can earn (linked, or a badge or emote campaign with badges and emotes on). The campaign being mined now is shown in **Current**, not in Up next. Excluded games' campaigns are listed apart, under "Show excluded".
 - When `mining.priorityMode` is "priority only", Not set games stay in the queue, marked as not mined, with a button to mine them too.
 
+## Priority groups
+
+The priority order is the games of each group, in order, group after group (`settings.lists`). Each platform reads its own list from it, leaving out games set to be collected only on the other one. The miners and the queue know only that list, not the groups.
+
 ## Grouping (`queue.layout`)
+
+> The Kick branch's UI has no Group by control: Up next shows games, and always uses `games`.
 
 How the Drops page groups the queue into cards, shown as "Group by: Game | Campaign" above Up next. Both use the same order underneath, so switching never loses a custom order.
 

@@ -71,6 +71,21 @@ export const invokeChannels = {
   'library:collected': { input: z.undefined(), output: z.array(CollectedDropView) },
   /** The History page's timeline, from the local database. */
   'history:get': { input: z.undefined(), output: HistoryView },
+  /** Kick, beside Twitch: the same views, from its own session, miner and database. */
+  'kick:getAuth': { input: z.undefined(), output: AuthStateView },
+  'kick:signIn': { input: z.undefined(), output: z.object({ started: z.literal(true) }) },
+  'kick:cancelSignIn': { input: z.undefined(), output: AuthStateView },
+  'kick:signOut': { input: z.undefined(), output: AuthStateView },
+  /** The user opened Kick: loads its public campaigns. Nothing contacts Kick before that. */
+  'kick:open': { input: z.undefined(), output: z.object({ opened: z.literal(true) }) },
+  'kick:getState': { input: z.undefined(), output: MinerView },
+  'kick:selectChannel': {
+    input: SelectChannelInput,
+    output: z.object({ queued: z.literal(true) })
+  },
+  'kick:pastCampaigns': { input: z.undefined(), output: z.array(CampaignView) },
+  'kick:collected': { input: z.undefined(), output: z.array(CollectedDropView) },
+  'kick:history': { input: z.undefined(), output: HistoryView },
   'updates:getState': { input: z.undefined(), output: UpdateView },
   /** Checks now, whatever the update mode; offers a skipped version too. */
   'updates:check': { input: z.undefined(), output: UpdateView },

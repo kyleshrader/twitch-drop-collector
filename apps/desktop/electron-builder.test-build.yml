@@ -1,0 +1,13 @@
+# A test build that installs beside the real app: its own name, app id, executable and data folder,
+# and no updates. Build it with `yarn workspace @tdc/desktop build:test-app`.
+extends: ./electron-builder.yml
+appId: com.github.twitchdropcollector.kicktest
+productName: Drop Collector Kick Test
+extraMetadata:
+  name: drop-collector-kick-test
+  productName: Drop Collector Kick Test
+directories:
+  output: dist/kick-test
+win:
+  executableName: drop-collector-kick-test
+publish: null

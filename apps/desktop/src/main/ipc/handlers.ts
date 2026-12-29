@@ -1,6 +1,6 @@
 import type { App, Shell } from 'electron'
 import type { SettingsService } from '@tdc/config'
-import type { AuthService } from '@tdc/core'
+import type { AuthService, KickAuth } from '@tdc/core'
 import type {
   ApiCheckResult,
   ApiHealthView,
@@ -42,13 +42,23 @@ export function createInvokeHandlers(deps: {
     pastCampaigns(): CampaignView[]
     collected(): CollectedDropView[]
   }
+  kick: {
+    auth: Pick<KickAuth, 'state' | 'signIn' | 'cancelSignIn' | 'signOut'>
+    /** Kick was opened: load its campaigns, if that hasn't happened yet. */
+    open(): void
+    view(): MinerView
+    selectChannel(channelId: string | undefined): void
+    history(): HistoryView
+    pastCampaigns(): CampaignView[]
+    collected(): CollectedDropView[]
+  }
   apiIssues: Pick<ApiIssueLog, 'view' | 'get' | 'dismiss' | 'report'>
   apiHealth: Pick<ApiHealth, 'view'>
   /** Redacts what Test calls show (api-issues/redact.ts). */
   redact: (value: unknown) => unknown
   updates: Pick<Updater, 'view' | 'check' | 'download' | 'install' | 'dismiss' | 'skip'>
 }): InvokeHandlers {
-  const { app, shell, platform, settings, auth, miner, updates, apiIssues } = deps
+  const { app, shell, platform, settings, auth, miner, kick, updates, apiIssues } = deps
   return {
     'app:getInfo': (): AppInfo => ({ name: app.getName(), version: app.getVersion(), platform }),
     // A fixed folder chosen by main; the renderer can't name a path.
@@ -120,6 +130,31 @@ export function createInvokeHandlers(deps: {
     'history:get': (): HistoryView => miner.history(),
     'library:pastCampaigns': (): CampaignView[] => miner.pastCampaigns(),
     'library:collected': (): CollectedDropView[] => miner.collected(),
+    'kick:getAuth': (): AuthStateView => kick.auth.state(),
+    'kick:signIn': (): { started: true } => {
+      void kick.auth.signIn()
+      return { started: true }
+    },
+    'kick:cancelSignIn': (): AuthStateView => {
+      kick.auth.cancelSignIn()
+      return kick.auth.state()
+    },
+    'kick:signOut': async (): Promise<AuthStateView> => {
+      await kick.auth.signOut()
+      return kick.auth.state()
+    },
+    'kick:open': (): { opened: true } => {
+      kick.open()
+      return { opened: true }
+    },
+    'kick:getState': (): MinerView => kick.view(),
+    'kick:selectChannel': ({ channelId }): { queued: true } => {
+      kick.selectChannel(channelId)
+      return { queued: true }
+    },
+    'kick:history': (): HistoryView => kick.history(),
+    'kick:pastCampaigns': (): CampaignView[] => kick.pastCampaigns(),
+    'kick:collected': (): CollectedDropView[] => kick.collected(),
     'updates:getState': (): UpdateView => updates.view(),
     'updates:check': (): Promise<UpdateView> => updates.check({ manual: true }),
     // Returns once the download starts; progress and the ready state arrive as events.

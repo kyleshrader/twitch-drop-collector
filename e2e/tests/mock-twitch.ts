@@ -355,8 +355,11 @@ function gqlAnswer(
       )
     case 'DirectoryPage_Game': {
       const directory = fixture('game-directory.json')[0]!.data
-      if (variables['slug'] !== MINING_GAME.slug) return directory
       const game = directory['game'] as { streams: { edges: { node: DirectoryStream }[] } }
+      // The three channels play one game: nobody is live in the others.
+      if (variables['slug'] !== MINING_GAME.slug) {
+        return { game: { ...game, streams: { ...game.streams, edges: [] } } }
+      }
       const edges = game.streams.edges
         .filter((e) => !mock.offline.has(e.node.broadcaster.login))
         .map((e) => ({ ...e, node: { ...e.node, game: MINING_GAME } }))

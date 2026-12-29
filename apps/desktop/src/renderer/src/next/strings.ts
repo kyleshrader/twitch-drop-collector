@@ -9,72 +9,73 @@ export const strings = {
   saveFailed: 'Couldn’t save that change. Try again.',
   loading: 'Loading…',
 
+  platforms: {
+    label: 'Platform',
+    both: 'Both',
+    on: (names: readonly string[]): string => `On ${names.join(' and ')}`
+  },
+
   nav: {
     label: 'Pages',
-    drops: 'Drops',
+    drops: 'Up next',
     library: 'Library',
-    history: 'History',
-    pausedTip: 'Mining is paused'
+    history: 'History'
   },
 
   header: {
     updates: 'App update available',
     updateReady: 'Update ready to install',
     notifications: 'Notifications',
-    account: 'Account',
+    accounts: 'Accounts',
     noNotifications: 'Nothing new.',
     markRead: 'Mark all read',
     wontFinish: (campaign: string): string => `${campaign} won’t finish in time`,
     wontFinishDetail: (game: string, need: number, endsIn: number): string =>
       `${game}: needs ${duration(need)}, ends in ${duration(endsIn)}`,
-    minerError: 'The miner hit a problem',
+    minerError: (platform: string): string => `Mining on ${platform} hit a problem`,
     linkToClaim: (drop: string): string => `${drop} is waiting for a linked account`,
     linkToClaimDetail: (game: string): string => `Link your ${game} account to claim it`,
-    lastSync: 'Signed in',
     unverified: 'Session not checked yet',
-    session: 'Session',
-    sessionOk: 'Valid',
     settings: 'Settings',
-    inventory: 'Twitch inventory',
-    dropsPage: 'Twitch drops page',
-    signOut: 'Sign out'
+    inventory: 'Drops inventory',
+    dropsPage: 'Drops page',
+    signOut: 'Sign out',
+    signOutOf: (platform: string): string => `Sign out of ${platform}`
   },
 
-  watchOnTwitch: 'Watch on Twitch',
+  watchOn: (platform: string): string => `Watch on ${platform}`,
   list: {
-    groupLabel: (game: string): string => `List for ${game}`,
-    priority: 'Priority',
+    /** The button that shows and changes a game's group. */
+    groupOf: (game: string): string => `Priority group for ${game}`,
+    group: 'Priority group',
     notSet: 'Not set',
-    excluded: 'Excluded'
+    excluded: 'Excluded',
+    earlier: 'Move earlier',
+    later: 'Move later',
+    collectOn: 'Collect on'
   },
 
   signedOut: {
-    heading: 'Sign in to start mining',
-    lead: 'Earns and claims your Twitch drops in the background.',
+    heading: 'Sign in to start collecting drops',
+    lead: 'Use Twitch, Kick or both. Drops are earned and claimed in the background.',
     status: 'Not signed in',
     restoring: 'Checking your session…',
-    signIn: 'Sign in with Twitch',
-    waiting: 'Finish signing in in the Twitch window',
+    signIn: (platform: string): string => `Sign in with ${platform}`,
+    waiting: (platform: string): string => `Finish signing in in the ${platform} window`,
     waitingForCode: 'Enter this code on Twitch',
     openActivate: 'Open twitch.tv/activate',
     cancel: 'Cancel'
   },
 
-  current: {
-    label: 'Current',
-    miningNow: 'Mining now',
-    paused: 'Paused',
-    pause: 'Pause',
-    resume: 'Resume',
-    /** Follows the campaign's name: "AOS Drops Day 9, ends in 3 h". */
-    endsSuffix: (endsIn: number): string => `, ends in ${duration(endsIn)}`,
-    watching: 'Watching',
-    viewers: (n: number): string => `${n.toLocaleString()} viewers`,
-    notWatchingPaused: 'Not watching while paused',
-    change: 'Change',
-    changeLabel: 'Change channel',
+  player: {
+    pause: (platform: string): string => `Pause ${platform}`,
+    resume: (platform: string): string => `Resume ${platform}`,
+    /** "Black Desert, watching VincentSMG": the channel is a link, so the words come in pieces. */
+    watching: (game: string): string => `${game}, watching`,
+    left: (minutes: number): string => `${duration(minutes)} left`,
+    change: (platform: string): string => `Change ${platform} channel`,
     channelsFor: (campaign: string): string => `Channels for ${campaign}`,
-    letMinerChoose: 'Let the miner choose',
+    letMinerChoose: 'Choose automatically',
     channelsNote: 'Grayed-out channels don’t count toward this campaign.',
     noChannels: 'No channels found for this game yet.',
     unwatchable: {
@@ -83,30 +84,16 @@ export const strings = {
       otherGame: 'Playing another game',
       nothingToEarn: 'Nothing to earn here'
     },
-    claimed: 'Claimed',
-    awaitsLink: 'Finished: link your account to claim it',
-    minutes: (have: number, need: number): string => `${have} / ${need} min`,
-    unlocksAt: (need: number, toGo: number): string =>
-      `Unlocks at ${duration(need)} watched, ${duration(toGo)} to go`,
-    remaining: 'remaining',
-    pausedHeading: 'Mining is paused',
-    pausedLead: 'Nothing is watched until you resume.',
-    idleHeading: 'Not mining right now',
-    idleFallback: 'Nothing to mine right now',
-    loadingHeading: 'Loading your campaigns…'
+    paused: 'Paused',
+    idle: 'Nothing to collect right now',
+    loading: 'Loading your campaigns…'
   },
 
   upNext: {
     label: 'Up next',
-    groupBy: 'Group by',
-    groupByLabel: 'Group Up next by',
-    layouts: { games: 'Game', campaigns: 'Campaign' },
-    layoutTips: {
-      games: 'One card per game, with its campaigns inside',
-      campaigns: 'One card per campaign'
-    },
     sortLabel: 'Sort Up next',
     sortButton: (sort: string): string => `Sort: ${sort}`,
+    sortMixed: 'Mixed',
     sorts: {
       priority: 'Priority',
       ending: 'Ending soonest',
@@ -114,76 +101,60 @@ export const strings = {
       custom: 'Custom'
     },
     sortNotes: {
-      priority: 'Priority games first, then least time needed',
+      priority: 'Your priority groups first, then least time needed',
       ending: 'Campaigns ending first',
       spare: 'Campaigns closest to running out of time',
       custom: 'Your own order'
     },
     customFrom: (sort: string): string => `Based on ${sort}`,
-    customHow: 'Drag cards to reorder',
+    customHow: 'Drag games to reorder',
+    customHowBoth: 'Show one platform and drag games to reorder',
     sortOptions: 'Options',
     linkedFirst: 'Linked games first',
     linkedFirstNote: 'Games that need linking go last',
     newInCustom: 'New campaigns in a custom order',
     newInCustomOptions: { byTimeRemaining: 'By time remaining', end: 'At the bottom' },
     reset: (sort: string): string => `Reset to ${sort}`,
-    showExcluded: (n: number): string => `Show excluded (${n})`,
-    hideExcluded: (n: number): string => `Hide excluded (${n})`,
-    excludedHeading: 'Excluded',
     empty: 'Nothing queued.',
-    priorityOnly: 'Only Priority games are being mined.',
-    mineNotSet: 'Mine Not set games too',
-    drag: 'Drag to reorder',
-    dragCampaign: 'Drag to move this campaign',
-    gameActions: (game: string): string => `Actions for ${game}`,
+    waiting: 'Waiting',
+    onPlatform: (platform: string): string => `On ${platform}`,
+    mineNotSet: 'Collect these too',
+    lines: {
+      current: 'collecting now',
+      queued: 'queued',
+      wontFinish: 'won’t finish',
+      notLinked: 'not linked',
+      badgesOff: 'badges are off',
+      in: (minutes: number): string => (minutes < 1 ? 'next' : `in ${duration(minutes)}`),
+      drops: (n: number): string => plural(n, 'drop', 'drops')
+    },
     campaignActions: (campaign: string): string => `Actions for ${campaign}`,
-    moveUp: 'Move up',
-    moveDown: 'Move down',
-    splitUp: 'Move up (splits the game)',
-    splitDown: 'Move down (splits the game)',
-    openInLibrary: 'Open in Library',
+    moveUp: 'Move earlier',
+    moveDown: 'Move later',
+    openGame: (game: string): string => `Open ${game} in the Library`,
     collect: 'Collect now',
     collecting: 'Collecting now',
-    alsoCurrent: 'Also in Current',
-    alsoCurrentTip: 'Another campaign of this game is being mined',
-    split: 'Split',
-    splitTip: 'This game appears more than once in the queue',
-    linked: 'Linked',
-    linkedTip: 'Game account linked',
-    notLinked: 'Not linked',
-    notLinkedTip: 'Link your game account on Twitch to earn these',
     newTag: 'New',
-    anyChannel: 'Any channel',
     /** "Only on a, b, c and 2 more": the names are links, so the words come in pieces. */
     onlyOn: 'Only on',
     /** How many names "Only on" shows before "and N more". */
     onlyOnShown: 3,
     andMore: (n: number): string => ` and ${n} more`,
     channelTip: (names: readonly string[]): string => names.join(', '),
-    anyChannelTip: 'Any channel with drops enabled',
-    drops: (done: number, total: number): string => `${done} of ${total} drops`,
-    needs: (minutes: number): string => `Needs ${duration(minutes)}`,
-    endsStarts: (endsIn: number, startsIn: number | undefined): string =>
-      startsIn === undefined
-        ? `Ends in ${duration(endsIn)}`
-        : `Ends in ${duration(endsIn)} · starts in ~${duration(startsIn)}`,
+    ends: (minutes: number): string => `Ends in ${duration(minutes)}`,
+    starts: (minutes: number): string =>
+      minutes < 1 ? 'Starts next' : `Starts in ${duration(minutes)}`,
     notMined: {
-      notLinked: 'Link your account to mine',
+      notLinked: 'Link your account to collect',
       badgesOff: 'Badge and emote campaigns are off',
-      priorityOnly: 'Only Priority games are mined'
+      priorityOnly: 'Not in a priority group'
     },
     linkAccount: 'Link account',
     wontFinish: (need: number, endsIn: number): string =>
       `Won’t finish in time (needs ${duration(need)}, ends in ${duration(endsIn)}).`,
-    savedAtTop: 'Move it to the top to finish it.',
+    savedAtTop: 'Collect it now to finish it.',
     lostAnyway: 'It can’t finish in time.',
     progressesWith: (names: readonly string[]): string => `Progresses with ${names.join(', ')}`
-  },
-
-  upcoming: {
-    label: 'Upcoming',
-    startsIn: 'Starts in',
-    empty: 'No upcoming campaigns.'
   },
 
   dropList: {
@@ -192,15 +163,13 @@ export const strings = {
     label: (campaign: string): string => `Drops in ${campaign}`,
     empty: 'No drops.',
     minutes: (have: number, need: number): string => `${have} / ${need} min`,
+    needs: (minutes: number): string => duration(minutes),
     status: {
       claimed: 'Claimed',
-      awaitsLink: 'Finished: link your account to claim it',
+      awaitsLink: 'Link to claim',
       finished: 'Finished',
-      inProgress: 'In progress',
-      notStarted: 'Not started',
       ended: 'Ended'
     },
-    startsIn: (minutes: number): string => `Starts in ${duration(minutes)}`,
     window: (from: string, to: string): string => `Only ${from} – ${to}`
   },
 
@@ -212,33 +181,30 @@ export const strings = {
     empty: 'No completed drops to show.',
     hidden: (n: number): string => `${plural(n, 'entry', 'entries')} hidden.`,
     undo: 'Undo',
-    claimed: 'Claimed',
     linkToClaim: 'Link account to claim',
     ends: (date: string): string => `Ends ${date}`,
     ended: (date: string): string => `Ended ${date}`,
     detail: (rewards: string, game: string, campaign: string): string =>
-      `${rewards} · ${game} · ${campaign}`
+      [rewards, game, campaign].filter(Boolean).join(' · ')
   },
 
   library: {
     label: 'Library',
-    home: 'Home',
-    collection: 'Games',
-    sortLabel: 'Sort and group games',
+    sortLabel: 'Sort and filter',
     sortings: {
-      list: 'Priority / Not set / Excluded',
-      account: 'Linked / Not linked / Not needed',
+      list: 'Priority groups',
+      account: 'Linked accounts',
       name: 'A to Z',
       seen: 'Recently seen',
       claimed: 'Recently claimed'
     },
     headings: {
-      priority: 'Priority',
       notSet: 'Not set',
       excluded: 'Excluded',
       linked: 'Linked',
       notLinked: 'Not linked',
       notNeeded: 'No account needed',
+      unknown: 'Link not checked yet',
       today: 'Today',
       yesterday: 'Yesterday',
       thisWeek: 'This week',
@@ -254,9 +220,6 @@ export const strings = {
     onTwitchNote: 'Games without active drops',
     searching: 'Searching Twitch…',
     searchFailed: 'Couldn’t search Twitch.',
-    collapseGroup: (name: string): string => `Collapse ${name}`,
-    expandGroup: (name: string): string => `Expand ${name}`,
-    allGames: 'All games',
     noCampaigns: 'No campaigns right now.',
     filterNames: {
       hideExcluded: 'Hide excluded games',
@@ -266,7 +229,6 @@ export const strings = {
     },
     noMatch: 'No games match.',
     games: (n: number): string => plural(n, 'game', 'games'),
-    seenCount: (n: number): string => `${plural(n, 'campaign', 'campaigns')} seen`,
     breakdown: (
       seen: number,
       counts: Partial<
@@ -286,31 +248,28 @@ export const strings = {
       if (unlisted > 0) parts.push(`${unlisted} no longer listed`)
       return `${plural(seen, 'campaign', 'campaigns')} seen: ${parts.join(', ')}`
     },
-    tile: (seen: number, active: number, unclaimed: number): string =>
-      [
-        plural(seen, 'campaign', 'campaigns'),
-        active ? `${active} active` : '',
-        unclaimed ? `${unclaimed} unclaimed` : ''
-      ]
-        .filter(Boolean)
-        .join(', '),
+    filters: 'Show',
+    tile: {
+      collecting: 'Collecting now',
+      active: (n: number): string => `${n} active`,
+      unclaimed: (n: number): string => `${n} unclaimed`,
+      notLinked: 'Not linked',
+      starts: (when: string): string => `Starts ${when}`,
+      none: 'None active'
+    },
     back: 'Library',
-    recorded: (seen: number, listed: number): string =>
-      seen > listed
-        ? `${plural(seen, 'campaign', 'campaigns')} seen, ${listed} listed by Twitch now`
-        : `${plural(seen, 'campaign', 'campaigns')} seen`,
-    listLabel: 'List',
-    rank: (n: number, of: number): string => `#${n} of ${of}`,
-    rankTip: 'Position in your Priority list',
-    rankUp: 'Higher priority',
-    rankDown: 'Lower priority',
-    accountLabel: 'Twitch account',
+    claimed: (done: number, total: number): string =>
+      total === 0 ? 'No drops yet' : `${done} of ${plural(total, 'drop', 'drops')} claimed`,
+    past: 'Past campaigns',
+    pastEnded: (date: string): string => `Ended ${date}`,
+    pastClaimed: (done: number, total: number): string => `${done} of ${total} claimed`,
+    noneOn: 'No campaigns right now.',
     accountLinked: 'Account linked',
-    linkOnTwitch: 'Link account on Twitch',
-    noLinkNeeded: 'No link needed',
-    viewOnTwitch: 'View on Twitch',
+    linkAccount: 'Link account',
+    viewOn: (platform: string): string => `View on ${platform}`,
     viewLabel: 'View',
-    views: { campaigns: 'Campaigns', drops: 'Drops' },
+    views: { campaigns: 'Games', drops: 'Drops' },
+    gameViews: { campaigns: 'Campaigns', drops: 'Drops' },
     gallery: {
       none: 'No drops claimed yet.',
       noMatch: 'No drops match.',
@@ -329,12 +288,6 @@ export const strings = {
       noDate: 'Date unknown',
       close: 'Close'
     },
-    columns: {
-      status: 'Status',
-      campaign: 'Campaign',
-      dates: 'Dates',
-      drops: 'Drops'
-    },
     status: {
       active: 'Active',
       upcoming: 'Upcoming',
@@ -343,18 +296,47 @@ export const strings = {
       partial: 'Partly claimed',
       missed: 'Missed'
     },
+    noLongerListed: (platform: string): string => `No longer listed on ${platform}`,
     historyNote: (n: number): string =>
       n === 1 ? '1 earlier campaign has no details.' : `${n} earlier campaigns have no details.`,
-    noLongerListed: 'No longer listed',
-    lastSeen: (when: string): string => `Last seen ${when}`,
     notFound: 'Game not found.'
+  },
+
+  priority: {
+    label: 'Priority',
+    edit: 'Edit priority',
+    viewLabel: 'View',
+    views: { tiles: 'Tiles', list: 'List' },
+    newGroup: 'New group',
+    defaultName: (n: number): string => (n < 2 ? 'New group' : `New group ${n}`),
+    nameLabel: 'Group name',
+    drag: 'Drag to reorder',
+    moveUp: (group: string): string => `Move ${group} up`,
+    moveDown: (group: string): string => `Move ${group} down`,
+    options: (group: string): string => `${group} options`,
+    rename: 'Rename',
+    remove: 'Delete group',
+    removeNote: 'Its games move to Not set.',
+    add: 'Add games',
+    addTo: (group: string): string => `Add games to ${group}`,
+    gameOptions: (game: string): string => `${game}, options`,
+    notSetNote: (platforms: readonly string[]): string =>
+      platforms.length > 0 ? `Collected last on ${platforms.join(' and ')}` : 'Not collected',
+    showAll: (n: number): string => `Show all ${n}`,
+    showFewer: 'Show fewer',
+    noneExcluded: 'Drag a game here to never collect it.'
   },
 
   settings: {
     heading: 'Settings',
     theme: 'Theme',
     themes: { system: 'System', dark: 'Dark', light: 'Light' },
+    general: 'General',
     mining: 'Mining',
+    priorityGroups: 'Priority groups',
+    priorityGroupsNote: 'The order games are mined in',
+    onPlatform: (setting: string, platform: string): string => `${setting} on ${platform}`,
+    twitchOnly: 'Twitch only',
     updates: 'Updates',
     network: 'Network',
     diagnostics: 'Diagnostics',
@@ -366,7 +348,7 @@ export const strings = {
         name: 'Notifications',
         note: 'Claimed drops, updates and Twitch API problems'
       },
-      mineNotSet: { name: 'Mine Not set games', note: 'After Priority games' },
+      mineNotSet: { name: 'Mine Not set games', note: 'After your priority groups' },
       enableBadgesEmotes: {
         name: 'Mine badge and emote campaigns',
         note: 'No linked account needed'
@@ -418,7 +400,6 @@ export const strings = {
 
   history: {
     heading: 'History',
-    lead: (since: string | undefined): string => (since ? `Since ${since}` : ''),
     rangeLabel: 'Time range',
     ranges: { '7d': '7 days', '30d': '30 days', '90d': '90 days', all: 'All time' },
     filterLabel: 'Show',
@@ -433,32 +414,21 @@ export const strings = {
       library: 'Library & app'
     },
     search: 'Search games, rewards and channels',
+    totals: 'Totals',
     stats: {
       drops: 'Drops claimed',
       watched: 'Time watched',
-      completed: 'Campaigns completed',
+      completed: 'Campaigns finished',
       missed: 'Campaigns missed'
     },
-    statTip: (what: string): string => `Filter by ${what.toLowerCase()}`,
-    dropsNote: (games: number): string =>
-      games === 0 ? 'None in this range' : `From ${plural(games, 'game', 'games')}`,
-    watchedNote: (sessions: number): string =>
-      sessions === 0 ? 'None in this range' : plural(sessions, 'session', 'sessions'),
-    completedNote: (ended: number): string =>
-      ended === 0 ? 'None ended in this range' : `Of ${ended} that ended`,
-    missedNote: (partial: number): string =>
-      partial === 0 ? 'Ended with nothing claimed' : `And ${partial} ended partly claimed`,
+    /** Whole hours, for the narrow totals. */
+    hours: (minutes: number): string =>
+      minutes < 60 ? `${Math.floor(minutes)} min` : `${Math.round(minutes / 60)} h`,
     today: 'Today',
     yesterday: 'Yesterday',
-    daySummary: (drops: number, minutes: number): string =>
-      [
-        drops > 0 ? plural(drops, 'drop', 'drops') : '',
-        minutes >= 1 ? `${duration(minutes)} watched` : ''
-      ]
-        .filter(Boolean)
-        .join(' · '),
     watched: (minutes: number): string => `Watched for ${duration(minutes)}`,
     on: 'on',
+    claimed: (reward: string): string => `Claimed ${reward}`,
     ended: {
       completed: (campaign: string): string => `Completed ${campaign}`,
       partial: (campaign: string): string => `${campaign} ended partly claimed`,
@@ -468,11 +438,12 @@ export const strings = {
     endedDrops: (claimed: number, total: number): string => `${claimed} of ${total} drops`,
     notEarnable: 'not linked',
     watchedFor: (minutes: number): string => `watched ${duration(minutes)}`,
-    newCampaigns: (n: number): string => (n === 1 ? 'New campaign' : `${n} new campaigns`),
+    newCampaigns: (names: readonly string[]): string =>
+      names.length === 1 ? `New campaign: ${names[0]}` : `${names.length} new campaigns`,
     newGame: 'New in your Library',
     started: (campaign: string): string => `${campaign} started`,
     list: {
-      priority: 'put on Priority',
+      priority: 'added to your priority groups',
       excluded: 'excluded',
       notSet: 'moved to Not set'
     },
@@ -483,19 +454,9 @@ export const strings = {
       updated: (version: string, from: string | undefined): string =>
         from ? `Updated to version ${version} (from ${from})` : `Updated to version ${version}`
     },
-    appSub: {
-      paused: '',
-      resumed: '',
-      updated: ''
-    },
     fromTwitch: 'Time from Twitch',
     fromTwitchTip: 'Claim time reported by Twitch',
-    games: 'Games',
-    gamesNote: 'By time watched in this range',
-    gameRow: (minutes: number, drops: number): string =>
-      [minutes >= 1 ? duration(minutes) : '', drops > 0 ? plural(drops, 'drop', 'drops') : '']
-        .filter(Boolean)
-        .join(' · '),
+    games: 'Most watched',
     onlyGame: (game: string): string => `Only ${game}`,
     allGames: 'All games',
     showAllGames: (n: number): string => `Show all ${n}`,
@@ -518,7 +479,6 @@ export const strings = {
       running > 0
         ? `History begins · ${plural(running, 'campaign', 'campaigns')} already running`
         : 'History begins',
-    openGame: (game: string): string => `Open ${game} in the Library`,
     loading: 'Loading the history…',
     failed: 'Couldn’t load the history.'
   },

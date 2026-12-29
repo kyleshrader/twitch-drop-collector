@@ -43,3 +43,17 @@ export {
 } from './pubsub'
 export { systemScheduler } from './runtime'
 export { createHlsWatcher, playlistEntries, type StreamWatcher } from './watch'
+export {
+  createKickClient,
+  KICK_ENDPOINTS,
+  KickError,
+  kickImageUrl,
+  KickSessionError,
+  type KickCampaign,
+  type KickClient,
+  type KickEndpoints,
+  type KickLiveChannel,
+  type KickProgress,
+  type KickUser
+} from './kick/client'
+export { createKickViewer, type KickViewer, type KickViewerTarget } from './kick/viewer'

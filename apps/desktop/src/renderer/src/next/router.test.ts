@@ -8,8 +8,7 @@ describe('Library addresses', () => {
     ['#/library/263490', { page: 'library', gameId: '263490' }],
     ['#/library/263490/drops', { page: 'library', gameId: '263490', view: 'drops' }],
     ['#/library/name%3Adrops', { page: 'library', gameId: 'name:drops' }],
-    ['#/library/group/priority', { page: 'library', group: 'priority' }],
-    ['#/library/group/priority/drops', { page: 'library', group: 'priority', view: 'drops' }]
+    ['#/priority', { page: 'priority' }]
   ])('%s', (hash, route) => {
     expect(parseRoute(hash)).toEqual(route)
     expect(routeHref(route)).toBe(hash)
@@ -18,5 +17,10 @@ describe('Library addresses', () => {
   it('still opens the Drops page', () => {
     expect(parseRoute('#/drops')).toEqual({ page: 'drops' })
     expect(parseRoute('#/drops/abc')).toEqual({ page: 'drops', target: 'abc' })
+  })
+
+  it('opens the same page for an address Kick’s pages had', () => {
+    expect(parseRoute('#/kick/history')).toEqual({ page: 'history' })
+    expect(parseRoute('#/kick')).toEqual({ page: 'drops' })
   })
 })

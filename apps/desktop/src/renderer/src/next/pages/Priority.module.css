@@ -1,0 +1,214 @@
+/* The priority groups: panels of numbered covers. */
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 20px 20px;
+  border-radius: 8px;
+  background: var(--surface);
+}
+.over {
+  background: var(--raised);
+  outline: 2px solid var(--faint);
+}
+.groupBefore {
+  outline: 2px solid var(--accent);
+}
+.groupHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+}
+.groupHead h2 {
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.groupHead > button + div {
+  margin-left: -6px;
+}
+.groupHead > button + button {
+  margin-left: -6px;
+}
+.grip {
+  display: flex;
+  margin-left: -6px;
+  color: var(--faint);
+  cursor: grab;
+}
+/* At the page's left edge: the tooltip opens rightwards. */
+.group .grip[data-tip]:hover::after {
+  left: 0;
+  transform: none;
+}
+.nameField {
+  width: 280px;
+  min-height: 36px;
+  margin: 0 0 0 -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--control);
+  font-size: 18px;
+  font-weight: 700;
+}
+.tiles {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 18px 16px;
+  margin: 0;
+  padding: 0;
+}
+.tiles:empty {
+  display: none;
+}
+.tiles > li {
+  gap: 8px;
+}
+.tileName {
+  /* Two lines at most, so one long name doesn't push the next row down. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.addTile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border: 0;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--raised);
+  cursor: pointer;
+}
+.addTile:hover,
+.addTile[aria-expanded='true'] {
+  color: var(--text);
+  background: var(--control);
+}
+.over .addTile {
+  background: var(--control);
+}
+.addList {
+  margin-top: 6px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+.addItem {
+  font-weight: 600;
+}
+.addCover {
+  width: 30px;
+  border-radius: 3px;
+  box-shadow: none;
+}
+
+/* ---- the way back, and the list ---- */
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin-bottom: 6px;
+  font-weight: 600;
+  color: inherit;
+  text-decoration: none;
+}
+.back:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rows:empty {
+  display: none;
+}
+.rows > li {
+  border-top: 1px solid var(--line);
+}
+.group:has(.rows) {
+  padding-bottom: 8px;
+}
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 26px 30px minmax(0, 1fr) 140px 130px 36px;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+}
+/* Not set and Excluded have no order: no handle or number. */
+.row:not(:has(> .grip)) {
+  grid-template-columns: 30px minmax(0, 1fr) 140px 130px 36px;
+}
+.rowRank {
+  text-align: center;
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 800;
+}
+.rowName {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.rowState {
+  font-size: 13px;
+  color: var(--muted);
+}
+.rowBefore::before,
+.rowAfter::before {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  top: -3px;
+  left: 0;
+  right: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.rowAfter::before {
+  top: auto;
+  bottom: -3px;
+}
+.addRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  font-weight: 600;
+  color: var(--muted);
+  background: none;
+  cursor: pointer;
+}
+.addRow:hover,
+.addRow[aria-expanded='true'] {
+  color: var(--text);
+}
+.rowDim > :first-child {
+  filter: grayscale(0.8) brightness(0.65);
+}

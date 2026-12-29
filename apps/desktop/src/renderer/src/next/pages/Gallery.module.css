@@ -3,14 +3,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-top: 14px;
-}
-.bar + div {
-  margin-top: 14px;
-}
-.bar label {
-  flex: 0 1 220px;
+  gap: 12px;
 }
 .items {
   display: grid;
@@ -43,9 +36,8 @@
   width: 100%;
   aspect-ratio: 1;
   overflow: hidden;
-  border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--raised);
+  background: var(--section);
   color: var(--muted);
 }
 .picture img,
@@ -59,7 +51,7 @@
   height: 30%;
 }
 .item:hover .picture {
-  border-color: var(--accent);
+  background: var(--control);
 }
 .count {
   position: absolute;
@@ -108,7 +100,7 @@
   max-height: calc(100vh - 48px);
   margin: auto;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 10px;
   background: var(--surface);
   color: var(--text);
