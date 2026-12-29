@@ -654,3 +654,10 @@ One entry per decision: date, decision, alternatives considered, reason. Newest 
 - Every version has an entry in `apps/desktop/src/renderer/src/next/notes/versions.ts`. The popup, Settings → Update notes and the GitHub release all come from it, so the whole history works offline. **Alternative:** load the notes from GitHub.
 - The popup opens once, the first time the window opens after an update. If versions were skipped it shows each of them, newest first. The last version shown is a hidden setting, `internal.notesSeen`; a new install starts with its own version there, so it gets no popup. Versions before 1.0.0 didn't keep track, so coming from one shows the newest only.
 - **To release a version,** add its entry at the top with the release day. A test fails when the app's version has no entry. `scripts/release-notes.mjs` writes the GitHub text with the download links, and stops the release when the entry or its date is missing.
+
+## 2026-12-28 · New website, user guide, README and trailer
+
+- The site is two plain pages, `site/index.html` and `site/guide.html` (served at `/guide`), in the app's own look: Archivo and Inter, flat color, purple for Twitch and green for Kick. No build step. **Alternative:** a site generator; two pages don't need one.
+- Search: each page has its own title, description, canonical address and link preview, and structured data for the app and the questions. `site/sitemap.xml` lists both. There's no `robots.txt`, because search engines only read one at the root of a domain.
+- The download links point at the version the page was published with. `site.js` replaces them with the newest release's files, a finished one before a pre-release, and puts the visitor's system on the main button.
+- The screenshots and the trailer show a made-up account (`e2e/media/demo.ts`). **Before:** a cleaned copy of the maintainer's own database, which nobody else could remake. The screenshots are WebP, about a quarter of the PNGs' size, and the README has a dark and a light set.

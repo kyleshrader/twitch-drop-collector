@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How to Get Twitch and Kick Drops Without Watching</title>
+    <meta
+      name="description"
+      content="Install Stream Drop Collector, sign in to Twitch or Kick, link your game accounts and let the bot lurk, idle and claim your drops automatically."
+    />
+    <link rel="canonical" href="https://kyleshrader.github.io/stream-drop-collector/guide" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Stream Drop Collector" />
+    <meta property="og:title" content="How to Get Twitch and Kick Drops Without Watching" />
+    <meta
+      property="og:description"
+      content="Install Stream Drop Collector, sign in to Twitch or Kick, link your game accounts and let the bot lurk, idle and claim your drops automatically."
+    />
+    <meta property="og:url" content="https://kyleshrader.github.io/stream-drop-collector/guide" />
+    <meta
+      property="og:image"
+      content="https://kyleshrader.github.io/stream-drop-collector/media/social.png"
+    />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta
+      property="og:image:alt"
+      content="Stream Drop Collector: collect Twitch and Kick drops automatically, without watching the streams"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#17181e" />
+    <link rel="icon" href="media/icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Why are my drops not progressing?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Make sure that platform isn’t paused and that the campaign hasn’t ended. If progress still doesn’t move, choose a different channel from the player."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why isn’t a game being collected?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Check that its account is linked, that it isn’t in Excluded and that one of its campaigns is active. Up next shows the reason under each waiting game."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why does it say a drop won’t finish?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "The campaign ends before you’d reach the required watch time. Move the game earlier in Up next to give it a better chance."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why is a claimed drop not showing up in my game?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "The game delivers the reward, and some take a while. Check that the right game account is linked, then look in the game’s inventory."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I still watch Twitch or Kick myself?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Watching another channel on the same account can affect which drop makes progress, so pause that platform first if a drop is nearly done."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I use only Twitch or only Kick?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Yes. Sign in to the one you want." }
+          },
+          {
+            "@type": "Question",
+            "name": "Does my computer need to stay on?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. The app earns drops only while your computer is awake and online."
+            }
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body class="guide">
+    <div class="page dark-head">
+      <header class="wrap nav">
+        <a class="brand" href="./"
+          ><img src="media/icon.svg" alt="" width="30" height="30" />Stream Drop Collector</a
+        >
+        <nav aria-label="Pages">
+          <a href="./#features">Features</a>
+          <a href="guide" aria-current="page">User guide</a>
+          <a href="#faq">FAQ</a>
+          <a href="https://github.com/kyleshrader/stream-drop-collector">GitHub</a>
+          <a href="./#download">Download</a>
+        </nav>
+      </header>
+      <div class="wrap guide-title">
+        <h1>How to get Twitch and Kick drops without watching</h1>
+        <p>
+          Install Stream Drop Collector and sign in. It starts earning and claiming rewards right
+          away.
+        </p>
+      </div>
+    </div>
+    <div class="wrap guide-body">
+      <nav aria-label="In this guide">
+        <a href="#install">Install</a>
+        <a href="#sign-in">Sign in</a>
+        <a href="#link">Link game accounts</a>
+        <a href="#priority">Choose what comes first</a>
+        <a href="#up-next">Follow your drops</a>
+        <a href="#library">Browse the Library</a>
+        <a href="#history">Check your History</a>
+        <a href="#updates">Stay up to date</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <main>
+        <section id="install">
+          <h2>Install</h2>
+          <p>
+            Download the file for your system from the <a href="./#download">download section</a>.
+          </p>
+          <ul>
+            <li>
+              <strong>Windows:</strong> run the installer. If Windows says it protected your PC,
+              choose <strong>More info</strong>, then <strong>Run anyway</strong>.
+            </li>
+            <li>
+              <strong>macOS:</strong> drag the app to Applications. The first time, right-click it
+              and choose <strong>Open</strong>.
+            </li>
+            <li>
+              <strong>Linux:</strong> make the AppImage executable and run it, or install the .deb
+              package on Debian and Ubuntu.
+            </li>
+          </ul>
+        </section>
+        <section id="sign-in">
+          <h2>Sign in</h2>
+          <p>
+            Choose <strong>Sign in with Twitch</strong>, <strong>Sign in with Kick</strong> or both.
+            You sign in on the platform’s own page, so the app never sees your password.
+          </p>
+          <p>
+            That’s all you need to start. With both connected, the app earns Twitch and Kick drops
+            at the same time. To add the other one later, open <strong>Accounts</strong> at the top
+            right.
+          </p>
+        </section>
+        <section id="link">
+          <h2>Link game accounts</h2>
+          <p>
+            Most games deliver rewards only to a linked account. If a game says
+            <strong>not linked</strong>, open it and choose <strong>Link account</strong>, then
+            connect your game account on the page that opens.
+          </p>
+          <p>The app never claims a drop for a game account you haven’t linked.</p>
+        </section>
+        <section id="priority">
+          <h2>Choose what comes first</h2>
+          <p>
+            This step is optional. The app collects every game it can, and you can tell it which
+            ones matter most.
+          </p>
+          <img
+            class="shot"
+            src="media/shots/priority.webp"
+            alt="The Priority page with groups of numbered games"
+            width="1440"
+            height="810"
+            loading="lazy"
+          />
+          <ol>
+            <li>Open the <strong>Library</strong> and choose <strong>Edit priority</strong>.</li>
+            <li>
+              Drag the games you want first into <strong>Priority</strong>, in the order you want.
+            </li>
+            <li>
+              Drag games you never want into <strong>Excluded</strong>. The app won’t collect them.
+            </li>
+            <li>To sort your games further, choose <strong>New group</strong> and name it.</li>
+          </ol>
+          <p>
+            The app works through your groups from the top, then collects everything else. Twitch
+            and Kick share the same groups.
+          </p>
+        </section>
+        <section id="up-next">
+          <h2>Follow your drops</h2>
+          <img
+            class="shot"
+            src="media/shots/drops.webp"
+            alt="Up next, with the Twitch and Kick players along the bottom"
+            width="1440"
+            height="810"
+            loading="lazy"
+          />
+          <p>
+            <strong>Up next</strong> shows the games waiting their turn. Select one to see its
+            campaigns, drops and progress. Use the <strong>Sort</strong> menu to put campaigns that
+            end soonest first, or drag games into your own order.
+          </p>
+          <p>
+            The players along the bottom show what’s being collected on Twitch and Kick right now.
+            The bot lurks in each stream and idles until the drop is ready, then claims it. You can
+            pause either one or pick a different channel.
+          </p>
+          <p>You can close the window. The app keeps collecting in the tray.</p>
+        </section>
+        <section id="library">
+          <h2>Browse the Library</h2>
+          <img
+            class="shot"
+            src="media/shots/library.webp"
+            alt="The Library, with box art for every game"
+            width="1440"
+            height="810"
+            loading="lazy"
+          />
+          <p>
+            The <strong>Library</strong> lists games from both platforms. Search for a game, open it
+            to see its drops, or switch to <strong>Drops</strong> for a gallery of everything you’ve
+            claimed.
+          </p>
+        </section>
+        <section id="history">
+          <h2>Check your History</h2>
+          <img
+            class="shot"
+            src="media/shots/history.webp"
+            alt="The History page, with claimed drops by day and totals"
+            width="1440"
+            height="810"
+            loading="lazy"
+          />
+          <p>
+            <strong>History</strong> shows each reward you claimed, how long the app watched and
+            which campaigns you finished or missed. Filter it by platform, or search for a game,
+            reward or channel.
+          </p>
+        </section>
+        <section id="updates">
+          <h2>Stay up to date</h2>
+          <p>
+            On Windows, and with the Linux AppImage, updates download in the background and install
+            when you quit. On macOS, download the new version from the site.
+          </p>
+          <p>
+            You can turn automatic updates off in <strong>Settings</strong>, under
+            <strong>Updates</strong>.
+          </p>
+        </section>
+        <section id="faq">
+          <h2>FAQ</h2>
+          <div class="questions">
+            <div>
+              <h3>Why are my drops not progressing?</h3>
+              <p>
+                Make sure that platform isn’t paused and that the campaign hasn’t ended. If progress
+                still doesn’t move, choose a different channel from the player.
+              </p>
+            </div>
+            <div>
+              <h3>Why isn’t a game being collected?</h3>
+              <p>
+                Check that its account is linked, that it isn’t in Excluded and that one of its
+                campaigns is active. Up next shows the reason under each waiting game.
+              </p>
+            </div>
+            <div>
+              <h3>Why does it say a drop won’t finish?</h3>
+              <p>
+                The campaign ends before you’d reach the required watch time. Move the game earlier
+                in Up next to give it a better chance.
+              </p>
+            </div>
+            <div>
+              <h3>Why is a claimed drop not showing up in my game?</h3>
+              <p>
+                The game delivers the reward, and some take a while. Check that the right game
+                account is linked, then look in the game’s inventory.
+              </p>
+            </div>
+            <div>
+              <h3>Can I still watch Twitch or Kick myself?</h3>
+              <p>
+                Yes. Watching another channel on the same account can affect which drop makes
+                progress, so pause that platform first if a drop is nearly done.
+              </p>
+            </div>
+            <div>
+              <h3>Can I use only Twitch or only Kick?</h3>
+              <p>Yes. Sign in to the one you want.</p>
+            </div>
+            <div>
+              <h3>Does my computer need to stay on?</h3>
+              <p>Yes. The app earns drops only while your computer is awake and online.</p>
+            </div>
+          </div>
+          <p>
+            There’s more to explore in the app, including themes, sorting options and network
+            settings.
+          </p>
+          <p>
+            Still stuck?
+            <a href="https://github.com/kyleshrader/stream-drop-collector/issues"
+              >Report a problem on GitHub</a
+            >.
+          </p>
+        </section>
+      </main>
+    </div>
+    <footer>
+      <div class="wrap foot">
+        <p>
+          Stream Drop Collector is a free, independent, open-source project. It isn’t affiliated
+          with or endorsed by Twitch, Kick or other apps with a similar name.
+        </p>
+        <nav aria-label="Project">
+          <a href="https://github.com/kyleshrader/stream-drop-collector">Source</a
+          ><a href="https://github.com/kyleshrader/stream-drop-collector/releases">All releases</a
+          ><a href="https://github.com/kyleshrader/stream-drop-collector/issues"
+            >Report a problem</a
+          >
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

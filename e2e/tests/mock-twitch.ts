@@ -91,6 +91,8 @@ export interface MockTwitch {
   login: string
   /** Operations answered with this `data` instead, as if Twitch had changed them. */
   changed: Map<string, unknown>
+  /** Changes the usual `data` of an answer (the trailer's demo account adds campaigns). */
+  adjust: (operation: string, variables: Record<string, unknown>, data: unknown) => unknown
   /** Operations that fail with "service error", as during a Twitch outage. */
   failing: Set<string>
   /** GQL answers wait for this, as on a slow connection. */
@@ -115,6 +117,7 @@ export async function startMockTwitch(): Promise<MockTwitch> {
     offline: new Set(),
     topics: new Set(),
     changed: new Map(),
+    adjust: (_operation, _variables, data) => data,
     failing: new Set(),
     gqlReady: Promise.resolve(),
     login: 'e2euser',
@@ -148,7 +151,14 @@ export async function startMockTwitch(): Promise<MockTwitch> {
             return { data: null, errors: [{ message: 'service error' }] }
           if (mock.changed.has(op.operationName))
             return { data: mock.changed.get(op.operationName) }
-          return { data: gqlAnswer(op.operationName, op.variables ?? {}, mock) }
+          const variables = op.variables ?? {}
+          return {
+            data: mock.adjust(
+              op.operationName,
+              variables,
+              gqlAnswer(op.operationName, variables, mock)
+            )
+          }
         })
         void mock.gqlReady.then(() => json(200, Array.isArray(body) ? answers : answers[0]!))
         return
@@ -316,6 +326,9 @@ const details = new Map(
     return [campaign.id, item.data] as const
   })
 )
+
+/** A fixture campaign's details, as DropCampaignDetails answers. */
+export const campaignDetails = (id: string): Record<string, unknown> => details.get(id)!
 
 /** Games the search finds besides the ones with campaigns: none of these has drops. */
 export const SEARCHABLE_GAMES = [

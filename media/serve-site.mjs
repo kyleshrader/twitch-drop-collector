@@ -12,6 +12,8 @@ const TYPES = {
   '.js': 'text/javascript',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.xml': 'application/xml',
   '.jpg': 'image/jpeg',
   '.gif': 'image/gif',
   '.mp4': 'video/mp4',
@@ -29,6 +31,8 @@ createServer((req, res) => {
   let file = normalize(join(base, preview ? path.slice('/_preview/'.length) : path))
   if (!file.startsWith(normalize(base))) return res.writeHead(403).end()
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html')
+  // GitHub Pages serves guide.html at /guide.
+  if (!existsSync(file) && existsSync(`${file}.html`)) file += '.html'
   if (!existsSync(file)) return res.writeHead(404).end('not found')
   const size = statSync(file).size
   const type = TYPES[extname(file)] ?? 'application/octet-stream'

@@ -1,16 +1,16 @@
 // The trailer's stage: the app with the demo data and the mock Twitch and Kick, a visible cursor (a
 // recording has none), smooth mouse moves, and frame capture through Chromium's screencast.
 import type { CDPSession, ElectronApplication, Locator, Page } from '@playwright/test'
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchApp, signIn, twitchEndpoints } from '../tests/app'
 import { startMockKick } from '../tests/mock-kick'
 import { startMockTwitch, type MockTwitch } from '../tests/mock-twitch'
+import { addTwitchCampaigns, KICK_CAMPAIGNS, writeDemoData } from './demo'
 
 export const TRAILER = fileURLToPath(new URL('../../media/trailer/', import.meta.url))
-export const DEMO_DATA = join(TRAILER, 'out', 'userdata')
 /** The app's size in the trailer and on the site: 16:9, the frame's middle. */
 export const SIZE = { width: 1440, height: 810 }
 
@@ -24,12 +24,13 @@ export interface Stage {
 export async function openStage(options: { theme?: 'dark' | 'light' } = {}): Promise<Stage> {
   const twitch = await startMockTwitch()
   twitch.login = 'demo_viewer'
+  addTwitchCampaigns(twitch)
   const kick = await startMockKick(
-    'https://static-cdn.jtvnw.net/ttv-boxart/263490_IGDB-285x380.jpg'
+    'https://static-cdn.jtvnw.net/ttv-boxart/263490_IGDB-285x380.jpg',
+    KICK_CAMPAIGNS
   )
-  // A fresh copy each time, so a run never changes the demo data.
   const userDataDir = mkdtempSync(join(tmpdir(), 'tdc-trailer-'))
-  cpSync(DEMO_DATA, userDataDir, { recursive: true })
+  writeDemoData(userDataDir, options.theme ?? 'dark')
   const { app, window: page } = await launchApp(userDataDir, {
     TDC_TWITCH_ENDPOINTS: JSON.stringify(twitchEndpoints(twitch.url)),
     TDC_KICK_ORIGIN: kick.url,
@@ -41,13 +42,6 @@ export async function openStage(options: { theme?: 'dark' | 'light' } = {}): Pro
     // Report on GitHub and channel links would open the browser; not on the stage.
     shell.openExternal = async () => {}
   }, SIZE)
-  if (options.theme === 'light') {
-    await page.evaluate(() =>
-      (
-        window as unknown as { api: { invoke: (c: string, i: unknown) => Promise<unknown> } }
-      ).api.invoke('settings:update', { general: { theme: 'light' } })
-    )
-  }
   await signIn(page, 'Twitch')
   await signIn(page, 'Kick')
   await page
@@ -108,11 +102,14 @@ export async function showCursor(page: Page): Promise<void> {
       filter: 'drop-shadow(0 2px 4px rgba(0,0,0,.45))'
     })
     document.body.append(cursor)
-    document.addEventListener(
-      'mousemove',
-      (e) => (cursor.style.transform = `translate(${e.clientX - 3}px, ${e.clientY - 2}px)`),
-      true
-    )
+    // While something is dragged there are no mousemove events, only dragover.
+    for (const type of ['mousemove', 'dragover'] as const) {
+      document.addEventListener(
+        type,
+        (e) => (cursor.style.transform = `translate(${e.clientX - 3}px, ${e.clientY - 2}px)`),
+        true
+      )
+    }
     document.addEventListener(
       'mousedown',
       (e) => {
