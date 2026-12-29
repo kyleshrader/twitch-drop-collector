@@ -12,6 +12,8 @@ export type Route =
   | { page: 'history' }
   | { page: 'settings' }
   | { page: 'updates' }
+  /** What's new in every version. */
+  | { page: 'updateNotes' }
   /** Signs that Twitch changed its API; `issueId` opens one issue's expected vs actual. */
   | { page: 'twitchApi'; issueId?: string }
 
@@ -30,6 +32,7 @@ export function parseRoute(hash: string): Route {
   }
   if (page === 'priority' || page === 'settings' || page === 'updates' || page === 'history')
     return { page }
+  if (page === 'update-notes') return { page: 'updateNotes' }
   if (page === 'twitch-api') {
     return id ? { page: 'twitchApi', issueId: decodeURIComponent(id) } : { page: 'twitchApi' }
   }
@@ -42,6 +45,7 @@ export function routeHref(route: Route): string {
   if (route.page === 'twitchApi') {
     return route.issueId ? `#/twitch-api/${encodeURIComponent(route.issueId)}` : '#/twitch-api'
   }
+  if (route.page === 'updateNotes') return '#/update-notes'
   if (route.page === 'library') {
     const end = route.view === 'drops' ? '/drops' : ''
     if (route.gameId) return `#/library/${encodeURIComponent(route.gameId)}${end}`

@@ -19,9 +19,10 @@ import {
 } from 'electron'
 import electronLog from 'electron-log/main'
 import { autoUpdater } from 'electron-updater'
+import { existsSync } from 'node:fs'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import {
   CLIENT_PROFILES,
@@ -74,6 +75,8 @@ import {
   isSameOrigin,
   mainWindowOptions
 } from './policy'
+import { APP_ID, APP_NAME, APP_SLUG, FORMER_ID, FORMER_NAME, FORMER_SLUG } from './identity'
+import { migrateDataFolder } from './migration/data-folder'
 import { createImageCache } from './images/image-cache'
 import { createItemViews } from './item-views/item-views'
 import {
@@ -184,6 +187,40 @@ function focusMainWindow(): void {
   mainWindow.focus()
 }
 
+/**
+ * Brings the data over from before the app was renamed. False when the app can't start yet: opening
+ * without the user's data would look like it was lost.
+ */
+let dataMoved = false
+function bringOldData(): boolean {
+  if (testAppId || (!app.isPackaged && !userDataOverride)) return true
+  const to = app.getPath('userData')
+  try {
+    const result = migrateDataFolder({
+      from: join(dirname(to), FORMER_NAME),
+      to,
+      platform: process.platform
+    })
+    dataMoved = result.outcome === 'copied'
+    if (dataMoved) logger.info('Data moved from the old folder', result)
+    if (result.outcome !== 'oldAppRunning') return true
+    dialog.showErrorBox(
+      `Close ${FORMER_NAME} first`,
+      `${FORMER_NAME} is now ${APP_NAME}. Quit the old app from its tray icon, then open ` +
+        `${APP_NAME} again to bring your data over.`
+    )
+  } catch (error) {
+    logger.error('Could not move the data from the old folder', { error })
+    dialog.showErrorBox(
+      'Your data couldn’t be moved',
+      `${APP_NAME} couldn’t copy your data from ${FORMER_NAME}. Nothing was changed. Check that ` +
+        `there’s free disk space, then open the app again.\n\n${String(error)}`
+    )
+  }
+  app.exit(1)
+  return false
+}
+
 registerAppSchemes()
 
 // No passkeys (WebAuthn) in any page. Twitch's sign-in page offers them, which on Windows pops up
@@ -196,6 +233,15 @@ if (userDataOverride && !app.isPackaged) {
   app.setPath('userData', userDataOverride)
   app.setPath('crashDumps', join(userDataOverride, 'Crashpad'))
 }
+// Named outright: Electron would use the product name, and another app keeps its data in a folder
+// with that name (and empties it when it's removed). A folder given on the command line is used.
+else if (!testAppId && !app.commandLine.hasSwitch('user-data-dir')) {
+  // Development has its own, so it never touches (or stands in for) the installed app's data.
+  const folder = join(app.getPath('appData'), app.isPackaged ? APP_SLUG : `${APP_SLUG}-dev`)
+  app.setPath('userData', folder)
+  app.setPath('sessionData', folder)
+  app.setPath('crashDumps', join(folder, 'Crashpad'))
+}
 // Playwright's Electron loader adds --password-store=basic (meant for browsers it drives), which
 // on Linux makes safeStorage use a hard-coded key, so the app keeps the session in memory only.
 // End-to-end tests set TDC_E2E_REAL_KEYRING=1 to restore the normal keyring detection, so they
@@ -207,12 +253,12 @@ if (process.env['TDC_E2E_REAL_KEYRING'] === '1' && !app.isPackaged) {
 if (!app.requestSingleInstanceLock()) {
   // Another instance owns the lock; it receives 'second-instance' and focuses its window.
   app.quit()
-} else {
+} else if (bringOldData()) {
   app.on('second-instance', focusMainWindow)
 
   void (async (): Promise<void> => {
     await app.whenReady()
-    electronApp.setAppUserModelId(testAppId ?? 'com.github.twitchdropcollector')
+    electronApp.setAppUserModelId(testAppId ?? APP_ID)
 
     // F12 toggles DevTools in development; reload shortcuts are ignored in production.
     app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
@@ -234,7 +280,8 @@ if (!app.requestSingleInstanceLock()) {
       execPath: process.execPath,
       env: process.env,
       homedir: homedir(),
-      desktopFileName: 'twitch-drop-collector.desktop',
+      desktopFileName: `${APP_SLUG}.desktop`,
+      former: { id: FORMER_ID, desktopFileName: `${FORMER_SLUG}.desktop` },
       productName: app.getName(),
       fs: { mkdir, writeFile, rm },
       logger: logger.child('login-item')
@@ -286,6 +333,11 @@ if (!app.requestSingleInstanceLock()) {
         syncLoginItem(next.general.launchAtLogin)
       }
     })
+
+    // A new install has no update to tell about: only later versions open their notes.
+    if (!dataMoved && !existsSync(join(app.getPath('userData'), 'tdc.db'))) {
+      await settings.remember({ notesSeen: app.getVersion() })
+    }
 
     // Local database: migrated before anything reads it; a database that can't be used is moved
     // aside and recreated (it only holds cache and history).
@@ -666,8 +718,8 @@ if (!app.requestSingleInstanceLock()) {
         notify({
           title:
             kind === 'ready'
-              ? `Twitch Drop Collector ${version} is ready to install`
-              : `Twitch Drop Collector ${version} is available`,
+              ? `${APP_NAME} ${version} is ready to install`
+              : `${APP_NAME} ${version} is available`,
           body:
             kind === 'ready' ? 'It installs when you quit, or restart now from the window.' : '',
           onClick: focusMainWindow
@@ -759,9 +811,9 @@ if (!app.requestSingleInstanceLock()) {
   })().catch((error: unknown) => {
     logger.error('Startup failed', { error })
     dialog.showErrorBox(
-      'Twitch Drop Collector could not start',
+      `${APP_NAME} could not start`,
       error instanceof NewerDatabaseError
-        ? 'Your data was saved by a newer version of Twitch Drop Collector. Install the latest ' +
+        ? `Your data was saved by a newer version of ${APP_NAME}. Install the latest ` +
             'version to keep using it; this version leaves your data untouched.'
         : String(error)
     )

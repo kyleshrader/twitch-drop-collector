@@ -4,7 +4,7 @@ import { duration } from './format'
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
 export const strings = {
-  title: 'Twitch Drop Collector',
+  title: 'Stream Drop Collector',
   brand: 'Drop Collector',
   saveFailed: 'Couldn’t save that change. Try again.',
   loading: 'Loading…',
@@ -396,6 +396,26 @@ export const strings = {
     download: 'Download',
     install: 'Restart and update',
     skip: 'Skip this version'
+  },
+
+  updateNotes: {
+    heading: 'Update notes',
+    settingsNote: 'What’s new in each version',
+    open: 'View',
+    versions: 'Versions',
+    installed: 'Installed',
+    whatsNew: (v: string): string => `What’s new in ${v}`,
+    also: 'Also new',
+    earlier: 'Earlier versions',
+    done: 'Done',
+    /** Examples in the pictures. */
+    art: {
+      twitch: 'Twitch: Rust',
+      kick: 'Kick: Rustmas',
+      minutes: (n: number): string => `${n} min left`,
+      group: 'Play every week',
+      otherGroup: 'When there’s time'
+    }
   },
 
   history: {

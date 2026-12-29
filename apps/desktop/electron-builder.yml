@@ -1,8 +1,8 @@
-appId: com.github.twitchdropcollector
-productName: Twitch Drop Collector
+appId: com.github.kyleshrader.streamdropcollector
+productName: Stream Drop Collector
 # The workspace name (@tdc/desktop) isn't a valid file name; installers and paths use this one.
 extraMetadata:
-  name: twitch-drop-collector
+  name: stream-drop-collector
 directories:
   buildResources: build
 # Only the build output and runtime resources go into the app. package.json is always included.
@@ -22,8 +22,11 @@ electronFuses:
   onlyLoadAppFromAsar: true
   grantFileProtocolExtraPrivileges: false
 win:
-  executableName: twitch-drop-collector
+  executableName: stream-drop-collector
 nsis:
+  # The installer finds the version to replace by this. It came from the app ID used before 1.0.0
+  # (com.github.twitchdropcollector), so it must never change.
+  guid: 67a0da3d-a18c-51e0-9aeb-8a5216d44af6
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
@@ -35,12 +38,18 @@ mac:
 dmg:
   artifactName: ${name}-${version}.${ext}
 linux:
-  executableName: twitch-drop-collector
+  executableName: stream-drop-collector
   target:
     - AppImage
     - deb
   maintainer: Kyle Shrader
   category: Utility
+# The package was called twitch-drop-collector before 1.0.0; this one takes its place.
+deb:
+  fpm:
+    - --conflicts=twitch-drop-collector
+    - --replaces=twitch-drop-collector
+    - --provides=twitch-drop-collector
 appImage:
   artifactName: ${name}-${version}.${ext}
 npmRebuild: false
@@ -49,7 +58,7 @@ npmRebuild: false
 publish:
   provider: github
   owner: kyleshrader
-  repo: twitch-drop-collector
+  repo: stream-drop-collector
   releaseType: draft
 # Pre-releases (1.2.0-beta.1) get their own feed file, so stable builds never see them.
 generateUpdatesFilesForAllChannels: true

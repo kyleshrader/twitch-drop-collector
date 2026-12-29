@@ -7,6 +7,7 @@ export {
   QueueSettings,
   DEFAULT_SETTINGS,
   GeneralSettings,
+  InternalSettings,
   ListSettings,
   LOG_LEVELS,
   LoggingSettings,

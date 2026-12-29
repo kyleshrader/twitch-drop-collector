@@ -1,5 +1,5 @@
 import type { Logger } from '@tdc/kernel'
-import { SettingsPatch, type Settings } from './schema'
+import { InternalSettings, SettingsPatch, type Settings } from './schema'
 import { withLists } from './lists'
 import { loadSettingsFile, toSettingsFile } from './stored'
 
@@ -16,6 +16,8 @@ export interface SettingsService {
   get(): Settings
   /** Validates and applies a partial update, persists it, then notifies subscribers. */
   update(patch: SettingsPatch): Promise<Settings>
+  /** The app's own notes, which a patch from the window can't set. */
+  remember(internal: Partial<InternalSettings>): Promise<Settings>
   subscribe(listener: SettingsListener): () => void
 }
 
@@ -29,7 +31,8 @@ function applyPatch(current: Settings, patch: SettingsPatch): Settings {
     updates: { ...current.updates, ...patch.updates },
     queue: { ...current.queue, ...patch.queue },
     kickMining: { ...current.kickMining, ...patch.kickMining },
-    kickQueue: { ...current.kickQueue, ...patch.kickQueue }
+    kickQueue: { ...current.kickQueue, ...patch.kickQueue },
+    internal: current.internal
   })
 }
 
@@ -56,24 +59,31 @@ export async function createSettingsService(deps: {
     await enqueue(() => store.write(toSettingsFile(current)))
   }
 
+  const change = (make: () => Settings): Promise<Settings> =>
+    enqueue(async () => {
+      const next = make()
+      if (JSON.stringify(next) === JSON.stringify(current)) return current
+      await store.write(toSettingsFile(next))
+      const previous = current
+      current = next
+      for (const listener of listeners) {
+        try {
+          listener(next, previous)
+        } catch (error) {
+          logger.error('Settings listener failed', { error })
+        }
+      }
+      return next
+    })
+
   return {
     get: () => current,
-    update: (patch) =>
-      enqueue(async () => {
-        const next = applyPatch(current, SettingsPatch.parse(patch))
-        if (JSON.stringify(next) === JSON.stringify(current)) return current
-        await store.write(toSettingsFile(next))
-        const previous = current
-        current = next
-        for (const listener of listeners) {
-          try {
-            listener(next, previous)
-          } catch (error) {
-            logger.error('Settings listener failed', { error })
-          }
-        }
-        return next
-      }),
+    update: (patch) => change(() => applyPatch(current, SettingsPatch.parse(patch))),
+    remember: (internal) =>
+      change(() => ({
+        ...current,
+        internal: InternalSettings.parse({ ...current.internal, ...internal })
+      })),
     subscribe: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)

@@ -9,12 +9,14 @@ import { useMiddleClickScroll } from './autoscroll'
 import { useNow } from './data'
 import { UpNextPage } from './drops/UpNextPage'
 import { useKeyboard } from './keyboard'
+import { NotesPopup } from './notes/NotesPopup'
 import { HistoryPage } from './pages/HistoryPage'
 import { LibraryPage } from './pages/LibraryPage'
 import { PriorityPage } from './pages/PriorityPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SignInPage } from './pages/SignInPage'
 import { TwitchApiPage } from './pages/TwitchApiPage'
+import { UpdateNotesPage } from './pages/UpdateNotesPage'
 import { UpdatesPage } from './pages/UpdatesPage'
 import { Players } from './Players'
 import { useHistoryKeys, useRoute, type Route } from './router'
@@ -50,6 +52,7 @@ export function NextApp(): ReactNode {
     if (!settings) return null
     if (r.page === 'settings') return <SettingsPage settings={settings} sources={sources} />
     if (r.page === 'updates') return <UpdatesPage updates={updates} />
+    if (r.page === 'updateNotes') return <UpdateNotesPage current={updates?.currentVersion} />
     if (r.page === 'twitchApi') {
       return <TwitchApiPage issues={apiIssues} settings={settings} issueId={r.issueId} />
     }
@@ -69,6 +72,7 @@ export function NextApp(): ReactNode {
         {page(route)}
       </main>
       {settings && <Players sources={sources} settings={settings} />}
+      {settings && updates && <NotesPopup settings={settings} current={updates.currentVersion} />}
     </div>
   )
 }

@@ -285,6 +285,11 @@ export function SettingsPage(props: {
               {t.checkNow}
             </a>
           </Row>
+          <Row name={strings.updateNotes.heading} note={strings.updateNotes.settingsNote}>
+            <a className={btn} href={routeHref({ page: 'updateNotes' })}>
+              {strings.updateNotes.open}
+            </a>
+          </Row>
         </section>
         <section aria-label={t.diagnostics}>
           <h2>{t.diagnostics}</h2>

@@ -1,6 +1,6 @@
 # Developer guide
 
-How to build, test and change Twitch Drop Collector. For what the app does, see the [README](../README.md) and the [website](https://kyleshrader.github.io/twitch-drop-collector/).
+How to build, test and change Stream Drop Collector. For what the app does, see the [README](../README.md) and the [website](https://kyleshrader.github.io/twitch-drop-collector/).
 
 ## Stack
 
@@ -91,7 +91,7 @@ Everything under `media/trailer/out/` is a build product and is git-ignored, inc
 
 ## Releases
 
-Bump `apps/desktop/package.json` and the version in the README's download table (its links name the version), then push a tag `v<version>`. The site's download section reads the releases from GitHub, so it needs no change. `.github/workflows/release.yml` builds the installers, signs them when the signing secrets are set, and publishes the GitHub release the updater reads. Installers can also be built locally with `yarn workspace @tdc/desktop build:win`, `build:mac` or `build:linux`.
+Bump `apps/desktop/package.json`, add the version and its release day to `apps/desktop/src/renderer/src/next/notes/versions.ts` (the app and the GitHub release both show it), update the version in the README's download table (its links name the version), then push a tag `v<version>`. The site's download section reads the releases from GitHub, so it needs no change. `.github/workflows/release.yml` builds the installers, signs them when the signing secrets are set, and publishes the GitHub release the updater reads. Installers can also be built locally with `yarn workspace @tdc/desktop build:win`, `build:mac` or `build:linux`.
 
 ## Contributing
 

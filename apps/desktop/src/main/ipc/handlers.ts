@@ -29,7 +29,7 @@ export function createInvokeHandlers(deps: {
   shell: Pick<Shell, 'openExternal' | 'openPath'>
   platform: string
   logsFolder: string
-  settings: Pick<SettingsService, 'get' | 'update'>
+  settings: Pick<SettingsService, 'get' | 'update' | 'remember'>
   auth: Pick<AuthService, 'state' | 'signIn' | 'cancelSignIn' | 'signOut'>
   miner: {
     view(): MinerView
@@ -164,6 +164,8 @@ export function createInvokeHandlers(deps: {
     },
     'updates:install': (): { installing: boolean } => ({ installing: updates.install() }),
     'updates:dismiss': (): UpdateView => updates.dismiss(),
-    'updates:skip': (): Promise<UpdateView> => updates.skip()
+    'updates:skip': (): Promise<UpdateView> => updates.skip(),
+    'updates:notesSeen': (): Promise<SettingsView> =>
+      settings.remember({ notesSeen: updates.view().currentVersion })
   }
 }

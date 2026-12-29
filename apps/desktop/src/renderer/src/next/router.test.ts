@@ -8,7 +8,8 @@ describe('Library addresses', () => {
     ['#/library/263490', { page: 'library', gameId: '263490' }],
     ['#/library/263490/drops', { page: 'library', gameId: '263490', view: 'drops' }],
     ['#/library/name%3Adrops', { page: 'library', gameId: 'name:drops' }],
-    ['#/priority', { page: 'priority' }]
+    ['#/priority', { page: 'priority' }],
+    ['#/update-notes', { page: 'updateNotes' }]
   ])('%s', (hash, route) => {
     expect(parseRoute(hash)).toEqual(route)
     expect(routeHref(route)).toBe(hash)

@@ -1,6 +1,7 @@
 // What the tray shows for a miner view: tooltip, status line, menu and badge colour. Pure, so the
 // wording and enabling rules are unit-tested; tray.ts turns it into Electron objects.
 import type { MinerView } from '@tdc/ipc-contract'
+import { APP_NAME } from '../identity'
 
 export type TrayAction = 'toggleWindow' | 'reload' | 'quit'
 export type TrayMenuItem =
@@ -15,7 +16,6 @@ export interface TrayContent {
   badge: readonly [number, number, number] | undefined
 }
 
-const APP_NAME = 'Twitch Drop Collector'
 /** Windows cuts tray tooltips at 127 characters. */
 const TOOLTIP_MAX = 127
 

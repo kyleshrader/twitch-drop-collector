@@ -3,8 +3,9 @@
 import type { ApiIssueView } from '@tdc/ipc-contract'
 import { appendFile, mkdir, rename, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { REPO_URL } from '../identity'
 
-export const ISSUES_URL = 'https://github.com/kyleshrader/twitch-drop-collector/issues/new'
+export const ISSUES_URL = `${REPO_URL}/issues/new`
 /** Browsers and GitHub cut off very long links; the body stays under this many characters. */
 export const MAX_BODY = 6000
 /** The API log is moved to twitch-api.old.log at this size, so at most twice this on disk. */

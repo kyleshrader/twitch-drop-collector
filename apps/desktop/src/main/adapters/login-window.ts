@@ -10,6 +10,7 @@ import type {
 import type { ClientProfile } from '@tdc/api'
 import type { LoginWindow } from '@tdc/core'
 import { AbortError, type Logger } from '@tdc/kernel'
+import { APP_NAME, APP_SLUG } from '../identity'
 import { SECURE_WEB_PREFERENCES } from '../policy'
 
 export const LOGIN_PARTITION = 'persist:twitch-login'
@@ -57,9 +58,14 @@ export function isLoginNavigationAllowed(url: string, web: string): boolean {
   }
 }
 
+const APP_TOKENS = new RegExp(
+  `\\s(Electron|${[APP_SLUG, APP_NAME, APP_NAME.replaceAll(' ', '')].join('|')})\\/\\S+`,
+  'gi'
+)
+
 /** Electron's default user agent without the Electron and app tokens, so Twitch sees Chrome. */
 export function browserUserAgent(fallback: string): string {
-  return fallback.replace(/\s(Electron|twitch-drop-collector|Twitch Drop Collector)\/\S+/gi, '')
+  return fallback.replace(APP_TOKENS, '')
 }
 
 const escapeHtml = (text: string): string =>

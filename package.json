@@ -1,5 +1,5 @@
 {
-  "name": "twitch-drop-collector",
+  "name": "stream-drop-collector",
   "private": true,
   "packageManager": "yarn@4.18.1",
   "workspaces": [

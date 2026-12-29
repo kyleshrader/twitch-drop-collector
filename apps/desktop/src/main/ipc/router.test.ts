@@ -31,11 +31,15 @@ function setup(overrides: Partial<InvokeHandlers> = {}): {
   const openExternal = vi.fn(async () => {})
   const handlers = {
     ...createInvokeHandlers({
-      app: { getName: () => 'Twitch Drop Collector', getVersion: () => '1.2.3' },
+      app: { getName: () => 'Stream Drop Collector', getVersion: () => '1.2.3' },
       shell: { openExternal, openPath: async () => '' },
       platform: 'win32',
       logsFolder: '/profile/logs',
-      settings: { get: () => DEFAULT_SETTINGS, update: async () => DEFAULT_SETTINGS },
+      settings: {
+        get: () => DEFAULT_SETTINGS,
+        update: async () => DEFAULT_SETTINGS,
+        remember: async () => DEFAULT_SETTINGS
+      },
       auth: {
         state: () => ({ status: 'signedOut' }),
         signIn: async () => {},
@@ -100,7 +104,7 @@ describe('invoke router', () => {
     const { route, openExternal } = setup()
     expect(await route('app:getInfo', undefined, TRUSTED)).toEqual({
       ok: true,
-      value: { name: 'Twitch Drop Collector', version: '1.2.3', platform: 'win32' }
+      value: { name: 'Stream Drop Collector', version: '1.2.3', platform: 'win32' }
     })
     expect(await route('shell:openExternal', { url: 'https://www.twitch.tv/' }, TRUSTED)).toEqual({
       ok: true,

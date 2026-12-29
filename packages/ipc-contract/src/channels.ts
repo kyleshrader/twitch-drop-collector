@@ -96,7 +96,9 @@ export const invokeChannels = {
   /** Later: hides the offer for this version until the app starts again. */
   'updates:dismiss': { input: z.undefined(), output: UpdateView },
   /** Skip this version: automatic checks stop offering it (saved in settings). */
-  'updates:skip': { input: z.undefined(), output: UpdateView }
+  'updates:skip': { input: z.undefined(), output: UpdateView },
+  /** The update notes for this version were shown; they don't open by themselves again. */
+  'updates:notesSeen': { input: z.undefined(), output: SettingsView }
 } as const satisfies Record<string, { input: z.ZodType; output: z.ZodType }>
 
 export type InvokeChannel = keyof typeof invokeChannels

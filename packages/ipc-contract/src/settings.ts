@@ -78,7 +78,12 @@ export const SettingsView = z.object({
   queue: Queue,
   /** Kick's own mining options and queue. */
   kickMining: Mining,
-  kickQueue: Queue
+  kickQueue: Queue,
+  /** The app's own notes, such as which one-time steps are done. Not for display. */
+  internal: z.object({
+    dataMigration: z.number().int().min(0),
+    notesSeen: z.string().max(100)
+  })
 })
 export type SettingsView = z.infer<typeof SettingsView>
 

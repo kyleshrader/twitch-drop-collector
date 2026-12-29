@@ -164,6 +164,17 @@ describe('settings service', () => {
     expect(service.get()).toEqual(DEFAULT_SETTINGS)
   })
 
+  it('keeps the app’s own notes apart from what a patch can set', async () => {
+    const service = await createSettingsService({ store: memoryStore(), logger: testLogger() })
+    await expect(service.update({ internal: { notesSeen: '9' } } as never)).rejects.toThrow()
+    const saved = await service.remember({ notesSeen: '1.0.0' })
+    expect(saved).toEqual({
+      ...DEFAULT_SETTINGS,
+      internal: { ...DEFAULT_SETTINGS.internal, notesSeen: '1.0.0' }
+    })
+    expect((await service.update({ general: { theme: 'dark' } })).internal).toEqual(saved.internal)
+  })
+
   it('keeps the old settings when the write fails', async () => {
     const store = memoryStore()
     store.write = async (): Promise<void> => {

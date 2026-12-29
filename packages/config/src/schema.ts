@@ -113,6 +113,16 @@ export const QueueSettings = z.object({
 })
 export type QueueSettings = z.infer<typeof QueueSettings>
 
+/** What the app remembers about itself. Kept with the settings, but not shown and not patchable. */
+export const InternalSettings = z.object({
+  /** The last one-time data move this folder has been through (0: none yet). */
+  dataMigration: z.number().int().min(0),
+  /** The last version whose update notes were shown. Empty: not known. */
+  notesSeen: z.string().max(100)
+})
+
+export type InternalSettings = z.infer<typeof InternalSettings>
+
 export const Settings = z.object({
   general: GeneralSettings,
   lists: ListSettings,
@@ -123,7 +133,8 @@ export const Settings = z.object({
   queue: QueueSettings,
   /** Kick's own mining options and queue; the sections above are Twitch's. */
   kickMining: MiningSettings,
-  kickQueue: QueueSettings
+  kickQueue: QueueSettings,
+  internal: InternalSettings
 })
 export type Settings = z.infer<typeof Settings>
 export type SettingsSection = keyof Settings
@@ -175,7 +186,8 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   queue: DEFAULT_QUEUE,
   kickMining: DEFAULT_MINING,
-  kickQueue: DEFAULT_QUEUE
+  kickQueue: DEFAULT_QUEUE,
+  internal: { dataMigration: 0, notesSeen: '' }
 }
 
 /** Which games are mined comes from `lists`, so a patch can't set it here. */

@@ -95,7 +95,7 @@ test('a changed Twitch response is logged, notified and shown with expected vs a
     const [opened = ''] = await openedUrls()
     const report = new URL(opened)
     expect(`${report.origin}${report.pathname}`).toBe(
-      'https://github.com/kyleshrader/twitch-drop-collector/issues/new'
+      'https://github.com/kyleshrader/stream-drop-collector/issues/new'
     )
     expect(report.searchParams.get('body')).toContain('user.profileImageURL')
     expect(opened).not.toMatch(/4242|e2euser/)

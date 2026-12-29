@@ -639,3 +639,18 @@ One entry per decision: date, decision, alternatives considered, reason. Newest 
 - `priorityMode` now defaults to `endingSoonest` on both platforms, so games in no group ("Not set") are collected after the priority groups. Signing in is enough to start; before, nothing was collected until a game was added to a group.
 - The starting groups are unchanged: an empty Priority, and Excluded, which is never collected. Unlinked games are still skipped.
 - A saved choice stays as it is. "Mine Not set games" in Settings turns it off.
+
+## 2026-12-28 · Stream Drop Collector: new name, app ID and data folder
+
+- The app is renamed from Twitch Drop Collector, starting with 1.0.0. Names used by the main process are in `apps/desktop/src/main/identity.ts`; a test checks them against the build configuration.
+- **App ID:** `com.github.kyleshrader.streamdropcollector`. The Windows installer finds the version it replaces by a GUID that electron-builder made from the old ID, so `nsis.guid` now names that GUID and must never change. Tried with two small apps set up the same way: the new installer closed the running old one and replaced it, shortcuts included. An upgraded install stays in its old program folder.
+- **Data folder:** always `stream-drop-collector` (`stream-drop-collector-dev` in development), set in code. Electron's default is the product name, a folder that another app of the same name uses and empties when removed.
+- **Moving the data:** the first start copies the old folder's data (`migration/data-folder.ts`) before anything opens a file. It includes `Local State`, which holds the key to the saved sign-ins on Windows, and leaves browser caches behind. The old folder isn't changed. If the old app is running, or the copy fails, the app says so and closes; the next start tries again.
+- That the move is done is a hidden setting, `internal.dataMigration`. **Alternative:** a file of its own; the settings already had a place for it.
+- The old "start at login" entry is removed, since Windows and Linux file it under the old ID and name. The Debian package replaces the old one.
+
+## 2026-12-28 · Update notes in the app
+
+- Every version has an entry in `apps/desktop/src/renderer/src/next/notes/versions.ts`. The popup, Settings → Update notes and the GitHub release all come from it, so the whole history works offline. **Alternative:** load the notes from GitHub.
+- The popup opens once, the first time the window opens after an update. If versions were skipped it shows each of them, newest first. The last version shown is a hidden setting, `internal.notesSeen`; a new install starts with its own version there, so it gets no popup. Versions before 1.0.0 didn't keep track, so coming from one shows the newest only.
+- **To release a version,** add its entry at the top with the release day. A test fails when the app's version has no entry. `scripts/release-notes.mjs` writes the GitHub text with the download links, and stops the release when the entry or its date is missing.

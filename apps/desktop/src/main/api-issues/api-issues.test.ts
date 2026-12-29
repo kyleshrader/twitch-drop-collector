@@ -228,7 +228,7 @@ describe('GitHub report', () => {
   it('opens a new issue on the app’s repository with the details filled in', () => {
     const url = new URL(reportUrl(issue, app))
     expect(`${url.origin}${url.pathname}`).toBe(
-      'https://github.com/kyleshrader/twitch-drop-collector/issues/new'
+      'https://github.com/kyleshrader/stream-drop-collector/issues/new'
     )
     expect(url.searchParams.get('title')).toMatch(/^Twitch API: Inventory: /)
     const body = url.searchParams.get('body')!
