@@ -1,7 +1,13 @@
 import type { SettingsView } from '@tdc/ipc-contract'
 import { customOrderPatch, queueOf, queuePatch, useSettingsPatch } from '../data'
 import type { Platform } from '../platform'
-import { movePiece, splitMove, toTop, type Direction, type PieceIds } from './queue-ops'
+import {
+  movePiece,
+  splitMove,
+  toTop,
+  type Direction,
+  type PieceIds
+} from '../../app/drops/queue-ops'
 import type { ShelfCampaign, Source } from './shelves'
 
 /** Collecting a campaign first, and moving it in its platform's queue. */

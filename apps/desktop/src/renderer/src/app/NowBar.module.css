@@ -1,0 +1,88 @@
+.bar {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  height: 74px;
+  flex: none;
+  background: var(--bar);
+  border-top: 1px solid var(--line);
+}
+.slide {
+  animation: up 0.16s ease-out;
+}
+@keyframes up {
+  from {
+    margin-bottom: -74px;
+  }
+}
+.half {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px 0 16px;
+  border-left: 1px solid transparent;
+}
+.half + .half {
+  border-left-color: var(--line);
+}
+.body {
+  flex: 1;
+  min-width: 0;
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.game {
+  flex: none;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-strong);
+  text-decoration: none;
+}
+.sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  min-height: 23px;
+  font-size: 13px;
+}
+.channel {
+  font-weight: 600;
+}
+.progress {
+  width: 172px;
+  flex: none;
+}
+.times {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.times span {
+  flex: 1;
+  color: var(--text-muted);
+}
+.times strong {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.pause {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+@media (max-width: 1100px) {
+  .wide {
+    display: none;
+  }
+  .progress {
+    width: 118px;
+  }
+}

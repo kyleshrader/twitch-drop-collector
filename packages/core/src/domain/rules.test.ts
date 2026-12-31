@@ -28,6 +28,7 @@ import {
   markClaimed,
   MAX_EXTRA_MINUTES,
   totalRemainingMinutes,
+  waitsForLink,
   type EarnContext
 } from './rules'
 
@@ -38,9 +39,35 @@ const ctx = (overrides: Partial<EarnContext> = {}): EarnContext => ({
 })
 
 describe('eligibility', () => {
-  it('needs a linked account for ordinary rewards', () => {
-    expect(isEligible(campaign({ linked: true }), preferences())).toBe(true)
-    expect(isEligible(campaign({ linked: false }), preferences())).toBe(false)
+  it('watches unlinked campaigns only with the setting on, and not ones found useless', () => {
+    const off = preferences({ enableUnlinked: false })
+    expect(isEligible(campaign({ linked: true }), off)).toBe(true)
+    expect(isEligible(campaign({ linked: false }), off)).toBe(false)
+    expect(isEligible(campaign({ linked: false }), preferences())).toBe(true)
+    expect(isEligible(campaign({ linked: false, stalled: true }), preferences())).toBe(false)
+  })
+
+  it('never claims for an unlinked account, whatever is watched', () => {
+    const finished = drop({ claimId: 'x', realMinutes: 60 })
+    expect(canClaimDrop(finished, campaign({ linked: false, drops: [finished] }), NOW)).toBe(false)
+  })
+
+  it('has nothing to watch for a finished drop waiting for a link, or for what is behind it', () => {
+    const drops = [
+      drop({ id: 'a', realMinutes: 60 }),
+      drop({ id: 'b', requiredMinutes: 120, preconditionIds: ['a'] }),
+      drop({ id: 'c', requiredMinutes: 90 })
+    ]
+    const unlinked = campaign({ linked: false, drops })
+    expect(drops.map((d) => waitsForLink(d, unlinked))).toEqual([true, true, false])
+    expect(drops.map((d) => canEarnDrop(d, unlinked, NOW))).toEqual([false, false, true])
+    expect(campaignRemainingMinutes(unlinked)).toBe(90)
+    const chained = campaign({ linked: false, drops: drops.slice(0, 2) })
+    expect(canEarnCampaign(chained, ctx())).toBe(false)
+    expect(canEarnCampaignWithin(chained, ctx(), hoursFromNow(1))).toBe(false)
+    expect(campaignRemainingMinutes(chained)).toBe(0)
+    // Linked, the finished drop is about to be claimed: nothing changes.
+    expect(waitsForLink(drops[0]!, campaign({ drops }))).toBe(false)
   })
 
   it('makes badge and emote campaigns depend on the setting, linked or not', () => {
@@ -92,7 +119,13 @@ describe('earning a drop', () => {
 describe('earning from a campaign on a channel', () => {
   it('needs an eligible, active campaign with an earnable drop', () => {
     expect(canEarnCampaign(campaign(), ctx())).toBe(true)
-    expect(canEarnCampaign(campaign({ linked: false }), ctx())).toBe(false)
+    expect(canEarnCampaign(campaign({ linked: false }), ctx())).toBe(true)
+    expect(
+      canEarnCampaign(
+        campaign({ linked: false }),
+        ctx({ preferences: preferences({ enableUnlinked: false }) })
+      )
+    ).toBe(false)
     expect(canEarnCampaign(campaign({ status: 'EXPIRED' }), ctx())).toBe(false)
     expect(canEarnCampaign(campaign({ startsAt: hoursFromNow(1) }), ctx())).toBe(false)
     expect(canEarnCampaign(campaign({ drops: [drop({ claimed: true })] }), ctx())).toBe(false)
@@ -138,7 +171,9 @@ describe('earning within the next hour', () => {
     const cutoff = hoursFromNow(1)
     expect(canEarnCampaignWithin(campaign({ endsAt: NOW }), ctx(), cutoff)).toBe(false)
     expect(canEarnCampaignWithin(campaign({ status: 'EXPIRED' }), ctx(), cutoff)).toBe(false)
-    expect(canEarnCampaignWithin(campaign({ linked: false }), ctx(), cutoff)).toBe(false)
+    expect(canEarnCampaignWithin(campaign({ linked: false, stalled: true }), ctx(), cutoff)).toBe(
+      false
+    )
   })
 })
 

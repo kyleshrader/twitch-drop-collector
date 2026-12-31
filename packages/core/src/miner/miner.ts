@@ -12,7 +12,13 @@ import {
 } from '@tdc/api'
 import { AbortError, createEmitter, type Clock, type Logger, type Scheduler } from '@tdc/kernel'
 import type { ChannelService } from '../channels/channel-service'
-import { canEarnCampaign, canEarnDrop, firstEarnableDrop, type EarnContext } from '../domain/rules'
+import {
+  canEarnCampaign,
+  canEarnDrop,
+  firstEarnableDrop,
+  isUnlinked,
+  type EarnContext
+} from '../domain/rules'
 import {
   activeCampaign,
   canWatch,
@@ -23,6 +29,7 @@ import {
   shouldSwitch,
   type CampaignRank
 } from '../domain/selection'
+import { createStallGuard, UNLINKED_STALL_MS } from '../domain/stall'
 import type { Campaign, Channel, Drop, Game, MiningPreferences, Stream } from '../domain/types'
 import type { InventoryService } from '../inventory/inventory-service'
 import type { WatchService } from '../watch/watch-service'
@@ -115,6 +122,9 @@ export function createMiner(deps: {
   let wanted: readonly Game[] = []
   let selectedId: string | undefined
   let lastProgressAt = 0
+  const stall = createStallGuard()
+  /** The campaign seen being watched at the last progress check, and when. */
+  let looked: { id: string; at: number } | undefined
   let running: AbortController | undefined
   let maintenance: AbortController | undefined
   const pendingOnline = new Map<string, AbortController>()
@@ -253,20 +263,28 @@ export function createMiner(deps: {
   }
 
   const gamesUpdate = async (): Promise<void> => {
+    // Stopping cuts a task off between its steps: a paused miner asks and picks nothing more.
+    const signal = running?.signal
+    if (!signal) return
     const campaigns = inventory.campaigns()
     wanted = selectWantedGames(campaigns, deps.preferences(), clock.now())
     const queueRank = rank()
     if (queueRank) wanted = orderWantedByQueue(wanted, campaigns, queueRank)
-    await channels.refresh({ campaigns, wanted, ctx: ctx() }, running?.signal)
+    await channels.refresh({ campaigns, wanted, ctx: ctx() }, signal)
+    if (signal.aborted) return
     syncChannelTopics()
     switchChannel()
     scheduleMaintenance()
   }
 
   const reloadTask = async (): Promise<void> => {
+    const signal = running?.signal
+    if (!signal) return
     setStatus('loading')
-    await inventory.refresh(running?.signal)
-    for (const drop of await inventory.claimAll(running?.signal)) announceClaim(drop.id)
+    await inventory.refresh(signal)
+    if (signal.aborted) return
+    for (const drop of await inventory.claimAll(signal)) announceClaim(drop.id)
+    if (signal.aborted) return
     await gamesUpdate()
   }
 
@@ -411,8 +429,44 @@ export function createMiner(deps: {
     })
   }
 
+  /** Counts the watching since the last check towards the stall guard. */
+  const countStall = (channel: Channel): void => {
+    const now = clock.now().getTime()
+    const campaign = activeCampaign(channel, inventory.campaigns(), wanted, ctx(), rank())
+    if (!campaign) {
+      looked = undefined
+      return
+    }
+    // A long gap isn't watching.
+    const ms = looked?.id === campaign.id ? Math.min(now - looked.at, timing.progressStaleMs) : 0
+    looked = { id: campaign.id, at: now }
+    if (stall.watched(campaign, ms)) enqueue('stall check', () => confirmStall(campaign.id))
+  }
+
+  /**
+   * Twitch may count watching without saying so live, so the inventory is read before giving an
+   * unlinked campaign up.
+   */
+  const confirmStall = async (campaignId: string): Promise<void> => {
+    const signal = running?.signal
+    if (!signal) return
+    await inventory.refresh(signal)
+    if (signal.aborted) return
+    const campaign = inventory.campaigns().find((c) => c.id === campaignId)
+    if (campaign && !campaign.stalled && stall.watched(campaign, 0)) {
+      stall.forget(campaignId)
+      inventory.markStalled(campaignId)
+      logger.warn('No progress on an unlinked campaign; leaving it for this run', {
+        game: campaign.game.name,
+        campaign: campaign.name
+      })
+    }
+    await gamesUpdate()
+  }
+
   /** ~15s after each watch: if Twitch has gone quiet, ask it, else estimate a minute. */
   const onProgressCheck = (channel: Channel): void => {
+    countStall(channel)
     if (clock.now().getTime() - lastProgressAt < timing.progressStaleMs) return
     enqueue('progress check', async () => {
       const { currentUser } = await deps.gql.request(
@@ -437,7 +491,10 @@ export function createMiner(deps: {
       const { reachedCap } = inventory.bumpEstimatedMinutes(campaign.id, ctx(), channel)
       lastProgressAt = clock.now().getTime()
       logger.debug('No progress from Twitch; estimated a minute', { campaign: campaign.name })
-      if (reachedCap) {
+      // The estimates running out is the same silence the stall guard waits for.
+      if (reachedCap && isUnlinked(campaign) && stall.watched(campaign, UNLINKED_STALL_MS)) {
+        await confirmStall(campaign.id)
+      } else if (reachedCap) {
         logger.warn('Twitch stopped reporting progress for too long; switching', {
           channel: channel.login
         })
@@ -461,6 +518,7 @@ export function createMiner(deps: {
         watch.onProgressCheck(onProgressCheck),
         watch.onTick((tick) => {
           if (tick.ok) return
+          looked = undefined // a failed watch doesn't count
           enqueue('watch failed', async () => {
             await channels.updateStream(tick.channel.id, running?.signal)
             channelUpdated(tick.channel.id)
@@ -476,6 +534,7 @@ export function createMiner(deps: {
       if (!running) return
       running.abort()
       running = undefined
+      looked = undefined
       maintenance?.abort()
       for (const control of pendingOnline.values()) control.abort()
       pendingOnline.clear()

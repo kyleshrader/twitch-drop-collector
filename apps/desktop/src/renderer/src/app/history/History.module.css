@@ -1,0 +1,343 @@
+/* The History page (the design's App-History). */
+.page {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 14px 28px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.row {
+  display: flex;
+  align-items: center;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.cut {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.muted {
+  color: var(--text-muted);
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.strong {
+  color: var(--text-strong);
+}
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  transition: border-color 0.12s;
+}
+.card:hover {
+  border-color: var(--line-strong);
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+}
+.totals {
+  flex: 1 1 270px;
+  padding: 8px 18px;
+  border-right: 1px solid var(--line);
+}
+.total {
+  gap: 10px;
+  height: 41px;
+}
+.figure {
+  font-size: 19px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.chart {
+  flex: 999 1 560px;
+  min-width: 0;
+  padding: 12px 18px 8px;
+}
+.tip {
+  gap: 14px;
+  height: 22px;
+  font-size: 13px;
+}
+.tipDay {
+  font-weight: 600;
+}
+.tipValue {
+  gap: 6px;
+}
+.bars {
+  display: flex;
+  align-items: stretch;
+  height: 122px;
+  margin-top: 4px;
+}
+.bar {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+}
+button.bar {
+  cursor: default;
+}
+.bar.on {
+  background: var(--control-hover);
+}
+.up,
+.down {
+  flex: 1;
+  width: 100%;
+  max-width: 46px;
+}
+.up {
+  display: flex;
+  align-items: flex-end;
+}
+.fill {
+  display: block;
+  width: 100%;
+  transition: height 0.25s;
+}
+.up > .fill {
+  border-radius: 3px 3px 0 0;
+  background: var(--twitch-bar);
+}
+.down > .fill {
+  border-radius: 0 0 3px 3px;
+  background: var(--kick-bar);
+}
+.zero {
+  height: 1px;
+  width: 100%;
+  margin: 1px 0;
+  background: var(--line-strong);
+}
+.axis {
+  height: 20px;
+  font-size: 12px;
+}
+.tick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  white-space: nowrap;
+  overflow: visible;
+}
+.tick > span {
+  width: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 220px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--card);
+  color: var(--text-muted);
+}
+.search:focus-within {
+  border-color: var(--accent);
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--text-strong);
+  font-size: 13px;
+  outline: 0;
+}
+.search input::placeholder {
+  color: var(--text-muted);
+}
+.search input:focus-visible {
+  outline: 0;
+}
+
+.columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 22px;
+  align-items: flex-start;
+}
+.list {
+  flex: 999 1 560px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+/* Days off screen aren't laid out, so thousands of entries scroll smoothly. */
+.day {
+  content-visibility: auto;
+}
+.dayHead {
+  gap: 8px;
+  height: 24px;
+  margin-bottom: 5px;
+}
+.dayHead h2 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.small {
+  font-size: 13px;
+}
+.entries {
+  overflow: hidden;
+}
+.entry {
+  gap: 12px;
+  height: 48px;
+  padding: 0 14px 0 8px;
+  border-top: 1px solid var(--line);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 48px;
+}
+.entry:first-child {
+  border-top-color: transparent;
+}
+.mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: var(--sunken);
+}
+.good {
+  color: var(--success);
+}
+.accent {
+  color: var(--accent-text);
+}
+.error {
+  color: var(--error);
+}
+.quiet {
+  color: var(--text-muted);
+}
+.name {
+  font-weight: 600;
+  line-height: 19px;
+  color: var(--text-strong);
+}
+.sub {
+  gap: 6px;
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--text-muted);
+}
+.time {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.line {
+  padding: 24px 0;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.games {
+  flex: 1 1 350px;
+}
+.gamesHead {
+  height: 24px;
+  margin-bottom: 5px;
+}
+.gamesHead h2 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.gameList {
+  padding: 5px 14px 9px;
+}
+.game {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 50px;
+  text-decoration: none;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 50px;
+}
+.gameTop {
+  gap: 6px;
+  font-size: 13px;
+}
+.side {
+  width: 62px;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+.side.right {
+  text-align: right;
+}
+.gameName {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.gameBars {
+  display: flex;
+  gap: 2px;
+  height: 7px;
+  margin-top: 5px;
+}
+.track {
+  display: flex;
+  flex: 1;
+  height: 100%;
+  background: var(--track);
+  overflow: hidden;
+  border-radius: 0 4px 4px 0;
+}
+.track:first-child {
+  justify-content: flex-end;
+  border-radius: 4px 0 0 4px;
+}
+.track > span {
+  height: 100%;
+  background: var(--kick-bar);
+  transition: width 0.25s;
+}
+.track:first-child > span {
+  background: var(--twitch-bar);
+}
+.noGames {
+  padding: 12px 0 8px;
+  color: var(--text-muted);
+}

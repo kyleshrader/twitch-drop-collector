@@ -595,10 +595,10 @@ export function writeDemoData(dir: string, theme: 'dark' | 'light'): void {
   writeFileSync(
     join(dir, 'settings.json'),
     JSON.stringify({
-      version: 2,
+      version: 3,
       settings: {
         general: { theme, trayNotifications: false },
-        lists: { groups: GROUPS, exclude: EXCLUDED, onlyOn: [] },
+        lists: { groups: GROUPS, exclude: EXCLUDED, added: [], skipOn: [] },
         internal: { dataMigration: 1, notesSeen: '1.0.0' }
       }
     })

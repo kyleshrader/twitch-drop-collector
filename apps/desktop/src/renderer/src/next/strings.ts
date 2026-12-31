@@ -116,16 +116,30 @@ export const strings = {
     newInCustomOptions: { byTimeRemaining: 'By time remaining', end: 'At the bottom' },
     reset: (sort: string): string => `Reset to ${sort}`,
     empty: 'Nothing queued.',
+    view: 'View',
+    views: { list: 'List', timeline: 'Timeline' },
+    timeline: {
+      range: 'Time range',
+      ranges: { '8h': '8 hours', '24h': '24 hours', week: 'Week' },
+      summary: (drops: number, range: '8h' | '24h' | 'week'): string =>
+        `${plural(drops, 'drop', 'drops')} in the next ${{ '8h': '8 hours', '24h': '24 hours', week: '7 days' }[range]}`,
+      now: 'Now',
+      paused: 'Paused',
+      later: (games: number): string => `${plural(games, 'more game', 'more games')} after this`,
+      campaigns: (n: number): string => plural(n, 'campaign', 'campaigns'),
+      until: (time: string): string => `Until ${time}`,
+      tooSoon: (time: string, by: string): string => `Ends ${time}, ${by} too soon`,
+      span: (game: string, from: string | undefined, to: string): string =>
+        from ? `${game}, ${from} to ${to}` : `${game}, until ${to}`,
+      drop: (names: readonly string[], time: string): string => `${names.join(', ')}, ${time}`
+    },
+    now: 'Collecting now',
+    notLinked: 'Not linked',
+    notLinkedNote: 'Link a game’s account and its campaigns join your queue.',
     waiting: 'Waiting',
     onPlatform: (platform: string): string => `On ${platform}`,
     mineNotSet: 'Collect these too',
     lines: {
-      current: 'collecting now',
-      queued: 'queued',
-      wontFinish: 'won’t finish',
-      notLinked: 'not linked',
-      badgesOff: 'badges are off',
-      in: (minutes: number): string => (minutes < 1 ? 'next' : `in ${duration(minutes)}`),
       drops: (n: number): string => plural(n, 'drop', 'drops')
     },
     campaignActions: (campaign: string): string => `Actions for ${campaign}`,
@@ -147,7 +161,8 @@ export const strings = {
     notMined: {
       notLinked: 'Link your account to collect',
       badgesOff: 'Badge and emote campaigns are off',
-      priorityOnly: 'Not in a priority group'
+      priorityOnly: 'Not in a priority group',
+      noProgress: 'Watching didn’t count'
     },
     linkAccount: 'Link account',
     wontFinish: (need: number, endsIn: number): string =>
@@ -162,6 +177,8 @@ export const strings = {
     hide: (campaign: string): string => `Hide the drops in ${campaign}`,
     label: (campaign: string): string => `Drops in ${campaign}`,
     empty: 'No drops.',
+    showAll: (n: number): string => `Show all ${n} drops`,
+    showFewer: 'Show fewer',
     minutes: (have: number, need: number): string => `${have} / ${need} min`,
     needs: (minutes: number): string => duration(minutes),
     status: {
@@ -216,6 +233,12 @@ export const strings = {
       neverClaimed: 'Nothing claimed yet'
     },
     search: 'Search games',
+    list: 'Games',
+    allGames: 'All games',
+    now: 'Now',
+    showAll: (n: number): string => `Show all ${n}`,
+    expandGroup: (name: string): string => `Expand ${name}`,
+    collapseGroup: (name: string): string => `Collapse ${name}`,
     onTwitch: 'On Twitch',
     onTwitchNote: 'Games without active drops',
     searching: 'Searching Twitch…',
@@ -257,7 +280,6 @@ export const strings = {
       starts: (when: string): string => `Starts ${when}`,
       none: 'None active'
     },
-    back: 'Library',
     claimed: (done: number, total: number): string =>
       total === 0 ? 'No drops yet' : `${done} of ${plural(total, 'drop', 'drops')} claimed`,
     past: 'Past campaigns',
@@ -434,6 +456,7 @@ export const strings = {
       library: 'Library & app'
     },
     search: 'Search games, rewards and channels',
+    searchShort: 'Search history',
     totals: 'Totals',
     stats: {
       drops: 'Drops claimed',
@@ -444,6 +467,11 @@ export const strings = {
     /** Whole hours, for the narrow totals. */
     hours: (minutes: number): string =>
       minutes < 60 ? `${Math.floor(minutes)} min` : `${Math.round(minutes / 60)} h`,
+    /** Under a game's bar: "9 h · 5 drops". */
+    gameNumbers: (minutes: number, drops: number): string => {
+      const time = minutes < 60 ? `${Math.floor(minutes)} min` : `${Math.round(minutes / 60)} h`
+      return drops > 0 ? `${time} · ${plural(drops, 'drop', 'drops')}` : time
+    },
     today: 'Today',
     yesterday: 'Yesterday',
     watched: (minutes: number): string => `Watched for ${duration(minutes)}`,
@@ -562,9 +590,9 @@ export const strings = {
           ? `All ${total} requests passed.`
           : `${passed} of ${total} requests passed.`,
     openFolder: 'Open the log folder',
-    pause: 'Pause all activity',
+    pause: 'Pause watching and claiming',
     resume: 'Resume',
-    pausedNote: 'All activity is paused.',
+    pausedNote: 'Watching and claiming are paused.',
     dismiss: 'Dismiss',
     dismissAll: 'Dismiss all',
     report: 'Report on GitHub',

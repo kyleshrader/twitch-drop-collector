@@ -31,8 +31,9 @@ for (const theme of ['dark', 'light'] as const) {
     }
     try {
       await go('#/drops')
-      await ui.getByRole('main').getByRole('button', { name: 'Overwatch' }).first().click()
       await shot(page, name('drops'))
+      await ui.getByRole('button', { name: 'Timeline' }).click()
+      await shot(page, name('timeline'))
       await go('#/library')
       await shot(page, name('library'))
       await go('#/priority')

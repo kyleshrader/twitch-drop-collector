@@ -10,9 +10,14 @@ import type {
   CampaignView,
   CollectedDropView,
   GameSearchResult,
+  GamePlatforms,
+  ItemView,
   HistoryView,
   MinerView,
+  MiniPlayerView,
+  SaveItemSheetInput,
   SettingsView,
+  SteamView,
   UpdateView
 } from '@tdc/ipc-contract'
 import type { ApiHealth } from '../api-issues/api-health'
@@ -21,11 +26,15 @@ import { demoIssue } from '../api-issues/demo'
 import { reportUrl } from '../api-issues/report'
 import type { ApiCallOutcome } from '../miner/runtime'
 import { isSafeExternalUrl } from '../policy'
+import type { MiniPlayer } from '../shell/mini-player'
+import type { GamePlatformsService } from '../steam/game-platforms'
+import type { SteamConnect } from '../steam/connect'
+import type { SteamLibrary } from '../steam/steam-library'
 import type { Updater } from '../updates/updater'
 import type { InvokeHandlers } from './router'
 
 export function createInvokeHandlers(deps: {
-  app: Pick<App, 'getName' | 'getVersion'>
+  app: Pick<App, 'getName' | 'getVersion' | 'quit'>
   shell: Pick<Shell, 'openExternal' | 'openPath'>
   platform: string
   logsFolder: string
@@ -48,10 +57,21 @@ export function createInvokeHandlers(deps: {
     open(): void
     view(): MinerView
     selectChannel(channelId: string | undefined): void
+    searchGames(query: string): Promise<GameSearchResult[]>
     history(): HistoryView
     pastCampaigns(): CampaignView[]
     collected(): CollectedDropView[]
   }
+  steam: Pick<SteamLibrary, 'view'>
+  steamConnect: Pick<SteamConnect, 'connect' | 'checkAgain' | 'cancel' | 'disconnect'>
+  gamePlatforms: Pick<GamePlatformsService, 'find'>
+  itemViews: {
+    list(): ItemView[]
+    saveSheet(input: SaveItemSheetInput): Promise<boolean>
+  }
+  miniPlayer: Pick<MiniPlayer, 'view' | 'toggle' | 'close' | 'change' | 'resize' | 'drag'>
+  /** Shows the main window (opening it if needed) on the Drops page. */
+  openFullWindow: () => void
   apiIssues: Pick<ApiIssueLog, 'view' | 'get' | 'dismiss' | 'report'>
   apiHealth: Pick<ApiHealth, 'view'>
   /** Redacts what Test calls show (api-issues/redact.ts). */
@@ -59,8 +79,14 @@ export function createInvokeHandlers(deps: {
   updates: Pick<Updater, 'view' | 'check' | 'download' | 'install' | 'dismiss' | 'skip'>
 }): InvokeHandlers {
   const { app, shell, platform, settings, auth, miner, kick, updates, apiIssues } = deps
+  const { miniPlayer } = deps
   return {
     'app:getInfo': (): AppInfo => ({ name: app.getName(), version: app.getVersion(), platform }),
+    'app:quit': (): { quitting: true } => {
+      // After the reply has gone out.
+      setImmediate(() => app.quit())
+      return { quitting: true }
+    },
     // A fixed folder chosen by main; the renderer can't name a path.
     'app:openLogsFolder': async (): Promise<{ opened: boolean }> => ({
       opened: (await shell.openPath(deps.logsFolder)) === ''
@@ -127,6 +153,10 @@ export function createInvokeHandlers(deps: {
       apiIssues.report(demoIssue())
       return apiIssues.view()
     },
+    'itemViews:get': (): ItemView[] => deps.itemViews.list(),
+    'itemViews:saveSheet': async (input): Promise<{ saved: boolean }> => ({
+      saved: await deps.itemViews.saveSheet(input)
+    }),
     'history:get': (): HistoryView => miner.history(),
     'library:pastCampaigns': (): CampaignView[] => miner.pastCampaigns(),
     'library:collected': (): CollectedDropView[] => miner.collected(),
@@ -152,9 +182,26 @@ export function createInvokeHandlers(deps: {
       kick.selectChannel(channelId)
       return { queued: true }
     },
+    'kick:searchGames': ({ query }): Promise<GameSearchResult[]> => kick.searchGames(query),
     'kick:history': (): HistoryView => kick.history(),
     'kick:pastCampaigns': (): CampaignView[] => kick.pastCampaigns(),
     'kick:collected': (): CollectedDropView[] => kick.collected(),
+    'steam:get': (): SteamView => deps.steam.view(),
+    'steam:platforms': ({ games }): Promise<GamePlatforms[]> => deps.gamePlatforms.find(games),
+    'steam:disconnect': (): Promise<SteamView> => deps.steamConnect.disconnect(),
+    // These return once under way; progress arrives as steam:state events.
+    'steam:connect': async (): Promise<SteamView> => {
+      await deps.steamConnect.connect()
+      return deps.steam.view()
+    },
+    'steam:checkAgain': async (): Promise<SteamView> => {
+      await deps.steamConnect.checkAgain()
+      return deps.steam.view()
+    },
+    'steam:cancel': (): SteamView => {
+      deps.steamConnect.cancel()
+      return deps.steam.view()
+    },
     'updates:getState': (): UpdateView => updates.view(),
     'updates:check': (): Promise<UpdateView> => updates.check({ manual: true }),
     // Returns once the download starts; progress and the ready state arrive as events.
@@ -166,6 +213,24 @@ export function createInvokeHandlers(deps: {
     'updates:dismiss': (): UpdateView => updates.dismiss(),
     'updates:skip': (): Promise<UpdateView> => updates.skip(),
     'updates:notesSeen': (): Promise<SettingsView> =>
-      settings.remember({ notesSeen: updates.view().currentVersion })
+      settings.remember({ notesSeen: updates.view().currentVersion }),
+    'miniPlayer:getState': (): MiniPlayerView => miniPlayer.view(),
+    'miniPlayer:toggle': (): MiniPlayerView => miniPlayer.toggle(),
+    'miniPlayer:close': (): { closing: true } => {
+      // After the reply has gone out.
+      setImmediate(() => miniPlayer.close())
+      return { closing: true }
+    },
+    'miniPlayer:change': (patch): MiniPlayerView => miniPlayer.change(patch),
+    'miniPlayer:resize': ({ height }): { resized: boolean } => ({
+      resized: miniPlayer.resize(height)
+    }),
+    'miniPlayer:drag': ({ dragging }): { dragging: boolean } => ({
+      dragging: miniPlayer.drag(dragging)
+    }),
+    'miniPlayer:openFullWindow': (): { opened: true } => {
+      deps.openFullWindow()
+      return { opened: true }
+    }
   }
 }

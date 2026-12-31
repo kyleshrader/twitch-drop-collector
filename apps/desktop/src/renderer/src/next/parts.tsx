@@ -1,6 +1,14 @@
 // Small shared pieces of the new UI: box art, popovers, the list control.
 import { imageSrc } from '@tdc/ipc-contract'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode
+} from 'react'
 import { huesOf } from './art'
 import { MAX_HEIGHT, placePopover, type Placement } from './placement'
 import { icons } from './icons'
@@ -22,6 +30,7 @@ const {
   popWrapFill,
   segmented,
   platformName,
+  select,
   platformTwitch,
   platformKick,
   sectionToggle,
@@ -206,6 +215,31 @@ export function PlatformName(props: { platform: Platform }): ReactNode {
     <span className={`${platformName} ${platform === 'kick' ? platformKick : platformTwitch}`}>
       <i aria-hidden="true" />
       {PLATFORM_INFO[platform].name}
+    </span>
+  )
+}
+
+/** Just the marks of some platforms, for a compact row. */
+export function PlatformMarks(props: { platforms: readonly Platform[] }): ReactNode {
+  return props.platforms.map((p) => (
+    <span
+      key={p}
+      role="img"
+      aria-label={PLATFORM_INFO[p].name}
+      className={`${platformName} ${p === 'kick' ? platformKick : platformTwitch}`}
+    >
+      <i />
+    </span>
+  ))
+}
+
+/** A dropdown of plain choices, with the app's own arrow. */
+export function Select(props: ComponentProps<'select'>): ReactNode {
+  const Arrow = icons.down
+  return (
+    <span className={select}>
+      <select {...props} />
+      <Arrow aria-hidden="true" />
     </span>
   )
 }

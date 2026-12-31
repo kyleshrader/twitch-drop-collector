@@ -12,8 +12,16 @@ import {
 import { AuthStateView, SignInMethod } from './auth'
 import { GameSearchResult, SearchGamesInput } from './games'
 import { HistoryView } from './history'
+import { ItemViewList, SaveItemSheetInput } from './item-views'
+import {
+  MiniPlayerChangeInput,
+  MiniPlayerDragInput,
+  MiniPlayerHeightInput,
+  MiniPlayerView
+} from './mini-player'
 import { CampaignView, CollectedDropView, MinerView, SelectChannelInput } from './miner'
 import { SettingsPatchInput, SettingsView } from './settings'
+import { GamePlatforms, SteamPlatformsInput, SteamView } from './steam'
 import { UpdateView } from './updates'
 
 export const AppInfo = z.object({
@@ -32,6 +40,8 @@ export const invokeChannels = {
   'app:getInfo': { input: z.undefined(), output: AppInfo },
   /** Opens the folder with the log files (and crash dumps, when on) in the file manager. */
   'app:openLogsFolder': { input: z.undefined(), output: z.object({ opened: z.boolean() }) },
+  /** Quits the app, as the tray menu’s Quit does. */
+  'app:quit': { input: z.undefined(), output: z.object({ quitting: z.literal(true) }) },
   'shell:openExternal': { input: OpenExternalInput, output: z.object({ opened: z.boolean() }) },
   'settings:get': { input: z.undefined(), output: SettingsView },
   'settings:update': { input: SettingsPatchInput, output: SettingsView },
@@ -69,6 +79,10 @@ export const invokeChannels = {
   'library:pastCampaigns': { input: z.undefined(), output: z.array(CampaignView) },
   /** Every claimed drop, for the Library's gallery. */
   'library:collected': { input: z.undefined(), output: z.array(CollectedDropView) },
+  /** The turning clip and sheets for each drop picture that has them. */
+  'itemViews:get': { input: z.undefined(), output: ItemViewList },
+  /** A sheet the renderer made from a saved clip, for main to keep. */
+  'itemViews:saveSheet': { input: SaveItemSheetInput, output: z.object({ saved: z.boolean() }) },
   /** The History page's timeline, from the local database. */
   'history:get': { input: z.undefined(), output: HistoryView },
   /** Kick, beside Twitch: the same views, from its own session, miner and database. */
@@ -83,9 +97,22 @@ export const invokeChannels = {
     input: SelectChannelInput,
     output: z.object({ queued: z.literal(true) })
   },
+  /** Kick categories whose name matches, best match first. Works signed out. */
+  'kick:searchGames': { input: SearchGamesInput, output: z.array(GameSearchResult) },
   'kick:pastCampaigns': { input: z.undefined(), output: z.array(CampaignView) },
   'kick:collected': { input: z.undefined(), output: z.array(CollectedDropView) },
   'kick:history': { input: z.undefined(), output: HistoryView },
+  /** The saved Steam account and its games. */
+  'steam:get': { input: z.undefined(), output: SteamView },
+  /** Which platforms have a category for each game. */
+  'steam:platforms': { input: SteamPlatformsInput, output: z.array(GamePlatforms) },
+  /** Forgets the account and its games; games already in the library stay. */
+  'steam:disconnect': { input: z.undefined(), output: SteamView },
+  /** Signs in to Steam in the user's browser; progress shows up in steam:get's `connecting`. */
+  'steam:connect': { input: z.undefined(), output: SteamView },
+  /** Reads the games again after they were made public, signing in again if that's needed. */
+  'steam:checkAgain': { input: z.undefined(), output: SteamView },
+  'steam:cancel': { input: z.undefined(), output: SteamView },
   'updates:getState': { input: z.undefined(), output: UpdateView },
   /** Checks now, whatever the update mode; offers a skipped version too. */
   'updates:check': { input: z.undefined(), output: UpdateView },
@@ -98,7 +125,23 @@ export const invokeChannels = {
   /** Skip this version: automatic checks stop offering it (saved in settings). */
   'updates:skip': { input: z.undefined(), output: UpdateView },
   /** The update notes for this version were shown; they don't open by themselves again. */
-  'updates:notesSeen': { input: z.undefined(), output: SettingsView }
+  'updates:notesSeen': { input: z.undefined(), output: SettingsView },
+  'miniPlayer:getState': { input: z.undefined(), output: MiniPlayerView },
+  /** Opens the mini player, or closes it when it's open. */
+  'miniPlayer:toggle': { input: z.undefined(), output: MiniPlayerView },
+  'miniPlayer:close': { input: z.undefined(), output: z.object({ closing: z.literal(true) }) },
+  /** Its size (standard or smallest) and keep on top. */
+  'miniPlayer:change': { input: MiniPlayerChangeInput, output: MiniPlayerView },
+  'miniPlayer:resize': {
+    input: MiniPlayerHeightInput,
+    output: z.object({ resized: z.boolean() })
+  },
+  'miniPlayer:drag': { input: MiniPlayerDragInput, output: z.object({ dragging: z.boolean() }) },
+  /** Shows the main window on the Drops page. */
+  'miniPlayer:openFullWindow': {
+    input: z.undefined(),
+    output: z.object({ opened: z.literal(true) })
+  }
 } as const satisfies Record<string, { input: z.ZodType; output: z.ZodType }>
 
 export type InvokeChannel = keyof typeof invokeChannels

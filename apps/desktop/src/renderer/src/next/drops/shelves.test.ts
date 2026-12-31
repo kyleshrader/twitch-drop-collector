@@ -1,7 +1,7 @@
 import type { CampaignView, MinerView, QueueEntryView } from '@tdc/ipc-contract'
 import { describe, expect, it } from 'vitest'
 import type { Platform } from '../platform'
-import { linesOf, shelvesOf, type Source } from './shelves'
+import { shelvesOf, type Source } from './shelves'
 
 const campaign = (id: string, game: string, more: Partial<CampaignView> = {}): CampaignView => ({
   id,
@@ -81,18 +81,14 @@ describe('Up next shelves', () => {
     [campaign('k1', 'GTA'), campaign('k2', 'Arc Raiders')],
     [entry('k1', { startsInMinutes: 80 }), entry('k2', { startsInMinutes: 500 })]
   )
-  const signedIn = (): boolean => true
 
-  it('has one tile per game, soonest first, and what isn’t collected apart', () => {
+  it('has one row per game, soonest first, and what isn’t collected apart', () => {
     const shelves = shelvesOf([twitch, kick])
     expect(names(shelves.next)).toEqual(['GTA', 'ARC Raiders'])
     expect(names(shelves.notSet)).toEqual(['Albion'])
-    expect(names(shelves.waiting)).toEqual(['Hunt', 'League'])
+    expect(names(shelves.notLinked)).toEqual(['Hunt'])
+    expect(names(shelves.waiting)).toEqual(['League'])
     expect(shelves.browse).toEqual([])
-    expect(linesOf(shelves.next[1]!, signedIn)).toEqual([
-      { platform: 'twitch', state: { kind: 'in', minutes: 145 } },
-      { platform: 'kick', state: { kind: 'in', minutes: 500 } }
-    ])
   })
 
   it('keeps the queue’s own order for one platform', () => {
@@ -126,6 +122,5 @@ describe('Up next shelves', () => {
       ['x', true],
       ['y', false]
     ])
-    expect(linesOf(rust!, signedIn)[0]?.state).toEqual({ kind: 'wontFinish' })
   })
 })

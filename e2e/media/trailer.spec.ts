@@ -26,7 +26,6 @@ test('trailer scenes', async () => {
   try {
     // 1 · Twitch and Kick at the same time: both players, and Twitch's channels.
     await go('#/drops')
-    await main.getByRole('button', { name: 'Overwatch' }).first().click()
     await hold(page, 600)
     await record(stage, '1-both', async () => {
       const players = ui.getByRole('contentinfo')
@@ -52,8 +51,9 @@ test('trailer scenes', async () => {
       // One platform's queue at a time can be dragged into order.
       await press(page, main.getByRole('button', { name: 'Twitch', exact: true }), 350)
       await hold(page, 350)
-      const tiles = main.getByTestId('shelf-tile')
-      await drag(page, tiles.nth(7), tiles.nth(1))
+      const rows = main.getByTestId('queue-game')
+      await scrollBy(page, 260, 700)
+      await drag(page, rows.nth(3), rows.nth(1))
       await hold(page, 1700)
     })
 

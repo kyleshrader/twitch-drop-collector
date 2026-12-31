@@ -324,7 +324,7 @@ function TestCalls(props: { onIssues: (view: ApiIssuesView) => void }): ReactNod
   )
 }
 
-/** Pause all activity / Resume: the same pause as the Drops page's, which stops all Twitch traffic. */
+/** Pause / Resume: the Drops page's pause. Campaigns are still checked now and then. */
 function PauseToggle(props: { settings: SettingsView }): ReactNode {
   const { save, saving } = useSettingsPatch()
   const onChange = (paused: boolean): void => save({ queue: { paused } })

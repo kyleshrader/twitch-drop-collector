@@ -5,6 +5,7 @@ import {
   canEarnCampaign,
   canEarnCampaignWithin,
   isSpecialGame,
+  isUnlinked,
   type EarnContext
 } from './rules'
 import type { Campaign, Channel, Game, MiningPreferences } from './types'
@@ -25,9 +26,11 @@ export function selectWantedGames(
   const { priority, exclude, priorityMode } = preferences
   const ctx: EarnContext = { now, preferences }
   const cutoff = later(now, PLANNING_HORIZON_MS)
+  // Off the priority list, unlinked campaigns come after the rest.
   const rank = (c: Campaign): number => {
     const index = priority.indexOf(c.game.name)
-    return index === -1 ? Number.POSITIVE_INFINITY : index
+    if (index !== -1) return index
+    return priority.length + (isUnlinked(c) ? 1 : 0)
   }
 
   const sorted = [...campaigns]

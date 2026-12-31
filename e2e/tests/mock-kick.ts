@@ -21,6 +21,8 @@ export interface MockKick {
 
 const day = (n: number): string => new Date(Date.now() + n * 86_400_000).toISOString()
 const RUST = { id: 13, name: 'Rust', slug: 'rust', image_url: null as string | null }
+/** Categories without campaigns, for searches. */
+const KICK_GAMES = [{ id: 1773, name: 'Guild Quest', slug: 'guild-quest' }]
 const CAMPAIGNS = [
   {
     id: 'KRUST',
@@ -98,6 +100,14 @@ export async function startMockKick(
       return response.end()
     }
     if (url.pathname === '/api/v1/drops/campaigns') return json({ data: [...CAMPAIGNS, ...more] })
+    if (url.pathname === '/api/search') {
+      const word = (url.searchParams.get('searched_word') ?? '').toLowerCase()
+      if (word.length < 3) return json({ message: 'Too short' }, 400)
+      const categories = [RUST, ...KICK_GAMES]
+        .filter((c) => c.name.toLowerCase().includes(word))
+        .map(({ id, name, slug }) => ({ id, name, slug, viewers: 0, banner: null }))
+      return json({ channels: [], categories, livestreams: { tags: [] } })
+    }
     if (url.pathname === '/api/v1/livestreams') {
       const wanted = more.some((c) => url.search.includes(String(c.category.id)))
       if (wanted) return json({ data: { livestreams: [], pagination: {} } })

@@ -1,4 +1,4 @@
-// The Up next page's shelves: both platforms' queues as one wall of games. Pure, so it's tested
+// The Up next page's shelves: both platforms' queues as one list of games. Pure, so it's tested
 // apart from the page.
 import {
   gameKey,
@@ -39,7 +39,9 @@ export interface Shelves {
   next: ShelfGame[]
   /** Not mined because only games in a group are. */
   notSet: ShelfGame[]
-  /** Not linked, badge campaigns while those are off, and campaigns that haven't started. */
+  /** Collected once the game account is linked. */
+  notLinked: ShelfGame[]
+  /** Badge campaigns while those are off, and campaigns that haven't started. */
   waiting: ShelfGame[]
   /** Public campaigns of a platform the user isn't signed in to. */
   browse: { platform: Platform; games: ShelfGame[] }[]
@@ -117,52 +119,17 @@ export function shelvesOf(
   if (mining.length > 1) next.sort((a, b) => startOf(a) - startOf(b) || 0)
   const rest = games.filter((g) => !next.includes(g))
   const notSet = rest.filter((g) => some(g, (e) => e.notMined === 'priorityOnly'))
+  const notLinked = rest.filter(
+    (g) => !notSet.includes(g) && some(g, (e) => e.notMined === 'notLinked')
+  )
   return {
     next,
     notSet,
-    waiting: rest.filter((g) => !notSet.includes(g)),
+    notLinked,
+    waiting: rest.filter((g) => !notSet.includes(g) && !notLinked.includes(g)),
     browse: allowed
       .filter((s) => !s.signedIn)
       .map((s) => ({ platform: s.platform, games: gamesFrom([s], s.platform) }))
       .filter((shelf) => shelf.games.length > 0)
   }
-}
-
-export type LineState =
-  | { kind: 'current' }
-  | { kind: 'in'; minutes: number }
-  | { kind: 'wontFinish' | 'notLinked' | 'badgesOff' | 'queued' }
-  | { kind: 'drops'; count: number }
-  | { kind: 'starts'; at: string }
-
-/** What a tile says about a game on each platform: its first campaign there that counts. */
-export function linesOf(
-  game: ShelfGame,
-  signedIn: (platform: Platform) => boolean
-): { platform: Platform; state: LineState }[] {
-  const platforms = [...new Set(game.campaigns.map((c) => c.platform))]
-  return platforms.map((platform) => {
-    const own = game.campaigns.filter((c) => c.platform === platform)
-    const queued = own.find((c) => c.entry?.mined) ?? own.find((c) => c.entry)
-    const entry = queued?.entry
-    const state = ((): LineState => {
-      if (!queued || !entry) {
-        const upcoming = own.find((c) => !c.current)
-        return upcoming ? { kind: 'starts', at: upcoming.campaign.startsAt } : { kind: 'current' }
-      }
-      const drops: LineState = {
-        kind: 'drops',
-        count: queued.campaign.drops.filter((d) => !d.claimed).length
-      }
-      if (!signedIn(platform)) return drops
-      if (entry.mined) {
-        if (entry.warning) return { kind: 'wontFinish' }
-        return entry.startsInMinutes === undefined
-          ? { kind: 'queued' }
-          : { kind: 'in', minutes: entry.startsInMinutes }
-      }
-      return entry.notMined === 'priorityOnly' ? drops : { kind: entry.notMined ?? 'notLinked' }
-    })()
-    return { platform, state }
-  })
 }

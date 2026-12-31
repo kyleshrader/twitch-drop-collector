@@ -29,6 +29,7 @@ const UI = 'packages/ui/src/probe.tsx'
 const MAIN = 'apps/desktop/src/main/probe.ts'
 const PRELOAD = 'apps/desktop/src/preload/probe.ts'
 const RENDERER = 'apps/desktop/src/renderer/src/probe.tsx'
+const SERVICE = 'services/steam-games/src/probe.ts'
 
 describe('forbidden imports fail lint', () => {
   it.each([
@@ -53,7 +54,10 @@ describe('forbidden imports fail lint', () => {
     ['rule 8: kernel imports a Node built-in', KERNEL, 'node:fs'],
     ['rule 8: ui imports kernel', UI, '@tdc/kernel'],
     ['rule 8: renderer imports kernel', RENDERER, '@tdc/kernel'],
-    ['rule 8: preload imports kernel', PRELOAD, '@tdc/kernel']
+    ['rule 8: preload imports kernel', PRELOAD, '@tdc/kernel'],
+    ['rule 9: a service imports a workspace package', SERVICE, '@tdc/kernel'],
+    ['rule 9: a service imports an npm package', SERVICE, 'zod'],
+    ['rule 9: main imports a service', MAIN, '../../../../services/steam-games/src/steam']
   ])('%s', async (_name, file, specifier) => {
     expect(await boundaryErrors(file, specifier)).not.toEqual([])
   })
@@ -75,7 +79,9 @@ describe('allowed imports pass lint', () => {
     ['api imports kernel', API, '@tdc/kernel'],
     ['config imports kernel', CONFIG, '@tdc/kernel'],
     ['main imports kernel', MAIN, '@tdc/kernel'],
-    ['kernel imports zod', KERNEL, 'zod']
+    ['kernel imports zod', KERNEL, 'zod'],
+    ['a service imports a Node built-in', SERVICE, 'node:crypto'],
+    ['a service imports its own files', SERVICE, './steam.js']
   ])('%s', async (_name, file, specifier) => {
     expect(await boundaryErrors(file, specifier)).toEqual([])
   })

@@ -115,6 +115,7 @@ const entryView = (e: QueueEntry): QueueEntryView => ({
   campaignId: e.campaign.id,
   needMinutes: e.needMinutes,
   ...(e.startsInMinutes !== undefined ? { startsInMinutes: e.startsInMinutes } : {}),
+  ...(e.finishesInMinutes !== undefined ? { finishesInMinutes: e.finishesInMinutes } : {}),
   ...(e.warning ? { warning: e.warning } : {}),
   isNew: e.isNew,
   mined: e.mined,

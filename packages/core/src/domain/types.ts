@@ -55,6 +55,8 @@ export interface Campaign {
   endsAt: Date
   /** Whether the user's account is linked to the game's account (required for most rewards). */
   linked: boolean
+  /** Unlinked or `linkUnknown`, and watching brought no progress: left for the rest of the run. */
+  stalled?: boolean
   /** Kick hasn't said yet; the campaign counts as linked until it does. */
   linkUnknown?: boolean
   linkUrl?: string
@@ -88,4 +90,5 @@ export interface MiningPreferences {
   exclude: readonly string[]
   priorityMode: 'priorityOnly' | 'endingSoonest' | 'lowAvailabilityFirst'
   enableBadgesEmotes: boolean
+  enableUnlinked: boolean
 }

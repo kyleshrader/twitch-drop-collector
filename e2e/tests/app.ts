@@ -104,7 +104,10 @@ export async function openPriority(page: Page): Promise<void> {
 /** Opens a game's page from the Library. */
 export async function openGame(page: Page, game: string): Promise<void> {
   await pageLink(page, 'Library').click()
-  await page.getByRole('main').getByRole('link', { name: game, exact: true }).click()
+  await page
+    .getByRole('navigation', { name: 'Games' })
+    .getByRole('link', { name: game, exact: true })
+    .click()
 }
 
 /** Moves a game to a priority group (or Not set, or Excluded) from its page, then to Up next. */

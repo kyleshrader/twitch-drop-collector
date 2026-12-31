@@ -1,4 +1,4 @@
-// Main → renderer events: validated against the contract, then sent to the app window.
+// Main → renderer events: validated against the contract, then sent to every open app window.
 import { eventChannels, type EventChannel, type EventPayload } from '@tdc/ipc-contract'
 import type { Logger } from '@tdc/kernel'
 
@@ -11,11 +11,11 @@ export interface EventPublisher {
 }
 
 export function createEventPublisher(deps: {
-  /** The app window's webContents, if it's open. */
-  target: () => EventTarget | undefined
+  /** The webContents of the app's open windows. */
+  targets: () => readonly EventTarget[]
   logger: Logger
 }): EventPublisher {
-  const { target, logger } = deps
+  const { targets, logger } = deps
   return {
     publish(event, payload) {
       const parsed = eventChannels[event].safeParse(payload)
@@ -26,7 +26,7 @@ export function createEventPublisher(deps: {
         })
         return
       }
-      target()?.send(event, parsed.data)
+      for (const target of targets()) target.send(event, parsed.data)
     }
   }
 }

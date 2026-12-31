@@ -5,6 +5,8 @@
 export interface Highlight {
   title: string
   text: string
+  /** The picture beside it: both platforms' marks, the user's own games, or a gift. */
+  art: 'platforms' | 'groups' | 'gift'
 }
 
 export interface VersionNotes {
@@ -32,20 +34,22 @@ export const VERSION_NOTES: readonly VersionNotes[] = [
     highlights: [
       {
         title: 'Twitch and Kick at the same time',
+        art: 'platforms',
         text: 'Sign in to either or both. Each one has its own stream, progress and pause button.'
       },
       {
         title: 'Priority groups',
+        art: 'groups',
         text: 'Put your games in groups and drag them into order. Twitch and Kick share the same groups.'
       },
       {
         title: 'Every game, from the start',
+        art: 'gift',
         text: 'Games you haven’t sorted are collected after your groups. Exclude any you don’t want.'
       }
     ],
     changes: [
       'These notes open once after each update. Every version’s notes are in Settings.',
-      'Kick campaigns show in the Library before you sign in.',
       'Your data is in a new folder. The old one is still there as a backup.'
     ]
   },

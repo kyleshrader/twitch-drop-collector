@@ -1,0 +1,141 @@
+/* The Library sidebar (the design's App-Side). */
+.side {
+  display: flex;
+  flex-direction: column;
+  width: 252px;
+  height: 100%;
+  min-height: 0;
+  flex: none;
+  background: var(--bar);
+  border-right: 1px solid var(--line);
+}
+.top {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.home {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 32px;
+  flex: none;
+  padding: 0 10px;
+  border-radius: 5px;
+  color: var(--text-strong);
+  font-weight: 600;
+  text-decoration: none;
+}
+.side .home[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--card);
+  color: var(--text-muted);
+}
+.search:focus-within {
+  border-color: var(--accent);
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--text-strong);
+  font-size: 13px;
+  outline: 0;
+}
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+.search input:focus-visible {
+  outline: 0;
+}
+.search input::placeholder {
+  color: var(--text-muted);
+}
+.quick {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.quick button {
+  width: 32px;
+  height: 28px;
+}
+.grouping {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 8px 16px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 30px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-strong);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: left;
+}
+.side .heading {
+  color: var(--text-strong);
+}
+.heading.tall {
+  height: 32px;
+}
+.count {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.row,
+.found {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 32px;
+  padding: 0 5px 0 4px;
+  border-radius: 5px;
+  font-size: 13px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 32px;
+  overflow-clip-margin: 3px;
+}
+.row {
+  text-decoration: none;
+}
+.side .row {
+  color: var(--text);
+}
+.side .row[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.row:focus-visible {
+  outline-offset: -2px;
+}

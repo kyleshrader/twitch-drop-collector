@@ -2,11 +2,12 @@ import type { Campaign, Channel, MinerSnapshot } from '@tdc/core'
 import { MinerView } from '@tdc/ipc-contract'
 import type { Logger } from '@tdc/kernel'
 import { describe, expect, it, vi } from 'vitest'
+import { DEFAULT_SETTINGS } from '@tdc/config'
 import { createEventPublisher } from '../ipc/events'
 import { toMinerView } from './views'
 
 const NOW = new Date('2026-10-30T12:00:00Z')
-const ctx = { now: NOW, preferences: { enableBadgesEmotes: false } }
+const ctx = { now: NOW, preferences: { enableBadgesEmotes: false, enableUnlinked: true } }
 const at = (hours: number): Date => new Date(NOW.getTime() + hours * 3_600_000)
 
 const campaign = (
@@ -138,7 +139,7 @@ describe('toMinerView', () => {
 describe('event publisher', () => {
   it('sends events that match the contract to the window', () => {
     const send = vi.fn()
-    const publisher = createEventPublisher({ target: () => ({ send }), logger: testLogger() })
+    const publisher = createEventPublisher({ targets: () => [{ send }], logger: testLogger() })
     publisher.publish('auth:state', { status: 'signedOut' })
     expect(send).toHaveBeenCalledWith('auth:state', { status: 'signedOut' })
   })
@@ -146,7 +147,7 @@ describe('event publisher', () => {
   it('refuses payloads that break the contract, and strips undeclared fields', () => {
     const send = vi.fn()
     const logger = testLogger()
-    const publisher = createEventPublisher({ target: () => ({ send }), logger })
+    const publisher = createEventPublisher({ targets: () => [{ send }], logger })
     publisher.publish('auth:state', { status: 'nonsense' } as never)
     expect(send).not.toHaveBeenCalled()
     expect(logger.error).toHaveBeenCalled()
@@ -160,8 +161,28 @@ describe('event publisher', () => {
     expect(JSON.stringify(send.mock.calls)).not.toContain('secret')
   })
 
+  it('sends each event to every open window, including ones opened later', () => {
+    const [main, mini] = [vi.fn(), vi.fn()]
+    const open = [{ send: main }]
+    const publisher = createEventPublisher({ targets: () => open, logger: testLogger() })
+    publisher.publish('auth:state', { status: 'signedOut' })
+    open.push({ send: mini })
+    publisher.publish('miniPlayer:state', { open: true, compact: false, onTop: true })
+    expect(main).toHaveBeenCalledTimes(2)
+    expect(mini.mock.calls).toEqual([
+      ['miniPlayer:state', { open: true, compact: false, onTop: true }]
+    ])
+  })
+
+  it('sends a settings change', () => {
+    const send = vi.fn()
+    const publisher = createEventPublisher({ targets: () => [{ send }], logger: testLogger() })
+    publisher.publish('settings:state', DEFAULT_SETTINGS)
+    expect(send).toHaveBeenCalledWith('settings:state', DEFAULT_SETTINGS)
+  })
+
   it('does nothing without a window', () => {
-    const publisher = createEventPublisher({ target: () => undefined, logger: testLogger() })
+    const publisher = createEventPublisher({ targets: () => [], logger: testLogger() })
     expect(() => publisher.publish('auth:state', { status: 'signedOut' })).not.toThrow()
   })
 })

@@ -1,9 +1,13 @@
 // Main → renderer push events, defined once with their payload schemas. Main validates each
 // payload before sending; the preload only forwards events in this list.
-import type { z } from 'zod'
+import { z } from 'zod'
 import { ApiIssuesView } from './api-issues'
 import { AuthStateView } from './auth'
+import { ItemViewList } from './item-views'
 import { MinerView } from './miner'
+import { MiniPlayerView } from './mini-player'
+import { SettingsView } from './settings'
+import { SteamView } from './steam'
 import { UpdateView } from './updates'
 
 export const eventChannels = {
@@ -11,8 +15,15 @@ export const eventChannels = {
   'miner:state': MinerView,
   'kick:auth': AuthStateView,
   'kick:state': MinerView,
+  'itemViews:changed': ItemViewList,
+  'steam:state': SteamView,
   'updates:state': UpdateView,
-  'apiIssues:state': ApiIssuesView
+  'apiIssues:state': ApiIssuesView,
+  /** Every settings change, so the app's windows agree. */
+  'settings:state': SettingsView,
+  'miniPlayer:state': MiniPlayerView,
+  /** The main window should show the Drops page. */
+  'app:showDrops': z.null()
 } as const satisfies Record<string, z.ZodType>
 
 export type EventChannel = keyof typeof eventChannels

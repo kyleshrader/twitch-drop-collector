@@ -1,15 +1,8 @@
-import {
-  CLIENT_PROFILES,
-  type DeviceCode,
-  type DevicePoll,
-  type IdentityClient,
-  type TokenInfo
-} from '@tdc/api'
+import { CLIENT_PROFILES, type IdentityClient, type TokenInfo } from '@tdc/api'
 import { AbortError, type Logger } from '@tdc/kernel'
-import { createManualTime, flushMicrotasks } from '@tdc/kernel/testing'
+import { flushMicrotasks } from '@tdc/kernel/testing'
 import { describe, expect, it, vi } from 'vitest'
 import {
-  activationUrl,
   createAuthService,
   NotSignedInError,
   type AuthState,
@@ -60,54 +53,28 @@ function setup(
     stored?: StoredSession
     validate?: (token: string) => Promise<TokenInfo | undefined>
     obtainToken?: LoginWindow['obtainToken']
-    polls?: DevicePoll[]
-    deviceCodes?: DeviceCode[]
   } = {}
 ) {
-  const time = createManualTime()
   const store = memoryStore(options.stored)
-  const identityClients: string[] = []
-  const polls = [...(options.polls ?? [])]
-  const codes = [...(options.deviceCodes ?? [])]
   const identity: IdentityClient = {
-    // Device-code tokens belong to the TV client; everything else to the Android app.
-    validate: vi.fn(
-      options.validate ??
-        (async (token: string) => info(token === 'device-token' ? { client_id: TV_CLIENT_ID } : {}))
-    ),
-    requestDeviceCode: vi.fn(async () => {
-      return (
-        codes.shift() ?? {
-          device_code: 'dc',
-          user_code: 'ABCDEFGH',
-          verification_uri: 'https://www.twitch.tv/activate',
-          interval: 5,
-          expires_in: 1800
-        }
-      )
-    }),
-    pollDeviceCode: vi.fn(async (): Promise<DevicePoll> => polls.shift() ?? { status: 'pending' })
+    validate: vi.fn(options.validate ?? (async () => info()))
   }
   const loginWindow = {
     obtainToken: vi.fn(options.obtainToken ?? (async () => 'window-token')),
     forget: vi.fn(async () => {})
   }
   const auth = createAuthService({
-    identity: (profile) => {
-      identityClients.push(profile.clientId)
-      return identity
-    },
+    identity,
     store,
     loginWindow,
-    profiles: { loginWindow: CLIENT_PROFILES.androidApp, deviceCode: CLIENT_PROFILES.androidTv },
-    clock: time.clock,
-    scheduler: time.scheduler,
+    profile: CLIENT_PROFILES.androidApp,
+    earlierProfiles: [CLIENT_PROFILES.androidTv],
     logger: testLogger(),
     random: () => 0.5
   })
   const states: AuthState['status'][] = []
   auth.onChange((s) => states.push(s.status))
-  return { auth, store, identity, loginWindow, time, states, identityClients }
+  return { auth, store, identity, loginWindow, states }
 }
 
 const stored: StoredSession = {
@@ -192,45 +159,15 @@ describe('auth service', () => {
     expect(await auth.accessToken()).toBe('window-token')
   })
 
-  it('signs in with a device code, polling at the given interval', async () => {
-    const { auth, identity, time } = setup({
-      polls: [
-        { status: 'pending' },
-        { status: 'slowDown' },
-        { status: 'granted', accessToken: 'device-token' }
-      ]
+  it('keeps a session made with the old code sign-in, as the Android TV client', async () => {
+    const tv = { ...stored, clientId: TV_CLIENT_ID }
+    const { auth, store } = setup({
+      stored: tv,
+      validate: async () => info({ client_id: TV_CLIENT_ID })
     })
-    const done = auth.signIn('deviceCode')
-    await flushMicrotasks()
-    expect(auth.state()).toMatchObject({
-      status: 'signingIn',
-      method: 'deviceCode',
-      deviceCode: {
-        userCode: 'ABCDEFGH',
-        verificationUri: 'https://www.twitch.tv/activate?device-code=ABCDEFGH'
-      }
-    })
-    await time.advance(5000)
-    expect(identity.pollDeviceCode).toHaveBeenCalledTimes(1)
-    await time.advance(5000)
-    expect(identity.pollDeviceCode).toHaveBeenCalledTimes(2)
-    // slow_down adds 5 seconds to the interval
-    await time.advance(9999)
-    expect(identity.pollDeviceCode).toHaveBeenCalledTimes(2)
-    await time.advance(1)
-    await done
-    expect(auth.state()).toMatchObject({ status: 'signedIn' })
-    expect(await auth.accessToken()).toBe('device-token')
-  })
-
-  it('presents a device-code session as the Android TV client', async () => {
-    const { auth, time, identityClients } = setup({
-      polls: [{ status: 'granted', accessToken: 'device-token' }]
-    })
-    const done = auth.signIn('deviceCode')
-    await time.advance(5000)
-    await done
-    expect(identityClients).toEqual([TV_CLIENT_ID])
+    await auth.start()
+    expect(auth.state()).toMatchObject({ status: 'signedIn', verified: true })
+    expect(store.saved).toEqual(tv)
     expect(await auth.gqlAuth.headers()).toMatchObject({
       'Client-Id': TV_CLIENT_ID,
       Origin: 'https://android.tv.twitch.tv',
@@ -244,21 +181,6 @@ describe('auth service', () => {
     expect(auth.state()).toMatchObject({ status: 'signedOut' })
     expect(store.saved).toBeUndefined()
     expect(identity.validate).not.toHaveBeenCalled()
-  })
-
-  it('requests a new device code when the old one expires', async () => {
-    const { auth, identity, time } = setup({
-      deviceCodes: [
-        { device_code: 'a', user_code: 'AAAA', verification_uri: 'u', interval: 5, expires_in: 10 },
-        { device_code: 'b', user_code: 'BBBB', verification_uri: 'u', interval: 5, expires_in: 600 }
-      ]
-    })
-    void auth.signIn('deviceCode')
-    await time.advance(10_000)
-    await time.advance(0)
-    expect(identity.requestDeviceCode).toHaveBeenCalledTimes(2)
-    expect(auth.state()).toMatchObject({ deviceCode: { userCode: 'BBBB' } })
-    auth.cancelSignIn()
   })
 
   it('returns to signed out when the user cancels', async () => {
@@ -299,17 +221,5 @@ describe('auth service', () => {
     await auth.invalidate('Your Twitch session expired. Sign in again.')
     expect(auth.state()).toMatchObject({ status: 'signedOut', message: expect.any(String) })
     expect(store.saved).toBeUndefined()
-  })
-})
-
-describe('activationUrl', () => {
-  it('fills in the code when Twitch leaves it out, and keeps it when present', () => {
-    expect(activationUrl('https://www.twitch.tv/activate', 'ABCD1234')).toBe(
-      'https://www.twitch.tv/activate?device-code=ABCD1234'
-    )
-    expect(activationUrl('https://www.twitch.tv/activate?device-code=WXYZ9876', 'ABCD1234')).toBe(
-      'https://www.twitch.tv/activate?device-code=WXYZ9876'
-    )
-    expect(activationUrl('not a url', 'ABCD1234')).toBe('not a url')
   })
 })

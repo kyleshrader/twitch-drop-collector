@@ -21,6 +21,7 @@ import {
   selectWantedGames,
   type CampaignRank
 } from '../domain/selection'
+import { createStallGuard, reportedMinutes } from '../domain/stall'
 import type { Campaign, Channel, Drop, Game, MiningPreferences } from '../domain/types'
 import type { MinerSnapshot, MinerStatus } from '../miner/miner'
 import { hasProgress, stillToWatch, toKickCampaign, toKickChannel } from './kick-mapping'
@@ -48,8 +49,11 @@ export const KICK_TIMING: KickMinerTiming = {
 /** Live channels are read this many pages deep to find ones on a campaign's list. */
 const ALLOW_LIST_PAGES = 5
 
-/** `browse`: only the public campaign list. `mine`: progress, watching and claims too. */
-export type KickMode = 'browse' | 'mine'
+/**
+ * `browse`: only the public campaign list. `paused`: the account’s progress too, to read only.
+ * `mine`: watching and claims too.
+ */
+export type KickMode = 'browse' | 'paused' | 'mine'
 
 export interface KickMiner {
   /** Starts, or changes mode. */
@@ -63,6 +67,8 @@ export interface KickMiner {
   snapshot(): MinerSnapshot
   campaigns(): readonly Campaign[]
   channels(): readonly Channel[]
+  /** When the campaigns were last read successfully. */
+  syncedAt(): Date | undefined
   onChange(listener: () => void): () => void
 }
 
@@ -100,6 +106,7 @@ export function createKickMiner(deps: {
   let watching: Channel | undefined
   let selectedId: string | undefined
   let campaignsAt = Number.NEGATIVE_INFINITY
+  let syncedAt: Date | undefined
   let channelsAt = Number.NEGATIVE_INFINITY
   /** What the channel list was made for: it's read again when this changes. */
   let channelsFor = ''
@@ -107,6 +114,16 @@ export function createKickMiner(deps: {
   let progress = { minutes: 0, at: 0 }
   const skipped = new Map<string, number>()
   const claimAfter = new Map<string, number>()
+  const stall = createStallGuard()
+  /**
+   * Campaigns that watching didn't progress, with the minutes Kick had reported then. Forgotten
+   * once Kick says they're linked, or reports more after all.
+   */
+  const stalled = new Map<string, number>()
+  /** The campaign being watched since the last check, and the viewer's interruptions by then. */
+  let looked: { id: string; at: number; interruptions: number } | undefined
+  /** Kick's last answer about progress was whole, so a campaign missing from it has none. */
+  let progressComplete = false
 
   const time = (): number => clock.now().getTime()
   const ctx = (): EarnContext => ({ now: clock.now(), preferences: deps.preferences() })
@@ -126,13 +143,22 @@ export function createKickMiner(deps: {
       campaignsAt = time()
       logger.info('Kick campaigns loaded', { listed: listed.length })
     }
-    const own = mode === 'mine' ? await client.progress(signal) : []
+    const own = mode === 'browse' ? { list: [], complete: false } : await client.progress(signal)
     signal.throwIfAborted()
-    const byId = new Map(own.map((p) => [p.id, p]))
+    progressComplete = own.complete
+    const byId = new Map(own.list.map((p) => [p.id, p]))
     // Kick keeps listing ended campaigns; only the ones the account took part in matter here.
     campaigns = listed
       .map((c) => toKickCampaign(c, byId.get(c.id), clock.now()))
       .filter((c) => c.status !== 'EXPIRED' || hasProgress(byId.get(c.id)))
+      .map((c) => {
+        const had = stalled.get(c.id)
+        if (had !== undefined && ((c.linked && !c.linkUnknown) || reportedMinutes(c) > had)) {
+          stalled.delete(c.id)
+        }
+        return stalled.has(c.id) ? { ...c, stalled: true } : c
+      })
+    syncedAt = clock.now()
   }
 
   const claimFinished = async (signal: AbortSignal): Promise<void> => {
@@ -141,6 +167,8 @@ export function createKickMiner(deps: {
         if (!canClaimDrop(drop, campaign, clock.now())) continue
         if ((claimAfter.get(drop.id) ?? 0) > time()) continue
         const rewardId = drop.benefits[0]!.id
+        // Paused or stopped since this check began: nothing more is claimed.
+        signal.throwIfAborted()
         try {
           await client.claim(
             {
@@ -195,8 +223,7 @@ export function createKickMiner(deps: {
   }
 
   /** The minutes watched so far, over everything: it only has to move. */
-  const watchedMinutes = (): number =>
-    campaigns.reduce((sum, c) => sum + c.drops.reduce((n, d) => n + d.realMinutes, 0), 0)
+  const watchedMinutes = (): number => campaigns.reduce((sum, c) => sum + reportedMinutes(c), 0)
 
   const skipStalled = (): void => {
     const minutes = watchedMinutes()
@@ -207,6 +234,29 @@ export function createKickMiner(deps: {
       skipped.set(watching.id, time() + timing.skipChannelMs)
       progress = { minutes, at: time() }
     }
+  }
+
+  /**
+   * Gives up on a campaign that Kick hasn't counted any watching for, when it's unlinked or may be.
+   * Runs after a successful progress read; time with a lost connection isn't counted.
+   */
+  const leaveStalled = (): void => {
+    const campaign = campaigns.find((c) => c.id === looked?.id)
+    if (!looked || !campaign || !progressComplete) return
+    if (!viewer.connected() || viewer.interruptions() !== looked.interruptions) return
+    // A long gap isn't watching.
+    const ms = Math.min(time() - looked.at, 2 * timing.checkEveryMs)
+    if (!stall.watched(campaign, ms)) return
+    stall.forget(campaign.id)
+    stalled.set(campaign.id, reportedMinutes(campaign))
+    campaigns = campaigns.map((c) => (c.id === campaign.id ? { ...c, stalled: true } : c))
+    logger.warn('No progress on a campaign that may not be linked; leaving it for this run', {
+      game: campaign.game.name,
+      campaign: campaign.name
+    })
+    // Channels it made look stalled are fine for other campaigns.
+    skipped.clear()
+    progress = { minutes: watchedMinutes(), at: time() }
   }
 
   /** Picks a channel and starts watching it, trying the next when it turns out to be offline. */
@@ -234,6 +284,7 @@ export function createKickMiner(deps: {
         )
       }
       const { live, livestreamId } = await client.channel(channel.login, signal)
+      signal.throwIfAborted()
       if (live && livestreamId && live.category?.id === channel.stream?.game?.id) {
         const fresh = toKickChannel(live, channel.aclBased)
         channels = channels.map((c) => (c.id === channel.id ? fresh : c))
@@ -251,6 +302,7 @@ export function createKickMiner(deps: {
     await loadCampaigns(signal)
     if (mode !== 'mine') return setStatus('stopped')
     await claimFinished(signal)
+    leaveStalled()
     skipStalled()
     const open = stillToWatch(campaigns)
     wanted = orderWantedByQueue(
@@ -259,7 +311,14 @@ export function createKickMiner(deps: {
       deps.queueRank(open)
     )
     await loadChannels(open, signal)
+    signal.throwIfAborted()
     await chooseChannel(open, signal)
+    const campaign = watching
+      ? activeCampaign(watching, open, wanted, ctx(), deps.queueRank(open))
+      : undefined
+    looked = campaign
+      ? { id: campaign.id, at: time(), interruptions: viewer.interruptions() }
+      : undefined
   }
 
   const run = async (signal: AbortSignal): Promise<void> => {
@@ -273,6 +332,8 @@ export function createKickMiner(deps: {
           deps.onSessionEnded()
           return
         }
+        // What was watched meanwhile isn't known to have gone uncounted.
+        looked = undefined
         logger.warn('Checking Kick failed', { error: String(error) })
         setStatus('error', error instanceof Error ? error.message : String(error))
       }
@@ -286,6 +347,7 @@ export function createKickMiner(deps: {
     running = undefined
     mode = undefined
     watching = undefined
+    looked = undefined
     viewer.watch(undefined)
   }
 
@@ -315,6 +377,7 @@ export function createKickMiner(deps: {
     },
     campaigns: () => campaigns,
     channels: () => channels,
+    syncedAt: () => syncedAt,
     snapshot() {
       const open = stillToWatch(campaigns)
       const context = ctx()

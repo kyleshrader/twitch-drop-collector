@@ -967,6 +967,12 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@tdc/steam-games@workspace:services/steam-games":
+  version: 0.0.0-use.local
+  resolution: "@tdc/steam-games@workspace:services/steam-games"
+  languageName: unknown
+  linkType: soft
+
 "@tdc/storage@workspace:^, @tdc/storage@workspace:packages/storage":
   version: 0.0.0-use.local
   resolution: "@tdc/storage@workspace:packages/storage"
@@ -4602,6 +4608,8 @@ __metadata:
     turbo: "npm:^2.11.10"
     typescript: "catalog:"
     typescript-eslint: "npm:^8.72.1"
+    vite: "catalog:"
+    vitest: "catalog:"
   languageName: unknown
   linkType: soft
 

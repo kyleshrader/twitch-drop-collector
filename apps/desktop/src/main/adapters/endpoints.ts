@@ -27,6 +27,18 @@ export function itemViewUrl(
   return origin && !isPackaged ? new URL(new URL(url).pathname, origin).href : url
 }
 
+/** The games-list service that signs in to Steam (services/steam-games). */
+export const STEAM_SERVICE = 'https://stream-drop-collector.vercel.app'
+
+/** STEAM_SERVICE, or TDC_STEAM_SERVICE in development and tests. Ignored in packaged builds. */
+export function resolveSteamService(
+  env: Readonly<Record<string, string | undefined>>,
+  isPackaged: boolean
+): string {
+  const service = env['TDC_STEAM_SERVICE']
+  return service && !isPackaged ? service : STEAM_SERVICE
+}
+
 /** Kick's endpoints, all on TDC_KICK_ORIGIN in end-to-end tests. Ignored in packaged builds. */
 export function resolveKickEndpoints(
   env: Readonly<Record<string, string | undefined>>,

@@ -1,4 +1,4 @@
-// Searching Twitch's games (categories), so a game without drops can be put on a list too.
+// Searching Twitch's and Kick's games (categories), so a game without drops can be put on a list too.
 import { z } from 'zod'
 
 export const SearchGamesInput = z.object({ query: z.string().trim().min(1).max(100) })
@@ -9,7 +9,7 @@ export const GameSearchResult = z.object({
   /** The name lists use, as in campaigns. */
   name: z.string(),
   boxArtUrl: z.string().optional(),
-  /** The game's address on Twitch: twitch.tv/directory/category/<slug>. */
+  /** Its address: twitch.tv/directory/category/<slug>, or kick.com/category/<slug>. */
   slug: z.string().optional()
 })
 export type GameSearchResult = z.infer<typeof GameSearchResult>

@@ -59,7 +59,15 @@ export function NextApp(): ReactNode {
     if (r.page === 'history') return <HistoryPage sources={sources} now={now} />
     if (r.page === 'priority') return <PriorityPage sources={sources} settings={settings} />
     if (r.page === 'library') {
-      return <LibraryPage sources={sources} settings={settings} gameId={r.gameId} view={r.view} />
+      return (
+        <LibraryPage
+          sources={sources}
+          settings={settings}
+          gameId={r.gameId}
+          group={r.group}
+          view={r.view}
+        />
+      )
     }
     if (sources.every((s) => !s.signedIn)) return <SignInPage sources={sources} />
     return <UpNextPage sources={sources} settings={settings} target={r.target} />

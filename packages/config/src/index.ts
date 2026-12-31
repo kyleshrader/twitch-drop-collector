@@ -5,6 +5,8 @@ export {
   QUEUE_LAYOUTS,
   QUEUE_SORTS,
   QueueSettings,
+  QueueMove,
+  MAX_QUEUE_MOVES,
   DEFAULT_SETTINGS,
   GeneralSettings,
   InternalSettings,

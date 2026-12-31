@@ -1,14 +1,23 @@
-// Videos of claimed items from the games' official sites (sources.ts), shown in the Library. Each
-// is downloaded once and kept: the sites drop them from their pages when a round ends. A site is
-// contacted only when the user has claimed one of its game's items and has no video of it.
+// Videos of items turning, from the games' official sites (sources.ts), shown wherever a drop's
+// picture is. Each is downloaded once and kept: the sites drop them from their pages when a round
+// ends. A site is contacted only when the user has claimed one of its game's items, or a campaign
+// the app lists has one, and there's no video of it.
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { FetchLike } from '@tdc/api'
 import type { SettingsStore } from '@tdc/config'
-import { VIDEO_ORIGIN, type CollectedDropView } from '@tdc/ipc-contract'
+import {
+  MAX_CLIP_SECONDS,
+  MAX_SHEET_BYTES,
+  VIDEO_ORIGIN,
+  type CollectedDropView,
+  type ItemView,
+  type SaveItemSheetInput
+} from '@tdc/ipc-contract'
 import type { Clock, Logger } from '@tdc/kernel'
 import { z } from 'zod'
+import type { ItemDrop } from './drops'
 import { ITEM_VIEW_SOURCES, matchItem, type ItemViewSource, type ListedItem } from './sources'
 
 const HOUR_MS = 60 * 60 * 1000
@@ -17,11 +26,22 @@ const UNREACHABLE_MS = 5 * 60 * 1000
 /** A page lists only the current round, so it's not asked about older claims. */
 const ROUND_MS = 30 * 24 * HOUR_MS
 const FILE = /^[0-9a-f]{64}\.mp4$/
+const SHEET = /^[0-9a-f]{64}\.(tile|card)\.webp$/
+
+const sheetFile = (video: string, kind: 'tile' | 'card'): string =>
+  `${video.slice(0, -4)}.${kind}.webp`
+
+const isWebp = (data: Uint8Array): boolean => {
+  const head = Buffer.from(data.subarray(0, 12)).toString('latin1')
+  return head.length === 12 && head.startsWith('RIFF') && head.endsWith('WEBP')
+}
 
 const Saved = z.object({
   version: z.literal(1),
   /** The video's file, by drop ID. */
-  views: z.record(z.string(), z.string().regex(FILE))
+  views: z.record(z.string(), z.string().regex(FILE)),
+  /** Each sheeted video's length. */
+  seconds: z.record(z.string().regex(FILE), z.number().positive()).default({})
 })
 
 /** The site couldn't be reached, which says nothing about the item. */
@@ -32,8 +52,12 @@ export interface ItemViews {
   /** The drops, with the address of each one's video if it's saved. */
   attach(drops: readonly CollectedDropView[]): CollectedDropView[]
   /** Finds and saves the videos these drops don't have yet. */
-  refresh(drops: readonly CollectedDropView[]): Promise<void>
-  /** A saved video, by its file name. */
+  refresh(drops: readonly ItemDrop[]): Promise<void>
+  /** The clip for each of these drops' pictures; none for a picture that leads to two. */
+  lookup(drops: readonly ItemDrop[]): ItemView[]
+  /** Keeps a sheet made from a saved video; false if it was refused. */
+  saveSheet(input: SaveItemSheetInput): Promise<boolean>
+  /** A saved video or sheet, by its file name. */
   read(file: string): Promise<Buffer | undefined>
 }
 
@@ -60,18 +84,48 @@ export function createItemViews(deps: {
     retryAfterMs = 12 * HOUR_MS
   } = deps
   const views = new Map<string, string>()
+  const seconds = new Map<string, number>()
+  const sheets = new Set<string>()
   const triedAt = new Map<string, number>()
   /** When each source's site couldn't be reached. */
   const unreachableAt = new Map<string, number>()
   let running: Promise<void> | undefined
+  /** The drops asked for while a refresh was running. */
+  let next: readonly ItemDrop[] | undefined
+  let writing: Promise<void> = Promise.resolve()
+
+  const isDue = (key: string): boolean => {
+    const last = triedAt.get(key)
+    return last === undefined || clock.now().getTime() - last >= retryAfterMs
+  }
 
   /** Whether to try now; at most once per `retryAfterMs` for a key. */
   const due = (key: string): boolean => {
-    const now = clock.now().getTime()
-    const last = triedAt.get(key)
-    if (last !== undefined && now - last < retryAfterMs) return false
-    triedAt.set(key, now)
+    if (!isDue(key)) return false
+    triedAt.set(key, clock.now().getTime())
     return true
+  }
+
+  const persist = (): Promise<void> => {
+    const write = (): Promise<void> =>
+      store.write({
+        version: 1,
+        views: Object.fromEntries(views),
+        seconds: Object.fromEntries(seconds)
+      })
+    writing = writing.then(write, write)
+    return writing
+  }
+
+  async function writeAtomically(file: string, body: Uint8Array): Promise<void> {
+    await mkdir(dir, { recursive: true })
+    const temporary = join(dir, `${file}.${process.pid}.tmp`)
+    try {
+      await writeFile(temporary, body)
+      await rename(temporary, join(dir, file))
+    } finally {
+      await rm(temporary, { force: true })
+    }
   }
 
   /** The answer, or nothing if the site refused. `key` can be tried again if it isn't reached. */
@@ -114,66 +168,55 @@ export function createItemViews(deps: {
       logger.warn('Item view refused: not a video of a sensible size', { url })
       return undefined
     }
-    await mkdir(dir, { recursive: true })
-    const temporary = join(dir, `${file}.${process.pid}.tmp`)
-    try {
-      await writeFile(temporary, body)
-      await rename(temporary, join(dir, file))
-    } finally {
-      await rm(temporary, { force: true })
-    }
+    await writeAtomically(file, body)
     return file
   }
 
-  async function refreshSource(
-    source: ItemViewSource,
-    drops: readonly CollectedDropView[]
-  ): Promise<void> {
+  async function refreshSource(source: ItemViewSource, drops: readonly ItemDrop[]): Promise<void> {
     // A drop with several rewards has no one video.
     const missing = drops.filter(
-      (d) => d.game === source.game && d.claimedAt && d.rewards.length === 1 && !views.has(d.id)
+      (d) => d.game === source.game && d.rewards.length === 1 && !views.has(d.id)
     )
-    const saveFor = async (
-      drop: CollectedDropView,
-      item: ListedItem | undefined
-    ): Promise<boolean> => {
+    const saveFor = async (drop: ItemDrop, item: ListedItem | undefined): Promise<boolean> => {
       if (!item) return false
       const file = await save(item.video, source)
       if (file) views.set(drop.id, file)
       return true
     }
 
-    const unknown: CollectedDropView[] = []
+    const unknown: ItemDrop[] = []
     for (const drop of missing) {
-      const day = drop.claimedAt!.slice(0, 10)
+      const day = (drop.claimedAt ?? drop.startsAt ?? '').slice(0, 10)
       const past = source.past.filter((i) => day >= i.claimedFrom && day <= i.claimedUntil)
       if (!(await saveFor(drop, matchItem(drop.rewards[0]!, past)))) unknown.push(drop)
     }
 
     const since = clock.now().getTime() - ROUND_MS
-    const recent = unknown.filter((d) => Date.parse(d.claimedAt!) >= since)
-    // A new claim is looked up at once; the same ones again only after a while.
-    const key = `${source.page} ${recent
-      .map((d) => d.id)
-      .sort()
-      .join(' ')}`
-    if (recent.length > 0 && due(key)) {
-      const response = await get(source.page, key)
-      const listed = response ? source.parse(await response.text()) : []
-      if (response && listed.length === 0) {
-        logger.warn('No items found on the game’s drops page', { page: source.page })
+    const recent = unknown.filter((d) => !d.claimedAt || Date.parse(d.claimedAt) >= since)
+    // A new drop or claim is looked up at once; the same ones again only after a while.
+    const keys = recent.map((d) => `${source.game} ${d.id} ${d.claimedAt ? 'claimed' : ''}`)
+    if (!keys.some(isDue)) return
+    for (const key of keys) triedAt.set(key, clock.now().getTime())
+    const again = (): void => keys.forEach((key) => triedAt.delete(key))
+    try {
+      const listed: ListedItem[] = []
+      for (const page of source.pages) {
+        const response = await get(page, page)
+        const items = response ? source.parse(await response.text()) : []
+        if (response && items.length === 0) {
+          logger.warn('No items found on the game’s drops page', { page })
+        }
+        listed.push(...items)
       }
-      try {
-        for (const drop of recent) await saveFor(drop, matchItem(drop.rewards[0]!, listed))
-      } catch (error) {
-        // The page has them, but not every video came: read it again next time.
-        triedAt.delete(key)
-        throw error
-      }
+      for (const drop of recent) await saveFor(drop, matchItem(drop.rewards[0]!, listed))
+    } catch (error) {
+      // The page or a video didn't come: read it again next time.
+      again()
+      throw error
     }
   }
 
-  async function refresh(drops: readonly CollectedDropView[]): Promise<void> {
+  async function refresh(drops: readonly ItemDrop[]): Promise<void> {
     const before = views.size
     for (const source of sources) {
       const now = clock.now().getTime()
@@ -188,7 +231,7 @@ export function createItemViews(deps: {
     }
     const saved = views.size - before
     if (saved === 0) return
-    await store.write({ version: 1, views: Object.fromEntries(views) })
+    await persist()
     logger.info('Saved item views', { saved })
   }
 
@@ -198,6 +241,10 @@ export function createItemViews(deps: {
         const parsed = Saved.safeParse(await store.read())
         if (parsed.success) {
           for (const [id, file] of Object.entries(parsed.data.views)) views.set(id, file)
+          for (const [file, s] of Object.entries(parsed.data.seconds)) seconds.set(file, s)
+          for (const file of await readdir(dir).catch(() => [])) {
+            if (SHEET.test(file)) sheets.add(file)
+          }
         }
       } catch (error) {
         logger.warn('Could not read the saved item views', { error })
@@ -209,17 +256,73 @@ export function createItemViews(deps: {
         return file ? { ...d, videoUrl: `${VIDEO_ORIGIN}/${file}` } : d
       }),
     refresh(drops) {
-      running ??= refresh(drops)
-        .catch((error: unknown) => logger.warn('Could not save item views', { error }))
-        .finally(() => (running = undefined))
+      next = drops
+      running ??= (async () => {
+        try {
+          while (next) {
+            const wanted = next
+            next = undefined
+            await refresh(wanted)
+          }
+        } catch (error) {
+          logger.warn('Could not save item views', { error })
+        } finally {
+          running = undefined
+        }
+      })()
       return running
     },
+    lookup(drops) {
+      const byImage = new Map<string, Set<string>>()
+      for (const drop of drops) {
+        const file = views.get(drop.id)
+        if (!file || !drop.imageUrl) continue
+        const files = byImage.get(drop.imageUrl) ?? new Set()
+        byImage.set(drop.imageUrl, files.add(file))
+      }
+      return [...byImage].flatMap(([imageUrl, files]) => {
+        if (files.size !== 1) return []
+        const [file] = files
+        const view: ItemView = { imageUrl, videoUrl: `${VIDEO_ORIGIN}/${file!}` }
+        const length = seconds.get(file!)
+        if (length === undefined) return [view]
+        view.seconds = length
+        for (const kind of ['tile', 'card'] as const) {
+          const sheet = sheetFile(file!, kind)
+          if (sheets.has(sheet)) view[`${kind}Url`] = `${VIDEO_ORIGIN}/${sheet}`
+        }
+        return [view]
+      })
+    },
+    async saveSheet({ file, kind, seconds: length, data }) {
+      const known = FILE.test(file) && [...views.values()].includes(file)
+      const sensible =
+        data.byteLength <= MAX_SHEET_BYTES && length > 0 && length <= MAX_CLIP_SECONDS
+      if (!known || !sensible || !isWebp(data)) {
+        logger.warn('Item sheet refused', { file, kind, bytes: data.byteLength })
+        return false
+      }
+      const sheet = sheetFile(file, kind)
+      // Each is made once; one already there stays.
+      if (sheets.has(sheet)) return false
+      try {
+        await writeAtomically(sheet, data)
+        seconds.set(file, length)
+        sheets.add(sheet)
+        await persist()
+      } catch (error) {
+        logger.warn('Could not save an item sheet', { error })
+        return false
+      }
+      return true
+    },
     async read(file) {
-      if (!FILE.test(file)) return undefined
+      if (!FILE.test(file) && !SHEET.test(file)) return undefined
       try {
         return await readFile(join(dir, file))
       } catch {
-        // Deleted by hand: forget it, so it's downloaded again.
+        // Deleted by hand: forget it, so it's downloaded or made again.
+        sheets.delete(file)
         for (const [id, name] of views) if (name === file) views.delete(id)
         return undefined
       }

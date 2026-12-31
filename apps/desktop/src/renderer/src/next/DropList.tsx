@@ -45,7 +45,7 @@ export function ExpandButton(props: {
   )
 }
 
-function DropState(props: { drop: DropView; now: number }): ReactNode {
+export function DropState(props: { drop: DropView; now: number }): ReactNode {
   const { drop: d, now } = props
   if (d.claimed) {
     return (

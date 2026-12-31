@@ -24,6 +24,8 @@ export interface WatchLog {
    * starts `spanMs` before `at`.
    */
   count(watched: WatchedChannel, at: Date, spanMs: number, joinMs: number): void
+  /** The session watched most recently. */
+  latest(): WatchSession | undefined
   /** Sessions that ended at or after `from`, newest first. */
   since(from: Date): WatchSession[]
   /** The earliest session's start, if any. */
@@ -45,10 +47,14 @@ function toSession(row: Row): WatchSession {
 
 export function createWatchLog(deps: { db: Database }): WatchLog {
   const { db } = deps
+  const newest = (): WatchSession | undefined => {
+    const row = db.get('SELECT * FROM watch_sessions ORDER BY ended_at DESC, id DESC LIMIT 1')
+    return row ? toSession(row) : undefined
+  }
   return {
+    latest: newest,
     count(watched, at, spanMs, joinMs): void {
-      const last = db.get('SELECT * FROM watch_sessions ORDER BY ended_at DESC, id DESC LIMIT 1')
-      const latest = last ? toSession(last) : undefined
+      const latest = newest()
       const joins =
         latest !== undefined &&
         latest.channelLogin === watched.channelLogin &&

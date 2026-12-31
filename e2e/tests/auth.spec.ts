@@ -3,14 +3,8 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launchApp, newUserDataDir, player, signIn, twitchEndpoints } from './app'
-import {
-  ANDROID_CLIENT_ID,
-  DEVICE_TOKEN,
-  startMockTwitch,
-  WINDOW_TOKEN,
-  type MockTwitch
-} from './mock-twitch'
+import { launchApp, newUserDataDir, signIn, twitchEndpoints } from './app'
+import { ANDROID_CLIENT_ID, startMockTwitch, WINDOW_TOKEN, type MockTwitch } from './mock-twitch'
 
 let twitch: MockTwitch
 test.beforeEach(async () => {
@@ -26,21 +20,6 @@ const launch = (userDataDir = newUserDataDir()): ReturnType<typeof launchApp> =>
 /** The visible sign-in: Twitch's login window (Android app client), as upstream. */
 async function startWindowSignIn(page: Page): Promise<void> {
   await signIn(page)
-}
-
-/**
- * Device-code sign-in has no button for now (Android TV sessions can't see campaigns), so the
- * test starts it the way a button would, through the renderer's IPC API.
- */
-async function startCodeSignIn(page: Page): Promise<void> {
-  await page.evaluate(() =>
-    (
-      window as unknown as { api: { invoke: (c: string, i: unknown) => Promise<unknown> } }
-    ).api.invoke('auth:signIn', { method: 'deviceCode' })
-  )
-  // A button would refresh the panel's auth state; without one, reload so it polls again.
-  // (Main pushes auth changes to the renderer from M8.)
-  await page.reload()
 }
 
 /** Twitch's status while signed out (signing in, session expired, and so on). */
@@ -131,20 +110,6 @@ test('restores the session after a restart, then signs out completely', async ()
     expect(loginCookies).toEqual([])
   } finally {
     await second.app.close()
-  }
-})
-
-test('signs in with a device code', async () => {
-  const { app, window: page } = await launch()
-  try {
-    // The login window is the only visible method; code sign-in is reachable only through IPC.
-    await expect(player(page).getByRole('button')).toHaveText(['Sign in with Twitch'])
-    await startCodeSignIn(page)
-    await expect(page.getByTestId('device-code')).toHaveText('E2ECODE1')
-    await expectSignedIn(page)
-    expect(await everythingTheRendererCanReach(app, page)).not.toContain(DEVICE_TOKEN)
-  } finally {
-    await app.close()
   }
 })
 

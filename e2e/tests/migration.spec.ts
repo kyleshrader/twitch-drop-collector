@@ -34,6 +34,10 @@ test('the first start brings the old folder’s data over, once', async () => {
     await expect(notes).toBeHidden()
     await expect(page.getByRole('heading', { name: 'Update notes' })).toBeVisible()
     await expect(page.getByRole('article')).toHaveCount(5)
+    // Closing the app before this is on disk would show the notes again.
+    await expect
+      .poll(() => readFileSync(join(current, 'settings.json'), 'utf8'))
+      .toContain('notesSeen')
   })
   const saved = JSON.parse(readFileSync(join(current, 'settings.json'), 'utf8')) as object
   expect(saved).toMatchObject({ settings: { internal: { dataMigration: 1 } } })

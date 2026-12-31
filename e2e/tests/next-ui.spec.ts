@@ -62,7 +62,6 @@ test('the app mines, pauses, reorders Up next and shows the Library', async () =
   const main = ui.getByRole('main')
   const current = player(page)
   const upNext = main.getByRole('region', { name: 'Up next', exact: true })
-  const panel = main.getByRole('complementary')
   try {
     await signIn(page)
 
@@ -98,32 +97,61 @@ test('the app mines, pauses, reorders Up next and shows the Library', async () =
     await page.keyboard.press('Escape')
     await expect(channelMenu).toHaveCount(0)
 
-    // Up next: the other games in order, numbered; the first one's campaigns are beside it.
-    const tiles = upNext.getByTestId('shelf-tile')
-    await expect(tiles.first()).toContainText('1')
-    const cover = (n: number) => tiles.nth(n).getByRole('button')
-    const firstGame = (await cover(0).getAttribute('aria-label'))!
-    await expect(panel).toHaveAttribute('aria-label', firstGame)
-    await expect(cover(0)).toHaveAttribute('aria-pressed', 'true')
-    await expect(panel.getByRole('list', { name: /^Drops in / }).first()).toBeVisible()
-    await expect(panel.getByTestId('queue-campaign').first()).toContainText('Ends in')
+    // What's being collected shows all its items without a click, the current one with progress.
+    const collecting = main.getByTestId('collecting-now')
+    await expect(collecting).toHaveAccessibleName(MINING_GAME.displayName)
+    for (const drop of MINING_DROPS) await expect(collecting).toContainText(drop.name)
+    await expect(collecting.locator('[aria-current]')).toContainText(MINING_DROPS[0].name)
 
-    // A game that needs linking waits; its panel has the link.
-    const waiting = main.getByRole('region', { name: 'Waiting' })
-    await waiting.getByRole('button', { name: 'Dark and Darker' }).click()
-    await expect(panel).toHaveAttribute('aria-label', 'Dark and Darker')
-    await expect(panel.getByRole('button', { name: 'Link account' }).first()).toBeVisible()
+    // Up next: the other games in order, numbered, each with its campaigns and their items.
+    const rows = upNext.getByTestId('queue-game')
+    const rowName = async (n: number): Promise<string> =>
+      (await rows.nth(n).getAttribute('aria-label'))!
+    await expect(rows.first()).toContainText('1')
+    await expect(
+      rows
+        .first()
+        .getByRole('list', { name: /^Drops in / })
+        .first()
+    ).toBeVisible()
+    await expect(rows.first().getByTestId('queue-campaign').first()).toContainText('Ends in')
+    await expect(rows.first().getByRole('button', { name: 'Collect now' }).first()).toBeVisible()
 
-    // A notification opens #/drops/<campaign or drop>: its game is selected, the page scrolls to
-    // it, focuses and highlights it, then the address goes back so the same one works again.
-    await cover(0).click()
-    const campaign = panel.getByTestId('queue-campaign').first()
+    // A game that needs linking has its link beside it; the section folds.
+    const notLinked = main.getByRole('region', { name: 'Not linked' })
+    const unlinked = notLinked.getByRole('listitem', { name: 'Dark and Darker' })
+    await expect(unlinked.getByRole('button', { name: 'Link account' }).first()).toBeVisible()
+    await notLinked.getByRole('button', { name: 'Not linked' }).click()
+    await expect(unlinked).toBeHidden()
+    await notLinked.getByRole('button', { name: 'Not linked' }).click()
+
+    // A notification opens #/drops/<campaign or drop>: the page scrolls to it, focuses and
+    // highlights it, then the address goes back so the same one works again.
+    const campaign = rows.first().getByTestId('queue-campaign').first()
     const target = (await campaign.getAttribute('data-target'))!
-    await waiting.getByRole('button', { name: 'Dark and Darker' }).click()
     await page.evaluate((id) => (location.hash = `#/drops/${encodeURIComponent(id)}`), target)
-    await expect(panel).toHaveAttribute('aria-label', firstGame)
     await expect(main.locator(`[data-target="${target}"]`)).toBeFocused()
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/drops')
+
+    // The same queue as a timeline on top: what's being collected first, then the games in order.
+    // A block goes to its game in the list. The view is remembered.
+    await upNext.getByRole('button', { name: 'Timeline' }).click()
+    const blocks = upNext.getByTestId('timeline-lane').getByRole('button')
+    await expect(blocks.first()).toHaveAccessibleName(
+      new RegExp(`^${MINING_GAME.displayName}, until`)
+    )
+    await expect(upNext.getByText(/ in the next 8 hours$/)).toBeVisible()
+    await upNext.getByRole('button', { name: 'Week' }).click()
+    await expect(upNext.getByText(/ in the next 7 days$/)).toBeVisible()
+    await expect(blocks.nth(1)).toHaveAccessibleName(new RegExp(`^${await rowName(0)}, .+ to `))
+    await blocks.nth(1).click()
+    await expect(campaign).toBeFocused()
+    await page.reload()
+    await expect(blocks.first()).toBeVisible()
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(920, 400))
+    await expect.poll(() => main.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0)
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1100, 720))
+    await upNext.getByRole('button', { name: 'List' }).click()
 
     // Pause stops mining. It stays paused while games are moved: with nothing collected, every
     // game stays in Up next.
@@ -154,21 +182,23 @@ test('the app mines, pauses, reorders Up next and shows the Library', async () =
     await expect.poll(async () => (await savedQueue(userDataDir)).sort).toBe('ending')
 
     // Dragging a game switches the sort to Custom, which can be reset.
-    await expect.poll(() => tiles.count()).toBeGreaterThan(1)
-    const second = (await cover(1).getAttribute('aria-label'))!
-    await tiles.nth(1).dragTo(tiles.nth(0), { targetPosition: { x: 10, y: 60 } })
-    await expect(cover(0)).toHaveAccessibleName(second)
+    await expect.poll(() => rows.count()).toBeGreaterThan(1)
+    const second = await rowName(1)
+    await rows
+      .nth(1)
+      .dragTo(rows.nth(0), { sourcePosition: { x: 20, y: 30 }, targetPosition: { x: 20, y: 10 } })
+    await expect(rows.first()).toHaveAccessibleName(second)
     await expect(sortButton).toHaveText('Sort: Custom')
     await expect.poll(async () => (await savedQueue(userDataDir)).sort).toBe('custom')
     expect((await savedQueue(userDataDir)).order.length).toBeGreaterThan(1)
     // The same from a campaign's menu.
-    await cover(1).click()
-    await panel
+    await rows
+      .nth(1)
       .getByRole('button', { name: /^Actions for / })
       .first()
       .click()
     await page.getByRole('button', { name: 'Move earlier' }).click()
-    await expect(cover(1)).toHaveAccessibleName(second)
+    await expect(rows.nth(1)).toHaveAccessibleName(second)
     await sortButton.click()
     await sortMenu.getByRole('button', { name: 'Reset to Ending soonest' }).click()
     await expect(sortButton).toHaveText('Sort: Ending soonest')
@@ -199,8 +229,9 @@ test('the app mines, pauses, reorders Up next and shows the Library', async () =
     // stops when the button is let go.
     await pageLink(page, 'Library').click()
     await expect(main.getByRole('heading', { name: 'Library' })).toBeVisible()
-    const scrollTop = (): Promise<number> => main.evaluate((m) => m.scrollTop)
-    const area = (await main.boundingBox())!
+    const pane = main.getByTestId('library-pane')
+    const scrollTop = (): Promise<number> => pane.evaluate((m) => m.scrollTop)
+    const area = (await pane.boundingBox())!
     const start = { x: area.x + 10, y: area.y + 40 }
     await page.mouse.move(start.x, start.y)
     await page.mouse.down({ button: 'middle' })
@@ -210,7 +241,7 @@ test('the app mines, pauses, reorders Up next and shows the Library', async () =
     const stopped = await scrollTop()
     await page.waitForTimeout(300)
     expect(await scrollTop()).toBe(stopped)
-    await main.evaluate((m) => (m.scrollTop = 0))
+    await pane.evaluate((m) => (m.scrollTop = 0))
     // A middle click without dragging keeps scrolling towards the mouse until the next click.
     await page.mouse.click(start.x, start.y, { button: 'middle' })
     await page.mouse.move(start.x, start.y + 150, { steps: 5 })
@@ -219,12 +250,12 @@ test('the app mines, pauses, reorders Up next and shows the Library', async () =
     const clicked = await scrollTop()
     await page.waitForTimeout(300)
     expect(await scrollTop()).toBe(clicked)
-    await main.evaluate((m) => (m.scrollTop = 0))
+    await pane.evaluate((m) => (m.scrollTop = 0))
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1100, 720))
 
     // The Library: the priority group with its game, being collected; the rest under Not set.
-    const game = (name: string) => main.getByRole('link', { name, exact: true })
-    const shelf = (name: string) => main.getByRole('region', { name, exact: true })
+    const game = (name: string) => pane.getByRole('link', { name, exact: true })
+    const shelf = (name: string) => pane.getByRole('region', { name, exact: true })
     await expect(shelf('Priority')).toContainText('Collecting now')
     await expect(shelf('Not set')).toBeVisible()
     // Filters: the mined game has claimed nothing yet, so "claimed in the last 7 days" leaves it
@@ -235,11 +266,27 @@ test('the app mines, pauses, reorders Up next and shows the Library', async () =
     await recent.click()
     await expect(recent).toHaveAttribute('aria-checked', 'true')
     await expect(game(MINING_GAME.displayName)).toHaveCount(0)
-    await expect(main.getByRole('listitem').first()).toBeVisible()
+    await expect(pane.getByRole('listitem').first()).toBeVisible()
     await recent.click()
     // Sorted by recently claimed, under date headings; never-claimed games come last.
     await page.getByRole('radio', { name: 'Recently claimed' }).click()
     await expect(shelf('Nothing claimed yet')).toContainText(MINING_GAME.displayName)
+
+    // The list beside the covers: a group collapses, and its name shows only its games.
+    const list = main.getByRole('navigation', { name: 'Games' })
+    await filters.click()
+    await page.getByRole('radio', { name: 'Priority groups' }).click()
+    const listed = list.getByRole('link', { name: MINING_GAME.displayName, exact: true })
+    await expect(listed).toBeVisible()
+    await list.getByRole('button', { name: 'Collapse Priority' }).click()
+    await expect(listed).toHaveCount(0)
+    await list.getByRole('button', { name: 'Expand Priority' }).click()
+    await expect(listed).toBeVisible()
+    await list.getByRole('link', { name: /^Not set/ }).click()
+    await expect(shelf('Not set')).toBeVisible()
+    await expect(shelf('Priority')).toHaveCount(0)
+    await list.getByRole('link', { name: /^All games/ }).click()
+    await expect(shelf('Priority')).toBeVisible()
 
     // A game's page: its campaigns with their drops, and its group.
     await game(MINING_GAME.displayName).click()
@@ -255,8 +302,6 @@ test('the app mines, pauses, reorders Up next and shows the Library', async () =
     await expect(main.getByRole('heading', { name: 'Library' })).toBeVisible()
 
     // Searching finds Twitch games without drops too; one can be put in a group from its page.
-    await filters.click()
-    await page.getByRole('radio', { name: 'Priority groups' }).click()
     const searchBox = ui.getByRole('searchbox', { name: 'Search games' })
     await searchBox.fill('pebble')
     const onTwitch = shelf('On Twitch').getByRole('link')

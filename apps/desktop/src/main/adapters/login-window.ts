@@ -155,6 +155,8 @@ export interface LoginSite {
   allows(url: string): boolean
   /** The token in an address the page goes to, if that's where the site puts it. */
   tokenIn(url: string): string | undefined
+  /** Sets up the site's session, once. */
+  guard?(session: Session): void
   /** Runs before the page loads, for a site whose form needs opening. */
   prepare?(contents: Electron.WebContents): void
   /** Calls back with a token that turns up some other way; returns how to stop watching. */
@@ -185,6 +187,7 @@ export function createLoginWindow(deps: {
   // The login page needs no camera, notifications or the like.
   session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
   session.setPermissionCheckHandler(() => false)
+  site.guard?.(session)
 
   return {
     obtainToken(signal) {
@@ -222,6 +225,8 @@ export function createLoginWindow(deps: {
         for (const view of [bar, page]) lockDown(view.webContents)
 
         const contents = page.webContents
+        // Signing in never needs sound.
+        contents.setAudioMuted(true)
         contents.setUserAgent(userAgent)
         allowNavigation(contents, (url) => site.allows(url))
 

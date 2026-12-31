@@ -11,6 +11,7 @@ import {
   net,
   powerMonitor,
   safeStorage,
+  screen,
   session,
   Notification,
   shell,
@@ -19,8 +20,10 @@ import {
 } from 'electron'
 import electronLog from 'electron-log/main'
 import { autoUpdater } from 'electron-updater'
+import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -34,11 +37,16 @@ import {
 } from '@tdc/api'
 import { createSettingsService, withTwitchNames } from '@tdc/config'
 import { createAuthService, createConnectivity } from '@tdc/core'
-import type { MinerView } from '@tdc/ipc-contract'
+import type { ItemView, MinerView } from '@tdc/ipc-contract'
 import { systemClock } from '@tdc/kernel'
 import { NewerDatabaseError, openStorage } from '@tdc/storage'
 import icon from '../../resources/icon.png?asset'
-import { itemViewUrl, resolveEndpoints, resolveKickEndpoints } from './adapters/endpoints'
+import {
+  itemViewUrl,
+  resolveEndpoints,
+  resolveKickEndpoints,
+  resolveSteamService
+} from './adapters/endpoints'
 import { createApiHealth } from './api-issues/api-health'
 import {
   API_LOG_FILE,
@@ -78,7 +86,11 @@ import {
 import { APP_ID, APP_NAME, APP_SLUG, FORMER_ID, FORMER_NAME, FORMER_SLUG } from './identity'
 import { migrateDataFolder } from './migration/data-folder'
 import { createImageCache } from './images/image-cache'
+import { itemDrops, type ItemDrop } from './item-views/drops'
 import { createItemViews } from './item-views/item-views'
+import { createSteamConnect, MAX_ANSWER_BYTES } from './steam/connect'
+import { createGamePlatforms } from './steam/game-platforms'
+import { createSteamLibrary } from './steam/steam-library'
 import {
   allowNavigation,
   hardenWebContents,
@@ -87,6 +99,7 @@ import {
   serveItemViews,
   serveRenderer
 } from './security'
+import { createMiniPlayer, type MiniPlayer } from './shell/mini-player'
 import { createAppTray } from './shell/tray'
 import { createElectronUpdateEngine } from './adapters/update-engine'
 import { createUpdater } from './updates/updater'
@@ -114,6 +127,7 @@ watchProcesses({
 })
 
 let mainWindow: BrowserWindow | null = null
+let miniPlayer: MiniPlayer | undefined
 /** True once the app is really quitting, so closing the window must not just hide it. */
 let quitting = false
 /** Set once settings and the tray exist: whether closing the window hides it instead. */
@@ -148,13 +162,24 @@ function createWindow(options: { startMinimized?: boolean } = {}): BrowserWindow
     event.preventDefault()
     window.hide()
   })
+  window.on('show', () => onWindowVisibility())
+  window.on('hide', () => onWindowVisibility())
+  window.on('closed', () => {
+    if (mainWindow === window) mainWindow = null
+  })
+  wireAppWindow(window)
+
+  void window.loadURL(devServerUrl ?? `${APP_ORIGIN}/index.html`)
+  return window
+}
+
+/** What every window showing the app does: refresh keys and crash recovery. */
+function wireAppWindow(window: BrowserWindow): void {
   window.webContents.on('before-input-event', (event, input) => {
     if (!isRefreshKey(input)) return
     event.preventDefault()
     onRefreshKey()
   })
-  window.on('show', () => onWindowVisibility())
-  window.on('hide', () => onWindowVisibility())
   if (is.dev) {
     // Renderer warnings (CSP violations among them) in the dev terminal; errors are always logged.
     window.webContents.on('console-message', ({ level, message, sourceId, lineNumber }) => {
@@ -169,12 +194,6 @@ function createWindow(options: { startMinimized?: boolean } = {}): BrowserWindow
     lastRecovery = Date.now()
     if (!window.isDestroyed()) window.webContents.reload()
   })
-  window.on('closed', () => {
-    if (mainWindow === window) mainWindow = null
-  })
-
-  void window.loadURL(devServerUrl ?? `${APP_ORIGIN}/index.html`)
-  return window
 }
 
 function focusMainWindow(): void {
@@ -382,7 +401,7 @@ if (!app.requestSingleInstanceLock()) {
       logger: logger.child('item-views')
     })
     await itemViews.load()
-    serveItemViews(itemViews)
+    serveItemViews(itemViews, rendererOrigin)
     const pruneImages = (): void => {
       images.prune().catch((error: unknown) => {
         logger.child('images').warn('Could not prune cached images', { error })
@@ -438,8 +457,8 @@ if (!app.requestSingleInstanceLock()) {
     app.on('will-quit', () => void apiHealth.flush())
 
     // Twitch, over Electron's net stack. A session presents as the Twitch client it signed in
-    // with: the Android app (login window) or the Android TV app (device code). See
-    // docs/decisions.md.
+    // with: the Android app (login window), or the Android TV app for a session saved by the
+    // old code sign-in. See docs/decisions.md.
     const endpoints = resolveEndpoints(process.env, app.isPackaged)
     const profile = CLIENT_PROFILES.androidApp
     const http = createHttpClient({
@@ -450,14 +469,7 @@ if (!app.requestSingleInstanceLock()) {
       logger: logger.child('http')
     })
     const auth = createAuthService({
-      identity: (clientProfile, deviceId) =>
-        createIdentityClient({
-          http,
-          profile: clientProfile,
-          url: endpoints.id,
-          deviceId,
-          monitor: apiIssues
-        }),
+      identity: createIdentityClient({ http, url: endpoints.id, monitor: apiIssues }),
       store: await createSafeStorageSessionStore({
         safeStorage,
         platform: process.platform,
@@ -474,18 +486,20 @@ if (!app.requestSingleInstanceLock()) {
         invisible: invisibleForTests,
         logger: logger.child('login')
       }),
-      // The Android app client no longer gets device codes; the Android TV client does.
-      profiles: { loginWindow: profile, deviceCode: CLIENT_PROFILES.androidTv },
-      clock: systemClock,
-      scheduler: systemScheduler,
+      profile,
+      earlierProfiles: [CLIENT_PROFILES.androidTv],
       logger: logger.child('auth')
     })
 
-    // Main → renderer events go to the app window, validated against the contract.
+    // Main → renderer events go to the app's windows, validated against the contract.
     const events = createEventPublisher({
-      target: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined),
+      targets: () =>
+        [mainWindow, miniPlayer?.window()].flatMap((window) =>
+          window && !window.isDestroyed() ? [window.webContents] : []
+        ),
       logger: logger.child('events')
     })
+    settings.subscribe((next) => events.publish('settings:state', next))
     auth.onChange((state) => events.publish('auth:state', state))
     const rememberIdentity = (state: ReturnType<typeof auth.state>): void => {
       if (state.status === 'signedIn') {
@@ -644,6 +658,45 @@ if (!app.requestSingleInstanceLock()) {
     kick.onChange(throttle(() => events.publish('kick:state', kick.view()), 250))
     app.on('before-quit', () => void kick.stop())
 
+    // The user's Steam games, and which platforms have each (steam/).
+    const steam = await createSteamLibrary({
+      store: createJsonFileStore({
+        file: join(app.getPath('userData'), 'steam.json'),
+        logger: logger.child('steam')
+      }),
+      logger: logger.child('steam')
+    })
+    steam.onChange((view) => events.publish('steam:state', view))
+    const steamConnect = createSteamConnect({
+      service: resolveSteamService(process.env, app.isPackaged),
+      appVersion: app.getVersion(),
+      library: steam,
+      createServer,
+      // Electron's net stack, so the proxy setting applies.
+      fetch: createNetFetch(net, { maxBytes: MAX_ANSWER_BYTES, redirect: 'error' }),
+      openExternal: (url) => shell.openExternal(url),
+      focusWindow: focusMainWindow,
+      clock: systemClock,
+      scheduler: systemScheduler,
+      random: randomBytes,
+      logger: logger.child('steam')
+    })
+    app.on('will-quit', () => steamConnect.close())
+    const gamePlatforms = await createGamePlatforms({
+      twitch: async (names) => {
+        if (!mining) throw new Error('Mining is off')
+        return mining.hasGames(names)
+      },
+      kick: (name, signal) => kick.hasGame(name, signal),
+      store: createJsonFileStore({
+        file: join(app.getPath('userData'), 'game-platforms.json'),
+        logger: logger.child('steam')
+      }),
+      clock: systemClock,
+      logger: logger.child('steam')
+    })
+    app.on('will-quit', () => void gamePlatforms.stop())
+
     // The tray keeps the app reachable while the window is hidden. Not in invisible e2e runs, so
     // tests don't put an icon on the developer's taskbar; those runs act as if the tray exists.
     const toggleWindow = (): void => {
@@ -668,6 +721,35 @@ if (!app.requestSingleInstanceLock()) {
           }
         })
     tray?.update(minerView())
+    const mini = createMiniPlayer({
+      createWindow: (options) => {
+        const window = new BrowserWindow({
+          ...options,
+          ...(process.platform !== 'darwin' ? { icon } : {}),
+          ...(invisibleForTests ? invisibleWindowOptions(process.platform) : {}),
+          // Behind the page, so a window growing taller shows no other color.
+          backgroundColor: nativeTheme.shouldUseDarkColors ? '#13171d' : '#ffffff'
+        })
+        wireAppWindow(window)
+        void window.loadURL(`${devServerUrl ?? `${APP_ORIGIN}/index.html`}?window=mini`)
+        return window
+      },
+      preload: join(__dirname, '../preload/index.js'),
+      screen,
+      store: createJsonFileStore({
+        file: join(app.getPath('userData'), 'mini-player.json'),
+        logger: logger.child('mini-player')
+      }),
+      onChange: (view) => events.publish('miniPlayer:state', view),
+      logger: logger.child('mini-player')
+    })
+    await mini.load()
+    miniPlayer = mini
+    const openFullWindow = (): void => {
+      focusMainWindow()
+      // A window made just now opens on Drops by itself.
+      events.publish('app:showDrops', null)
+    }
     onRefreshKey = () => {
       mining?.reload()
       kick.reload()
@@ -732,11 +814,56 @@ if (!app.requestSingleInstanceLock()) {
     updater.onChange((view) => events.publish('updates:state', view))
     updater.start()
 
-    // Item views are saved in the background too: a site may list an item only for days.
-    const itemViewsTimer = setInterval(
-      () => void itemViews.refresh(mining?.collected() ?? []),
-      10 * 60 * 1000
-    )
+    // Turning items: clips for what's claimed and what the campaigns offer, saved as campaigns
+    // load and again now and then, since a site may list an item only for days.
+    const viewDrops = (): ItemDrop[] => {
+      const { mining: twitch, kickMining } = settings.get()
+      return itemDrops([
+        {
+          collected: mining?.collected() ?? [],
+          campaigns: minerView().campaigns,
+          excluded: twitch.exclude
+        },
+        {
+          collected: kick.collected(),
+          campaigns: kick.view().campaigns,
+          excluded: kickMining.exclude
+        }
+      ])
+    }
+    const itemViewList = (): ItemView[] => itemViews.lookup(viewDrops())
+    let sentViews = ''
+    const publishItemViews = (): void => {
+      const list = itemViewList()
+      const text = JSON.stringify(list)
+      if (text === sentViews) return
+      sentViews = text
+      events.publish('itemViews:changed', list)
+    }
+    const updateItemViews = (): void => {
+      const drops = viewDrops()
+      publishItemViews()
+      void itemViews.refresh(drops).then(publishItemViews)
+    }
+    // The miners change often; only a change of campaigns, drops or claims matters here.
+    let seenDrops = ''
+    const followCampaigns = throttle(() => {
+      const { mining: twitch, kickMining } = settings.get()
+      const now = JSON.stringify([
+        [...minerView().campaigns, ...kick.view().campaigns].flatMap((c) =>
+          c.drops.map((d) => `${d.id}${d.claimed ? '+' : ''}`)
+        ),
+        twitch.exclude,
+        kickMining.exclude
+      ])
+      if (now === seenDrops) return
+      seenDrops = now
+      updateItemViews()
+    }, 1000)
+    mining?.onChange(followCampaigns)
+    kick.onChange(followCampaigns)
+    settings.subscribe(followCampaigns)
+    const itemViewsTimer = setInterval(updateItemViews, 10 * 60 * 1000)
     app.on('will-quit', () => clearInterval(itemViewsTimer))
     app.on('will-quit', () => updater.stop())
 
@@ -760,12 +887,24 @@ if (!app.requestSingleInstanceLock()) {
             history: () => mining?.history() ?? { runningAtStart: 0, entries: [] },
             pastCampaigns: () => mining?.pastCampaigns() ?? [],
             collected: () => {
-              const drops = mining?.collected() ?? []
-              void itemViews.refresh(drops)
-              return itemViews.attach(drops)
+              updateItemViews()
+              return itemViews.attach(mining?.collected() ?? [])
             }
           },
           kick,
+          itemViews: {
+            list: itemViewList,
+            saveSheet: async (input) => {
+              const saved = await itemViews.saveSheet(input)
+              if (saved) publishItemViews()
+              return saved
+            }
+          },
+          steam,
+          steamConnect,
+          gamePlatforms,
+          miniPlayer: mini,
+          openFullWindow,
           apiIssues,
           apiHealth,
           redact: redactApi,
@@ -820,7 +959,8 @@ if (!app.requestSingleInstanceLock()) {
     app.exit(1)
   })
 
+  // With the tray to go back to, closing the mini player last leaves the app there.
   app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit()
+    if (process.platform !== 'darwin' && (quitting || !hideOnClose())) app.quit()
   })
 }

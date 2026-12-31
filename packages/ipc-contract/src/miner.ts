@@ -87,12 +87,20 @@ export const QueueEntryView = z.object({
   needMinutes: z.number(),
   /** Estimated minutes until it starts progressing; mined campaigns only. */
   startsInMinutes: z.number().optional(),
+  /** Estimated minutes until it's finished; mined campaigns only. */
+  finishesInMinutes: z.number().optional(),
   /** Won't finish before it ends, by the estimate. */
-  warning: z.object({ savedAtTop: z.boolean() }).optional(),
+  warning: z
+    .object({
+      savedAtTop: z.boolean(),
+      /** The closest place higher where it finishes in time: above this campaign. */
+      moveAbove: z.object({ campaignId: z.string(), game: z.string() }).optional()
+    })
+    .optional(),
   /** New in a custom order since the user last changed it. */
   isNew: z.boolean(),
   mined: z.boolean(),
-  notMined: z.enum(['notLinked', 'badgesOff', 'priorityOnly']).optional(),
+  notMined: z.enum(['notLinked', 'badgesOff', 'priorityOnly', 'noProgress']).optional(),
   /** Campaigns whose watching also progresses this one (campaignProgress "together"). */
   progressesWith: z.array(z.string())
 })
@@ -151,7 +159,20 @@ export const MinerView = z.object({
   /** What the app knows about games by name (saved and refreshed): for games on a list too. */
   games: z.record(z.string(), KnownGameView).optional(),
   /** The signed-in account's profile picture. */
-  avatarUrl: z.string().optional()
+  avatarUrl: z.string().optional(),
+  /** When the campaigns were last loaded successfully. */
+  lastSyncAt: z.string().optional(),
+  /** Claims recorded this calendar month (local time). */
+  dropsThisMonth: z.number().optional(),
+  /** The last channel watched, from the saved watch history. */
+  lastWatched: z
+    .object({
+      login: z.string(),
+      displayName: z.string().optional(),
+      game: z.string().optional(),
+      campaignId: z.string().optional()
+    })
+    .optional()
 })
 export type MinerView = z.infer<typeof MinerView>
 

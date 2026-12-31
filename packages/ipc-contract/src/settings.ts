@@ -3,7 +3,8 @@
 // typecheck if the two ever drift apart.
 import { z } from 'zod'
 
-const GameNames = z.array(z.string().trim().min(1).max(200)).max(500)
+const GameName = z.string().trim().min(1).max(200)
+const GameNames = z.array(GameName).max(5000)
 
 const General = z.object({
   launchAtLogin: z.boolean(),
@@ -25,18 +26,18 @@ const Lists = z.object({
     )
     .max(100),
   exclude: GameNames,
-  onlyOn: z
-    .array(
-      z.object({ game: z.string().trim().min(1).max(200), platform: z.enum(['twitch', 'kick']) })
-    )
-    .max(1000)
+  /** Games put in the library without a group: they show under Not set. */
+  added: GameNames,
+  /** Games not collected on a platform; one on neither still keeps its group. */
+  skipOn: z.array(z.object({ game: GameName, platform: z.enum(['twitch', 'kick']) })).max(2000)
 })
 
 const Mining = z.object({
   priority: GameNames,
-  exclude: GameNames,
+  exclude: z.array(GameName).max(7000),
   priorityMode: z.enum(['priorityOnly', 'endingSoonest', 'lowAvailabilityFirst']),
-  enableBadgesEmotes: z.boolean()
+  enableBadgesEmotes: z.boolean(),
+  enableUnlinked: z.boolean()
 })
 
 const Network = z.object({
@@ -62,6 +63,7 @@ const Queue = z.object({
   baseSort: z.enum(['priority', 'ending', 'spare']),
   order: z.array(CampaignId).max(2000),
   focus: z.union([z.literal(''), CampaignId]),
+  moves: z.array(z.object({ id: CampaignId, above: CampaignId })).max(200),
   paused: z.boolean(),
   linkedFirst: z.boolean(),
   newInCustom: z.enum(['byTimeRemaining', 'end'])

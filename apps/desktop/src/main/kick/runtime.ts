@@ -27,18 +27,29 @@ import {
   type Queue,
   type SessionStore
 } from '@tdc/core'
-import type { CampaignView, CollectedDropView, HistoryView, MinerView } from '@tdc/ipc-contract'
+import type {
+  CampaignView,
+  CollectedDropView,
+  GameSearchResult,
+  HistoryView,
+  MinerView
+} from '@tdc/ipc-contract'
 import { gameKey, systemClock, type Logger } from '@tdc/kernel'
 import type { Storage } from '@tdc/storage'
 import { buildHistory } from '../history/history'
+import { accountFacts } from '../miner/account-facts'
 import { collectedDrops } from '../miner/collected'
+import { listChanges } from '../miner/list-changes'
 import { pastCampaigns, snapshotOf } from '../miner/past-campaigns'
+import { pruneQueueMoves } from '../miner/prune-moves'
 import { campaignView, queueView, toMinerView, type ViewHistory } from '../miner/views'
 
 const WATCH_TICK_MS = 60_000
 const SNAPSHOT_EVERY_MS = 10 * 60_000
 const MAX_HISTORY_CLAIMS = 5000
 const MAX_COLLECTED = 100_000
+/** Enough that a game Twitch's search finds too is among them, so it's marked as on both. */
+const SEARCH_RESULTS = 200
 
 export interface KickRuntime {
   auth: KickAuth
@@ -50,6 +61,9 @@ export interface KickRuntime {
   onChange(listener: () => void): () => void
   reload(): void
   selectChannel(channelId: string | undefined): void
+  searchGames(query: string): Promise<GameSearchResult[]>
+  /** Whether Kick has a category by this name. No sign-in needed. */
+  hasGame(name: string, signal?: AbortSignal): Promise<boolean>
   history(): HistoryView
   pastCampaigns(): CampaignView[]
   collected(): CollectedDropView[]
@@ -160,6 +174,7 @@ export function createKickRuntime(deps: {
   let snapshotAt = 0
   const record = (): void => {
     const list = miner.campaigns()
+    pruneQueueMoves('kickQueue', list, { settings, storage, now: clock.now(), logger })
     // Signed out, nothing says which campaigns were earned or missed.
     if (auth.state().status !== 'signedIn' || list.length === 0) return
     const now = clock.now()
@@ -205,7 +220,8 @@ export function createKickRuntime(deps: {
       logger.warn('Saving the Kick history failed', { error, kind })
     }
   }
-  const watchTimer = setInterval(() => {
+  /** Counts `spanMs` of watching, while something is watched. */
+  const countWatching = (spanMs: number): void => {
     const { watching, active } = miner.snapshot()
     const game = active?.campaign.game.name ?? watching?.stream?.game?.name
     if (!watching || !game) return
@@ -218,14 +234,36 @@ export function createKickRuntime(deps: {
           ...(active ? { campaignId: active.campaign.id, campaignName: active.campaign.name } : {})
         },
         clock.now(),
-        WATCH_TICK_MS,
+        spanMs,
         3 * WATCH_TICK_MS
       )
     } catch (error) {
       logger.warn('Saving what was watched on Kick failed', { error })
     }
+  }
+  let countedAt = 0
+  const watchTimer = setInterval(() => {
+    countedAt = clock.now().getTime()
+    countWatching(WATCH_TICK_MS)
   }, WATCH_TICK_MS)
   watchTimer.unref?.()
+  /** When the channel being watched was picked. */
+  let watched: { id: string; since: number } | undefined
+  const offWatched = miner.onChange(() => {
+    const { watching } = miner.snapshot()
+    if (watching?.id !== watched?.id) {
+      watched = watching ? { id: watching.id, since: clock.now().getTime() } : undefined
+    }
+  })
+  /**
+   * The part of a minute not yet counted, when the user pauses: so the saved history names the
+   * campaign that was being collected.
+   */
+  const countBeforePause = (): void => {
+    if (!watched) return
+    const spanMs = clock.now().getTime() - Math.max(countedAt, watched.since)
+    if (spanMs > 0) countWatching(Math.min(spanMs, WATCH_TICK_MS))
+  }
 
   // ---- when it runs ---------------------------------------------------------------------------
   let opened = false
@@ -238,7 +276,7 @@ export function createKickRuntime(deps: {
         ? undefined
         : status === 'signedIn'
           ? settings.get().kickQueue.paused
-            ? undefined
+            ? 'paused'
             : 'mine'
           : opened
             ? 'browse'
@@ -251,13 +289,8 @@ export function createKickRuntime(deps: {
     changed()
   }
 
-  const listOf = (s: Settings, game: string): string =>
-    s.kickMining.priority.includes(game)
-      ? 'priority'
-      : s.kickMining.exclude.includes(game)
-        ? 'excluded'
-        : 'notSet'
   const offs = [
+    offWatched,
     auth.onChange(follow),
     connectivity.onChange(follow),
     miner.onChange(() => {
@@ -269,16 +302,12 @@ export function createKickRuntime(deps: {
       const after = [next.kickMining, { ...next.kickQueue, paused: false }]
       if (next.kickQueue.paused !== previous.kickQueue.paused) {
         recordEvent(next.kickQueue.paused ? 'paused' : 'resumed')
+        if (next.kickQueue.paused) countBeforePause()
         follow()
       }
       if (JSON.stringify(before) === JSON.stringify(after)) return
-      const games = [next, previous].flatMap((s) => [
-        ...s.kickMining.priority,
-        ...s.kickMining.exclude
-      ])
-      for (const game of new Set(games)) {
-        const list = listOf(next, game)
-        if (list !== listOf(previous, game)) recordEvent('list', { game, list })
+      for (const change of listChanges(next.kickMining, previous.kickMining)) {
+        recordEvent('list', change)
       }
       if (mode === 'mine') miner.refreshGames()
       changed()
@@ -314,12 +343,15 @@ export function createKickRuntime(deps: {
         historyNow()
       )
       const avatarUrl = auth.avatarUrl()
+      const syncedAt = miner.syncedAt()
       const message = pausedBecause()
       return {
         ...base,
         ...(message ? { status: 'paused' as const, message } : {}),
         ...(kickQueue.paused ? { userPaused: true } : {}),
         ...(avatarUrl ? { avatarUrl } : {}),
+        ...(syncedAt ? { lastSyncAt: syncedAt.toISOString() } : {}),
+        ...accountFacts(storage, clock.now()),
         queue: queueView(queueOf(stillToWatch(campaigns), snapshot.active?.campaign))
       }
     },
@@ -329,6 +361,16 @@ export function createKickRuntime(deps: {
     },
     reload: () => miner.reload(),
     selectChannel: (channelId) => miner.selectChannel(channelId),
+    async searchGames(query) {
+      const found = await client.searchCategories(query, SEARCH_RESULTS)
+      return found.map(({ id, name, slug, imageUrl }) => ({
+        id,
+        name,
+        ...(imageUrl ? { boxArtUrl: imageUrl } : {}),
+        ...(slug ? { slug } : {})
+      }))
+    },
+    hasGame: (name, signal) => client.hasCategory(name, signal),
     history: () =>
       buildHistory({
         claims: storage.claims.recent(MAX_HISTORY_CLAIMS),

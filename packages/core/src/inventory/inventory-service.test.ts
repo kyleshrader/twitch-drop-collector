@@ -206,6 +206,31 @@ describe('inventory service', () => {
     expect(client.calls['DropsPage_ClaimDropRewards']).toHaveLength(asked)
   })
 
+  it('keeps a stalled campaign stalled across reloads, until it’s linked', async () => {
+    const client = twitch()
+    let connected = false
+    client.handle('Inventory', () => {
+      const data = clone(inventoryFixture[0]!.data)
+      for (const c of data.currentUser.inventory.dropCampaignsInProgress) {
+        c.self.isAccountConnected = connected
+      }
+      return data
+    })
+    const { service } = setup(client)
+    await service.refresh()
+    const crimson = (): Campaign =>
+      service.campaigns().find((c) => c.game.name === 'Crimson Desert')!
+    service.markStalled(crimson().id)
+    await service.refresh()
+    expect(crimson().stalled).toBe(true)
+    connected = true
+    await service.refresh()
+    expect(crimson().stalled).toBeUndefined()
+    connected = false
+    await service.refresh()
+    expect(crimson().stalled).toBeUndefined()
+  })
+
   it('treats any other claim error as a failure', async () => {
     const client = twitch()
     client.handle('Inventory', () => claimableInventory())

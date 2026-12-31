@@ -1,0 +1,9 @@
+# Revisit later
+
+Things left out of the new design's build, so none of them is lost. Kyle decides what comes back.
+
+| What                                                                              | Why it's out                                                                                                                                                                                                                         | Decided           |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
+| Signing in to Twitch with a code (twitch.tv/activate)                             | Kyle: keep only the sign-in window, which works every time                                                                                                                                                                           | December 30, 2026 |
+| Telling users what the Steam service keeps (SteamID and a hashed address, 7 days) | Kyle: include it later, when we put together a privacy policy                                                                                                                                                                        | December 30, 2026 |
+| Steam games with no cover (they show a letter tile)                               | Kyle: ask design later if it is still an issue. Steam keeps some covers at other addresses: of 61 misses checked, 49 have a tall cover listed in the public store data (IStoreBrowseService/GetItems, no key), 12 only a wide banner | December 30, 2026 |

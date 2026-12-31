@@ -1,6 +1,5 @@
 // Auth flow, drop collection and domain rules. May import kernel, api, storage and config only.
 export {
-  activationUrl,
   createAuthService,
   NotSignedInError,
   type AuthService,
@@ -32,6 +31,7 @@ export {
   channelKey,
   neededMinutes,
   normaliseOrder,
+  pruneMoves,
   queueOptions,
   type ListState,
   type NotMinedReason,

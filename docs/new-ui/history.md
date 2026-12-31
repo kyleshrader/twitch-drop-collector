@@ -47,7 +47,7 @@ At most 5000 entries go to the page.
 | Library & app | New games, list changes, links, pauses and updates.                                                |
 
 - **Search** (Ctrl+F) by game, campaign, drop, reward or channel. Every word must match.
-- **Games** beside the timeline, by time watched (or drops claimed when nothing was watched), with a bar each. Clicking one shows only that game; its chip in the toolbar undoes it. Narrower than 1000 px, the list goes under the timeline.
+- **Games** beside the timeline, by time watched (or drops claimed when nothing was watched), with a bar each. Clicking one shows only that game; its chip in the toolbar undoes it. The bar sits on a full-width track, split by platform, with the time and drops under it. Narrower than 1000 px, the list goes under the timeline.
 - **Days:** a heading per day ("Today · 10 November", "Yesterday", the weekday this week, then the full date) that stays in view while scrolling, with the day's drops and time watched. A session belongs to the day it started.
 - The first 120 entries show, then "Show more". Game names open the game in the Library, and channel names open the channel on Twitch.
 - The page reads the history when it opens and every 30 seconds while it's open.

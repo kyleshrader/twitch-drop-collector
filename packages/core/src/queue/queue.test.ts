@@ -13,7 +13,14 @@ import {
 } from '../domain/builders.test-support'
 import { activeCampaign, pickChannel, queuePriority } from '../domain/selection'
 import type { Campaign, Game, MiningPreferences } from '../domain/types'
-import { buildQueue, neededMinutes, normaliseOrder, queueOptions, type QueueOptions } from './queue'
+import {
+  buildQueue,
+  neededMinutes,
+  normaliseOrder,
+  pruneMoves,
+  queueOptions,
+  type QueueOptions
+} from './queue'
 
 const ROCKET: Game = { id: '30921', name: 'Rocket League' }
 const DEFAULT_OPTIONS = queueOptions(DEFAULT_SETTINGS.queue)
@@ -21,13 +28,16 @@ const DEFAULT_OPTIONS = queueOptions(DEFAULT_SETTINGS.queue)
 // Tests start from the most permissive rules and set the rule they're about.
 const options = (overrides: Partial<QueueOptions> = {}): QueueOptions => ({
   ...DEFAULT_OPTIONS,
+  layout: 'games',
   split: 'free',
   campaignProgress: 'separate',
   ...overrides
 })
 const prefs = (overrides: Partial<MiningPreferences> = {}): MiningPreferences =>
   preferences({ priorityMode: 'endingSoonest', ...overrides })
-const ctx = { now: NOW, preferences: { enableBadgesEmotes: false } }
+const ctx = { now: NOW, preferences: { enableBadgesEmotes: false, enableUnlinked: true } }
+
+const unlinkedOff = { now: NOW, preferences: { ...ctx.preferences, enableUnlinked: false } }
 
 /** A campaign needing `need` hours, ending in `ends` hours. */
 function camp(id: string, game: Game, need: number, ends: number, extra: Partial<Campaign> = {}) {
@@ -72,7 +82,7 @@ describe('membership', () => {
       campaigns: [camp('unlinked', ROCKET, 1, 2, { linked: false }), camp('rust', RUST, 3, 40)],
       preferences: prefs(),
       options: options({ sort: 'ending' }),
-      ctx
+      ctx: unlinkedOff
     })
     expect(ids(q)).toEqual([['rust'], ['unlinked']])
     const unlinked = q.pieces[1]!.entries[0]!
@@ -84,7 +94,7 @@ describe('membership', () => {
       campaigns: [camp('unlinked', ROCKET, 1, 2, { linked: false }), camp('rust', RUST, 3, 40)],
       preferences: prefs(),
       options: options({ sort: 'ending', linkedFirst: false }),
-      ctx
+      ctx: unlinkedOff
     })
     expect(ids(unfavoured)).toEqual([['unlinked'], ['rust']])
   })
@@ -124,6 +134,34 @@ describe('layouts', () => {
 
   it('campaigns: one card per campaign', () => {
     expect(ids(build('campaigns'))).toEqual([['rust-x'], ['rust-y'], ['rust-x2'], ['rocket']])
+  })
+
+  // What a game's campaigns do to the collecting order, with the split rule the app uses.
+  it.each([
+    ['priority', [], ['long', 'short', 'rocket'], ['short', 'rocket', 'long']],
+    ['priority', ['Rust', ROCKET.name], ['long', 'short', 'rocket'], ['long', 'short', 'rocket']],
+    ['ending', [], ['long', 'short', 'rocket'], ['long', 'rocket', 'short']],
+    ['spare', [], ['long', 'short', 'rocket'], ['long', 'rocket', 'short']],
+    ['custom', [], ['short', 'rocket', 'long'], ['short', 'rocket', 'long']]
+  ] as const)('sorted by %s, with %j grouped', (sort, priority, byGame, byCampaign) => {
+    const order = (layout: QueueOptions['layout']): string[] =>
+      buildQueue({
+        campaigns: [
+          camp('long', RUST, 5, 10, { allowedChannels: acl('x') }),
+          camp('short', RUST, 1, 40, { allowedChannels: acl('y') }),
+          camp('rocket', ROCKET, 2, 20)
+        ],
+        preferences: prefs({ priority }),
+        options: {
+          ...DEFAULT_OPTIONS,
+          layout,
+          sort,
+          order: ['short', 'rocket', 'long']
+        },
+        ctx
+      }).order
+    expect(order('games')).toEqual(byGame)
+    expect(order('campaigns')).toEqual(byCampaign)
   })
 })
 
@@ -242,7 +280,7 @@ describe('Collect now', () => {
       campaigns: [camp('rust', RUST, 1, 10), camp('rocket', ROCKET, 5, 30, { linked: false })],
       preferences: prefs(),
       options: options({ focus: 'rocket' }),
-      ctx
+      ctx: unlinkedOff
     })
     expect(ids(q)[0]).toEqual(['rust'])
   })
@@ -309,6 +347,8 @@ describe('estimates', () => {
     const together = build('together')
     // rust-b got rust-a's 3 h; rust-other (channel z) shares rust-a's and rust-b's any-channel.
     expect(together.map((e) => e.startsInMinutes)).toEqual([0, 180, 240, 300])
+    // Each one starts when the one before it finishes.
+    expect(together.slice(0, -1).map((e) => e.finishesInMinutes)).toEqual([180, 240, 300])
     expect(together[2]!.progressesWith).toEqual(['rust-a'])
     expect(together[3]!.progressesWith).toEqual(['rust-a', 'rust-b'])
   })
@@ -359,6 +399,7 @@ describe('the recommended rules (the defaults)', () => {
       preferences: prefs(),
       options: {
         ...DEFAULT_OPTIONS,
+        layout: 'games',
         sort: 'custom',
         order: ['rust-a', 'rocket', 'rust-x', 'rust-b']
       },
@@ -377,5 +418,276 @@ describe('the recommended rules (the defaults)', () => {
       ['rust-x', 300]
     ])
     expect(entries[1]!.progressesWith).toEqual(['rust-a'])
+  })
+})
+
+describe('one-off moves in an automatic sort', () => {
+  const campaigns = [
+    camp('rust', RUST, 1, 100),
+    camp('rocket', ROCKET, 2, 100),
+    camp('marvel', MARVEL, 3, 100)
+  ]
+  const build = (overrides: Partial<QueueOptions>, list: Campaign[] = campaigns) =>
+    buildQueue({ campaigns: list, preferences: prefs(), options: options(overrides), ctx })
+
+  it('keeps the sort, with the one campaign moved up, in the order, rank and estimates', () => {
+    const q = build({ moves: [{ id: 'marvel', above: 'rocket' }] })
+    expect(q.order).toEqual(['rust', 'marvel', 'rocket'])
+    expect(ids(q)).toEqual([['rust'], ['marvel'], ['rocket']])
+    expect([...q.rank.keys()]).toEqual(['rust', 'marvel', 'rocket'])
+    expect(q.pieces.map((p) => p.entries[0]!.startsInMinutes)).toEqual([0, 60, 240])
+  })
+
+  it('applies moves in order, only ever up, and only between queued campaigns', () => {
+    expect(
+      build({
+        moves: [
+          { id: 'marvel', above: 'rocket' },
+          { id: 'marvel', above: 'rust' },
+          { id: 'rust', above: 'rocket' },
+          { id: 'rocket', above: 'gone' },
+          { id: 'gone', above: 'rust' }
+        ]
+      }).order
+    ).toEqual(['marvel', 'rust', 'rocket'])
+  })
+
+  it('is ignored in a custom order, and Collect now still goes first', () => {
+    const moves = [{ id: 'marvel', above: 'rust' }]
+    expect(build({ sort: 'custom', order: ['rust', 'rocket', 'marvel'], moves }).order).toEqual([
+      'rust',
+      'rocket',
+      'marvel'
+    ])
+    expect(build({ focus: 'rocket', moves }).order).toEqual(['rocket', 'marvel', 'rust'])
+  })
+
+  it('moves a same-channel group together, and puts nothing inside another one', () => {
+    const list = [
+      camp('a1', RUST, 1, 100, { allowedChannels: acl('x') }),
+      camp('a2', RUST, 1, 101, { allowedChannels: acl('x') }),
+      camp('b1', ROCKET, 3, 100, { allowedChannels: acl('y') }),
+      camp('b2', ROCKET, 3, 101, { allowedChannels: acl('y') })
+    ]
+    const split = 'byChannels'
+    expect(build({ split, moves: [{ id: 'b2', above: 'a2' }] }, list).order).toEqual([
+      'b1',
+      'b2',
+      'a1',
+      'a2'
+    ])
+    expect(build({ split, moves: [{ id: 'b2', above: 'b1' }] }, list).order).toEqual([
+      'a1',
+      'a2',
+      'b2',
+      'b1'
+    ])
+  })
+
+  it('forgets moves whose campaigns are over, once a list has loaded', () => {
+    const moves = [
+      { id: 'rust', above: 'rocket' },
+      { id: 'rust', above: 'ended' },
+      { id: 'claimed', above: 'rust' },
+      { id: 'unlisted-over', above: 'rust' },
+      { id: 'unknown', above: 'rust' }
+    ]
+    const list = [
+      ...campaigns,
+      camp('ended', RUST, 1, -1),
+      camp('claimed', RUST, 1, 10, { drops: [drop({ claimed: true })] })
+    ]
+    const ends = new Map([['unlisted-over', hoursFromNow(-2)]])
+    expect(pruneMoves(moves, list, NOW, ends)).toEqual([moves[0], moves[4]])
+    expect(pruneMoves(moves, [], NOW, ends)).toEqual(moves)
+  })
+})
+
+describe('where a late campaign would fit', () => {
+  // By time needed: a (1 h), b (2 h), then late (3 h), which ends in 4.5 h.
+  const campaigns = [
+    camp('a', RUST, 1, 100),
+    camp('b', ROCKET, 2, 100),
+    camp('late', MARVEL, 3, 4.5)
+  ]
+  const late = (q: ReturnType<typeof buildQueue>) =>
+    q.pieces.flatMap((p) => p.entries).find((e) => e.campaign.id === 'late')!
+  const build = (list: Campaign[], overrides: Partial<QueueOptions> = {}, current?: Campaign) =>
+    buildQueue({
+      campaigns: list,
+      preferences: prefs(),
+      options: options(overrides),
+      ctx,
+      ...(current ? { current } : {})
+    })
+
+  it('names the closest place higher where it finishes, and that move works', () => {
+    const q = build(campaigns)
+    expect(late(q).warning).toEqual({
+      savedAtTop: true,
+      moveAbove: { campaignId: 'b', game: 'Rocket League' }
+    })
+    const moved = build(campaigns, { moves: [{ id: 'late', above: 'b' }] })
+    expect(moved.order).toEqual(['a', 'late', 'b'])
+    expect(late(moved).warning).toBeUndefined()
+  })
+
+  it('has no place when none works, and never goes above the current campaign or Collect now', () => {
+    const current = camp('current', RUST, 2, 100)
+    const q = build([current, ...campaigns], {}, current)
+    expect(late(q).warning).toEqual({ savedAtTop: false })
+    expect(late(build(campaigns, { focus: 'a' })).warning?.moveAbove?.campaignId).toBe('b')
+    expect(late(build(campaigns, { focus: 'b' })).warning).toEqual({ savedAtTop: true })
+  })
+
+  it('counts the watch time campaigns share', () => {
+    // late gets rust-a's hour, so it only has to get past rocket.
+    const list = [
+      camp('rust-a', RUST, 1, 100, { allowedChannels: acl('x') }),
+      camp('rocket', ROCKET, 2, 100),
+      camp('late', RUST, 3, 3.5)
+    ]
+    const options = { layout: 'campaigns', campaignProgress: 'together' } as const
+    const q = build(list, options)
+    expect(late(q).warning?.moveAbove?.campaignId).toBe('rocket')
+    const moved = build(list, { ...options, moves: [{ id: 'late', above: 'rocket' }] })
+    expect(late(moved).warning).toBeUndefined()
+  })
+
+  it('stays quick with a long queue', () => {
+    const list = Array.from({ length: 100 }, (_, i) =>
+      camp(`c${i}`, { id: `g${i % 10}`, name: `Game ${i % 10}` }, 1 + (i % 5), 40 + (i % 7), {
+        allowedChannels: acl(`x${i % 4}`)
+      })
+    )
+    const started = performance.now()
+    buildQueue({ campaigns: list, preferences: prefs(), options: { ...DEFAULT_OPTIONS }, ctx })
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+})
+
+describe('unlinked campaigns', () => {
+  const HUNT: Game = { id: '1', name: 'Hunt' }
+  // Ending soonest first: the reverse of the order expected below.
+  const four = [
+    camp('notSet-unlinked', HUNT, 1, 10, { linked: false }),
+    camp('notSet-linked', MARVEL, 1, 20),
+    camp('grouped-unlinked', ROCKET, 1, 30, { linked: false }),
+    camp('grouped-linked', RUST, 1, 40)
+  ]
+  const priority = ['Rocket League', 'Rust']
+  const build = (
+    extra: Partial<MiningPreferences> = {},
+    over: Partial<QueueOptions> = {},
+    campaigns = four
+  ) => {
+    const preferences = prefs({ priority, ...extra })
+    return buildQueue({
+      campaigns,
+      preferences,
+      options: options(over),
+      ctx: { now: NOW, preferences }
+    })
+  }
+  const mined = (q: ReturnType<typeof buildQueue>): string[] =>
+    q.pieces.flatMap((p) => p.entries.filter((e) => e.mined).map((e) => e.campaign.id))
+
+  it('keeps a grouped game’s place, and puts Not set and unlinked last of all', () => {
+    const q = build({}, { sort: 'priority' })
+    expect(mined(q)).toEqual([
+      'grouped-unlinked',
+      'grouped-linked',
+      'notSet-linked',
+      'notSet-unlinked'
+    ])
+    expect(q.rank.get('notSet-unlinked')).toBe(3)
+    const last = q.pieces.at(-1)!.entries[0]!
+    expect([last.startsInMinutes, last.finishesInMinutes]).toEqual([180, 240])
+  })
+
+  it.each(['priority', 'ending', 'spare'] as const)(
+    'puts Not set and unlinked last when sorted by %s, linked games first or not',
+    (sort) => {
+      for (const linkedFirst of [true, false]) {
+        expect(mined(build({}, { sort, linkedFirst })).at(-1)).toBe('notSet-unlinked')
+      }
+    }
+  )
+
+  it('puts linked games first among the grouped ones when that is on', () => {
+    expect(mined(build({}, { sort: 'ending' })).slice(0, 2)).toEqual([
+      'grouped-linked',
+      'grouped-unlinked'
+    ])
+    expect(mined(build({}, { sort: 'ending', linkedFirst: false })).slice(0, 2)).toEqual([
+      'grouped-unlinked',
+      'grouped-linked'
+    ])
+  })
+
+  it('skips unlinked campaigns with their setting off', () => {
+    const q = build({ enableUnlinked: false })
+    expect(mined(q)).toEqual(['grouped-linked', 'notSet-linked'])
+    const skipped = q.pieces.flatMap((p) => p.entries).filter((e) => !e.mined)
+    expect(skipped.map((e) => e.notMined)).toEqual(['notLinked', 'notLinked'])
+  })
+
+  it('skips Not set games, linked or not, when those aren’t collected', () => {
+    const q = build({ priorityMode: 'priorityOnly' })
+    expect(mined(q)).toEqual(['grouped-unlinked', 'grouped-linked'])
+    expect(q.rank.has('notSet-unlinked')).toBe(false)
+  })
+
+  it('doesn’t let a Not set game’s unlinked campaign ride ahead with its linked one', () => {
+    const q = build({}, {}, [
+      camp('marvel-linked', MARVEL, 1, 10),
+      camp('marvel-unlinked', MARVEL, 1, 11, {
+        linked: false,
+        allowedChannels: acl('x')
+      }),
+      camp('hunt', HUNT, 1, 30)
+    ])
+    expect(mined(q)).toEqual(['marvel-linked', 'hunt', 'marvel-unlinked'])
+  })
+
+  it.each([{ linked: false }, { linked: true, linkUnknown: true }])(
+    'leaves a campaign that could not be progressed, saying so: %j',
+    (link) => {
+      const q = build({}, {}, [camp('quiet', HUNT, 1, 10, { ...link, stalled: true })])
+      expect(q.pieces[0]!.entries[0]).toMatchObject({ mined: false, notMined: 'noProgress' })
+      expect(q.rank.has('quiet')).toBe(false)
+    }
+  )
+
+  it('lets Collect now, a move and a custom order place one anywhere', () => {
+    expect(mined(build({}, { focus: 'notSet-unlinked' }))[0]).toBe('notSet-unlinked')
+    const moves = [{ id: 'notSet-unlinked', above: 'grouped-linked' }]
+    expect(mined(build({}, { sort: 'priority', moves }))[1]).toBe('notSet-unlinked')
+    const order = ['notSet-unlinked', 'grouped-linked', 'grouped-unlinked', 'notSet-linked']
+    expect(mined(build({}, { sort: 'custom', order }))).toEqual(order)
+  })
+
+  it.each(['byTimeRemaining', 'end'] as const)(
+    'keeps new ones last in a custom order (new campaigns: %s)',
+    (newInCustom) => {
+      // The Not set unlinked one ends soonest, and was added to the order by nobody.
+      const q = build(
+        {},
+        { sort: 'custom', newInCustom, order: ['grouped-linked', 'grouped-unlinked'] }
+      )
+      expect(mined(q).at(-1)).toBe('notSet-unlinked')
+    }
+  )
+
+  it('drops what only waits for a link from the queue and its estimates', () => {
+    const waiting = camp('waiting', HUNT, 1, 10, {
+      linked: false,
+      drops: [
+        drop({ id: 'a', realMinutes: 60 }),
+        drop({ id: 'b', requiredMinutes: 600, preconditionIds: ['a'] })
+      ]
+    })
+    const q = build({}, {}, [waiting, camp('after', MARVEL, 1, 40)])
+    expect(q.order).toEqual(['after'])
   })
 })

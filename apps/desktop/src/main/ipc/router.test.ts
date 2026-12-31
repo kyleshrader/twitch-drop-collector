@@ -5,6 +5,7 @@ import { createInvokeHandlers } from './handlers'
 import { createInvokeRouter, type InvokeHandlers } from './router'
 
 const TRUSTED = 'app://renderer/index.html'
+const CLOSED = { open: false, compact: false, onTop: true }
 const UNSUPPORTED = {
   status: 'unsupported',
   currentVersion: '1.2.3',
@@ -23,6 +24,14 @@ function silentLogger(): Logger {
   return logger
 }
 
+const NO_STEAM = { connecting: { status: 'idle' as const } }
+const steamConnect = {
+  connect: vi.fn(async () => {}),
+  checkAgain: vi.fn(async () => {}),
+  cancel: vi.fn(),
+  disconnect: vi.fn(async () => NO_STEAM)
+}
+
 function setup(overrides: Partial<InvokeHandlers> = {}): {
   route: ReturnType<typeof createInvokeRouter>
   openExternal: ReturnType<typeof vi.fn>
@@ -31,10 +40,23 @@ function setup(overrides: Partial<InvokeHandlers> = {}): {
   const openExternal = vi.fn(async () => {})
   const handlers = {
     ...createInvokeHandlers({
-      app: { getName: () => 'Stream Drop Collector', getVersion: () => '1.2.3' },
+      app: {
+        getName: () => 'Stream Drop Collector',
+        getVersion: () => '1.2.3',
+        quit: () => {}
+      },
       shell: { openExternal, openPath: async () => '' },
       platform: 'win32',
       logsFolder: '/profile/logs',
+      miniPlayer: {
+        view: () => CLOSED,
+        toggle: () => ({ ...CLOSED, open: true }),
+        close: () => {},
+        change: (patch) => ({ ...CLOSED, ...patch }),
+        resize: () => true,
+        drag: (dragging) => dragging
+      },
+      openFullWindow: () => {},
       settings: {
         get: () => DEFAULT_SETTINGS,
         update: async () => DEFAULT_SETTINGS,
@@ -67,10 +89,15 @@ function setup(overrides: Partial<InvokeHandlers> = {}): {
         open: () => {},
         view: () => ({ status: 'stopped', wanted: [], channels: [], campaigns: [] }),
         selectChannel: () => {},
+        searchGames: async (query) => [{ id: '2', name: query }],
         history: () => ({ runningAtStart: 0, entries: [] }),
         pastCampaigns: () => [],
         collected: () => []
       },
+      itemViews: { list: () => [], saveSheet: async () => false },
+      steam: { view: () => NO_STEAM },
+      steamConnect,
+      gamePlatforms: { find: async (names) => names.map((game) => ({ game, kick: true })) },
       apiIssues: {
         view: () => ({ issues: [], errors: 0, warnings: 0, logFile: 'twitch-api.log' }),
         get: () => undefined,
@@ -100,6 +127,30 @@ function setup(overrides: Partial<InvokeHandlers> = {}): {
 }
 
 describe('invoke router', () => {
+  it('serves the Steam channels and checks what is asked about', async () => {
+    const { route } = setup()
+    for (const channel of [
+      'steam:get',
+      'steam:disconnect',
+      'steam:connect',
+      'steam:checkAgain',
+      'steam:cancel'
+    ] as const) {
+      expect(await route(channel, undefined, TRUSTED)).toEqual({ ok: true, value: NO_STEAM })
+    }
+    expect(steamConnect.connect).toHaveBeenCalledOnce()
+    expect(steamConnect.checkAgain).toHaveBeenCalledOnce()
+    expect(steamConnect.cancel).toHaveBeenCalledOnce()
+    expect(steamConnect.disconnect).toHaveBeenCalledOnce()
+    expect(await route('steam:platforms', { games: [' Rust '] }, TRUSTED)).toEqual({
+      ok: true,
+      value: [{ game: 'Rust', kick: true }]
+    })
+    for (const games of [[], Array.from({ length: 21 }, () => 'Rust'), ['  ']]) {
+      expect(await route('steam:platforms', { games }, TRUSTED)).toMatchObject({ ok: false })
+    }
+  })
+
   it('runs the handler for a valid request', async () => {
     const { route, openExternal } = setup()
     expect(await route('app:getInfo', undefined, TRUSTED)).toEqual({
@@ -192,6 +243,36 @@ describe('invoke router', () => {
     expect(await route('app:getInfo', undefined, TRUSTED)).toMatchObject({
       ok: false,
       error: { code: 'INVALID_OUTPUT' }
+    })
+  })
+})
+
+describe('mini player calls', () => {
+  it('takes a height, a size and keep on top, and refuses anything else', async () => {
+    const { route } = setup()
+    const call = (channel: string, input: unknown): ReturnType<typeof route> =>
+      route(channel, input, TRUSTED)
+    expect(await call('miniPlayer:resize', { height: 246 })).toEqual({
+      ok: true,
+      value: { resized: true }
+    })
+    expect((await call('miniPlayer:change', { onTop: false })).ok).toBe(true)
+    expect((await call('miniPlayer:drag', { dragging: true })).ok).toBe(true)
+    for (const [channel, input] of [
+      ['miniPlayer:resize', { height: -5 }],
+      ['miniPlayer:resize', { height: 246, width: 2000 }],
+      ['miniPlayer:change', { x: 0 }],
+      ['miniPlayer:drag', { dragging: 'yes' }],
+      ['miniPlayer:toggle', { force: true }]
+    ] as const) {
+      expect(await call(channel, input)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_INPUT' }
+      })
+    }
+    expect(await route('miniPlayer:toggle', undefined, 'https://example.com')).toMatchObject({
+      ok: false,
+      error: { code: 'FORBIDDEN_SENDER' }
     })
   })
 })

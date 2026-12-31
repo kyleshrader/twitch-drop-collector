@@ -96,15 +96,6 @@
   justify-content: space-between;
   gap: 12px;
 }
-.rangeSelect {
-  height: 36px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 4px;
-  font-weight: 600;
-  color: var(--text);
-  background: var(--control);
-}
 .table {
   width: 100%;
   margin-top: 16px;
@@ -168,24 +159,24 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
-.gameRowHead {
-  display: flex;
-  gap: 10px;
+  gap: 6px;
   font-weight: 600;
 }
-.gameRowHead > :last-child {
+.gameNumbers {
+  font-size: 13px;
   font-weight: 400;
+  color: var(--muted);
 }
+/* One bar per game on a full-width track, so the games compare at a glance. */
 .gameBar {
   display: flex;
-  gap: 2px;
-  height: 6px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--track);
+  overflow: hidden;
 }
 .gameBar i {
   min-width: 3px;
-  border-radius: 3px;
 }
 .barTwitch {
   background: var(--twitch);

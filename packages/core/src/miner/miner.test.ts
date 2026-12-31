@@ -63,6 +63,9 @@ function fakeInventory(initial: Campaign[]) {
       replace(markClaimed(found.campaign, dropId))
       return true
     }),
+    markStalled: vi.fn((id: string) => {
+      campaigns = campaigns.map((c) => (c.id === id ? { ...c, stalled: true } : c))
+    }),
     claimAll: vi.fn(async () => []),
     onChange: () => () => {}
   }
@@ -457,5 +460,94 @@ describe('miner', () => {
     expect(s.realtime.topics()).toEqual([])
     expect(s.watch.watching()).toBeUndefined()
     expect(s.miner.snapshot().status).toBe('stopped')
+  })
+})
+
+describe('miner with an unlinked campaign', () => {
+  const rust = (drops = [drop({ id: 'rust-d1' })]): Campaign =>
+    campaign({ id: 'rust-c', game: RUST, linked: false, drops })
+  /** A progress check a minute after the last one. */
+  const minute = async (s: ReturnType<typeof setup>): Promise<void> => {
+    await s.time.advance(60_000)
+    s.watch.check()
+    await s.time.advance(0)
+  }
+  const session = (read: () => number): FakeGql =>
+    fakeGql({
+      DropCurrentSessionContext: () => ({
+        currentUser: {
+          dropCurrentSession: { dropID: 'rust-d1', currentMinutesWatched: read() }
+        }
+      })
+    })
+
+  it('watches it, and skips it with the setting off', async () => {
+    const on = setup({ campaigns: [rust()] })
+    await started(on)
+    expect(on.watch.watching()?.id).toBe('rust-big')
+    await on.miner.stop()
+    const off = setup({ campaigns: [rust()], prefs: { enableUnlinked: false } })
+    await started(off)
+    expect(off.watch.watching()).toBeUndefined()
+  })
+
+  it('leaves it after 15 minutes without progress from Twitch', async () => {
+    const s = setup({ campaigns: [rust(), marvelCampaign], gql: session(() => 5) })
+    await started(s)
+    // The first check starts the count.
+    for (let i = 0; i < 15; i++) await minute(s)
+    expect(s.inventory.markStalled).not.toHaveBeenCalled()
+    await minute(s)
+    await minute(s)
+    expect(s.inventory.markStalled).toHaveBeenCalledExactlyOnceWith('rust-c')
+    // The inventory was read once more before giving up.
+    expect(s.inventory.refresh).toHaveBeenCalledTimes(2)
+    expect(s.watch.watching()?.id).toBe('marvel-1')
+  })
+
+  it('leaves it when the estimates run out too', async () => {
+    const s = setup({ campaigns: [rust(), marvelCampaign] })
+    await started(s)
+    for (let i = 0; i < 17; i++) await minute(s)
+    expect(s.inventory.markStalled).toHaveBeenCalledExactlyOnceWith('rust-c')
+    expect(s.watch.watching()?.id).toBe('marvel-1')
+  })
+
+  it('keeps it while Twitch’s minutes move', async () => {
+    let minutes = 0
+    const s = setup({ campaigns: [rust()], gql: session(() => ++minutes) })
+    await started(s)
+    for (let i = 0; i < 30; i++) await minute(s)
+    expect(s.inventory.markStalled).not.toHaveBeenCalled()
+    expect(s.watch.watching()?.id).toBe('rust-big')
+  })
+
+  it('never stalls a linked campaign', async () => {
+    const s = setup({ gql: session(() => 5) })
+    await started(s)
+    for (let i = 0; i < 20; i++) await minute(s)
+    expect(s.inventory.markStalled).not.toHaveBeenCalled()
+  })
+
+  it('moves on when its finished drop only waits for a link', async () => {
+    const s = setup({
+      campaigns: [
+        rust([
+          drop({ id: 'rust-d1' }),
+          drop({ id: 'rust-d2', requiredMinutes: 120, preconditionIds: ['rust-d1'] })
+        ]),
+        marvelCampaign
+      ]
+    })
+    await started(s)
+    expect(s.watch.watching()?.id).toBe('rust-big')
+    s.realtime.publish('user-drop-events.user-1', {
+      type: 'drop-progress',
+      data: { drop_id: 'rust-d1', current_progress_min: 60 }
+    })
+    s.miner.refreshGames()
+    await s.time.advance(0)
+    expect(s.watch.watching()?.id).toBe('marvel-1')
+    expect(s.miner.snapshot().wanted).toEqual([MARVEL])
   })
 })

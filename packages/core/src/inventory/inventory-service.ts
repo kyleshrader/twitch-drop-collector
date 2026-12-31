@@ -32,6 +32,8 @@ export interface InventoryService {
     channel: Channel
   ): { reachedCap: boolean }
   setClaimId(dropId: string, claimId: string): void
+  /** Watching this unlinked campaign brings nothing: leave it until it's linked. */
+  markStalled(campaignId: string): void
   /**
    * Claims one drop. True only for a new claim; a drop Twitch says was already claimed is marked
    * claimed but returns false. Each drop is asked for once per run: if Twitch confirmed it but
@@ -63,8 +65,14 @@ export function createInventoryService(deps: {
    * calls the account connected. They count as not linked for the rest of the run.
    */
   const linkRequired = new Set<string>()
+  /** Unlinked campaigns that watching didn't progress; forgotten once linked. */
+  const stalled = new Set<string>()
   const withLinkOverrides = (list: readonly Campaign[]): Campaign[] =>
-    list.map((c) => (linkRequired.has(c.id) ? { ...c, linked: false } : c))
+    list.map((raw) => {
+      const c = linkRequired.has(raw.id) ? { ...raw, linked: false } : raw
+      if (c.linked) stalled.delete(c.id)
+      return stalled.has(c.id) ? { ...c, stalled: true } : c
+    })
 
   const publish = (next: readonly Campaign[]): void => {
     campaigns = next
@@ -82,6 +90,8 @@ export function createInventoryService(deps: {
   }
 
   const claim = async (dropId: string, signal?: AbortSignal): Promise<boolean> => {
+    // Stopped (paused, or signed out) since this was asked for.
+    if (signal?.aborted) return false
     const found = find(dropId)
     if (!found) return false
     const { campaign, drop } = found
@@ -196,6 +206,11 @@ export function createInventoryService(deps: {
     setClaimId(dropId, claimId) {
       const found = find(dropId)
       if (found) replace(setClaimId(found.campaign, dropId, claimId))
+    },
+
+    markStalled(campaignId) {
+      stalled.add(campaignId)
+      publish(withLinkOverrides(campaigns))
     },
 
     claim,

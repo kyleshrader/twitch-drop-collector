@@ -26,6 +26,13 @@ describe('settings transport schema', () => {
       { ...DEFAULT_SETTINGS, network: { proxy: 'ftp://x', connectionQuality: 1 } },
       { ...DEFAULT_SETTINGS, network: { proxy: '', connectionQuality: 7 } },
       { ...DEFAULT_SETTINGS, mining: { ...DEFAULT_SETTINGS.mining, priority: ['  '] } },
+      ...[7000, 7001].map((n) => ({
+        ...DEFAULT_SETTINGS,
+        kickMining: {
+          ...DEFAULT_SETTINGS.kickMining,
+          exclude: Array.from({ length: n }, () => 'A')
+        }
+      })),
       {
         ...DEFAULT_SETTINGS,
         updates: { mode: 'auto', prereleases: true, skippedVersion: '1.2.3' }
@@ -58,7 +65,10 @@ describe('settings transport schema', () => {
       { lists: { groups: [{ id: 'a', name: 'A', games: ['Rust'] }], exclude: [] } },
       { lists: { groups: [{ id: 'a', name: ' ', games: [] }] } },
       { lists: { groups: [{ id: '', name: 'A', games: [] }] } },
-      { lists: { onlyOn: [{ game: 'Rust', platform: 'youtube' }] } },
+      { lists: { skipOn: [{ game: 'Rust', platform: 'youtube' }] } },
+      { lists: { skipOn: Array.from({ length: 2000 }, () => ({ game: 'A', platform: 'kick' })) } },
+      { lists: { skipOn: Array.from({ length: 2001 }, () => ({ game: 'A', platform: 'kick' })) } },
+      { lists: { onlyOn: [] } },
       { mining: { priority: ['Rust'] } },
       { general: { unknown: true } },
       { other: {} }

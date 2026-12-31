@@ -9,7 +9,15 @@ import { useStoredFlag } from '../data'
 import { fullDate } from '../format'
 import games from '../Games.module.css'
 import { icons } from '../icons'
-import { ChannelLink, Cover, PlatformName, PlatformPicker, Segmented, Truncated } from '../parts'
+import {
+  ChannelLink,
+  Cover,
+  PlatformName,
+  PlatformPicker,
+  Segmented,
+  Select,
+  Truncated
+} from '../parts'
 import { CALLS, PLATFORMS, type Platform, type PlatformChoice } from '../platform'
 import { routeHref } from '../router'
 import type { PlatformState } from '../sources'
@@ -48,20 +56,19 @@ const {
   entryOn,
   entryTime,
   gameLink,
-  rangeSelect,
   asideHead,
   table,
   watched,
   gameRow,
   gameRowText,
-  gameRowHead,
+  gameNumbers,
   gameBar,
   barTwitch,
   barKick,
   startMarker,
   emptyBox
 } = styles
-const { search, btn, btnSmall, ghost, muted, selectable, grow } = ui
+const { search, btn, btnSmall, ghost, muted, selectable } = ui
 
 /** How many entries show before "Show more". */
 const PAGE = 120
@@ -335,7 +342,7 @@ export function HistoryPage(props: { sources: readonly PlatformState[]; now: num
             <Icon.search />
             <input
               type="search"
-              placeholder={t.search}
+              placeholder={t.searchShort}
               aria-label={t.search}
               aria-keyshortcuts="Control+F"
               value={text}
@@ -400,8 +407,7 @@ export function HistoryPage(props: { sources: readonly PlatformState[]; now: num
       <aside className={panel} aria-label={t.totals}>
         <div className={asideHead}>
           <h2>{t.totals}</h2>
-          <select
-            className={rangeSelect}
+          <Select
             aria-label={t.rangeLabel}
             value={range}
             onChange={(event) => setRange(event.target.value as HistoryRange)}
@@ -411,7 +417,7 @@ export function HistoryPage(props: { sources: readonly PlatformState[]; now: num
                 {t.ranges[value]}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         <Totals {...totals} />
         {watchedGames.length > 0 && (
@@ -431,10 +437,7 @@ export function HistoryPage(props: { sources: readonly PlatformState[]; now: num
                   >
                     <Cover game={g.game} url={art.get(gameKey(g.game))} size={entryCover} />
                     <span className={gameRowText}>
-                      <span className={gameRowHead}>
-                        <span className={grow}>{g.game}</span>
-                        <span className={muted}>{t.hours(g.minutes)}</span>
-                      </span>
+                      <Truncated text={g.game} />
                       <span className={gameBar}>
                         {PLATFORMS.map((p) => {
                           const minutes = minutesOn(p, g.game)
@@ -449,6 +452,7 @@ export function HistoryPage(props: { sources: readonly PlatformState[]; now: num
                           )
                         })}
                       </span>
+                      <span className={gameNumbers}>{t.gameNumbers(g.minutes, g.drops)}</span>
                     </span>
                   </button>
                 )

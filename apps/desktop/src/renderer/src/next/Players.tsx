@@ -3,7 +3,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { gameKey, type CampaignView, type MinerView, type SettingsView } from '@tdc/ipc-contract'
 import type { ReactNode } from 'react'
-import { queueOf, queuePatch, useOpenExternal, useSettingsPatch } from './data'
+import { queueOf, queuePatch, useSettingsPatch } from './data'
 import { channelsFor } from './drops/channels'
 import { icons } from './icons'
 import { ChannelLink, Cover, PlatformName, Popover, Truncated } from './parts'
@@ -35,11 +35,9 @@ const {
   slotText,
   signIn: signInClass,
   signInTwitch,
-  signInKick,
-  code: codeClass
+  signInKick
 } = styles
-const { btn, iconButton, menuItem, menuItemEnd, check, popHeading, note, separator, selectable } =
-  ui
+const { btn, iconButton, menuItem, menuItemEnd, check, popHeading, note, separator } = ui
 
 function ChannelPicker(props: {
   platform: Platform
@@ -136,17 +134,13 @@ function SignInSlot(props: { state: PlatformState }): ReactNode {
   const { platform, auth } = props.state
   const { name } = PLATFORM_INFO[platform]
   const s = strings.signedOut
-  const openExternal = useOpenExternal()
   const signIn = useMutation({ mutationFn: CALLS[platform].signIn })
   const cancel = useMutation({ mutationFn: CALLS[platform].cancelSignIn })
-  const code = auth?.status === 'signingIn' ? auth.deviceCode : undefined
   const status =
     !auth || auth.status === 'restoring'
       ? s.restoring
       : auth.status === 'signingIn'
-        ? code
-          ? s.waitingForCode
-          : s.waiting(name)
+        ? s.waiting(name)
         : (auth.status === 'signedOut' && auth.message) || s.status
   return (
     <section className={`${player} ${slot}`} aria-label={name}>
@@ -156,17 +150,6 @@ function SignInSlot(props: { state: PlatformState }): ReactNode {
           {status}
         </span>
       </div>
-      {code && (
-        <>
-          <strong className={`${codeClass} ${selectable}`} data-testid="device-code">
-            {code.userCode}
-          </strong>
-          <button type="button" className={btn} onClick={() => openExternal(code.verificationUri)}>
-            <Icon.external />
-            {s.openActivate}
-          </button>
-        </>
-      )}
       {auth?.status === 'signingIn' && (
         <button type="button" className={btn} onClick={() => cancel.mutate()}>
           {s.cancel}

@@ -10,7 +10,7 @@ export const CLAIM_GRACE_MS = 24 * 60 * 60 * 1000
 
 export interface EarnContext {
   now: Date
-  preferences: Pick<MiningPreferences, 'enableBadgesEmotes'>
+  preferences: Pick<MiningPreferences, 'enableBadgesEmotes' | 'enableUnlinked'>
 }
 
 export const isSpecialGame = (game: Game): boolean => SPECIAL_GAME_IDS.has(game.id)
@@ -33,12 +33,35 @@ export function hasBadgeOrEmote(c: Campaign): boolean {
   return c.drops.some((d) => d.benefits.some((b) => b.type === 'BADGE' || b.type === 'EMOTE'))
 }
 
-/** Badge and emote campaigns follow the setting; everything else needs a linked account. */
+/** The rewards need a game account that isn't linked. Badges and emotes don't need one. */
+export const isUnlinked = (c: Campaign): boolean => !c.linked && !hasBadgeOrEmote(c)
+
+/**
+ * Worth watching, which isn't the same as claimable (canClaimDrop). Badge and emote campaigns
+ * follow their setting, unlinked ones theirs. Ones that watching proved useless for are left.
+ */
 export function isEligible(c: Campaign, preferences: EarnContext['preferences']): boolean {
-  return hasBadgeOrEmote(c) ? preferences.enableBadgesEmotes : c.linked
+  if (c.stalled) return false
+  if (hasBadgeOrEmote(c)) return preferences.enableBadgesEmotes
+  return c.linked || preferences.enableUnlinked
 }
 
 const findDrop = (c: Campaign, id: string): Drop | undefined => c.drops.find((d) => d.id === id)
+
+/**
+ * Watched to the end and only a link away from its claim, or behind such a drop: there's nothing
+ * to watch for it until the account is linked.
+ */
+export function waitsForLink(d: Drop, c: Campaign, seen: ReadonlySet<string> = new Set()): boolean {
+  if (d.claimed || !isUnlinked(c)) return false
+  if (d.claimId !== undefined) return true
+  if (d.requiredMinutes > 0 && d.realMinutes >= d.requiredMinutes) return true
+  const visited = new Set(seen).add(d.id)
+  return d.preconditionIds.some((id) => {
+    const before = visited.has(id) ? undefined : findDrop(c, id)
+    return before !== undefined && waitsForLink(before, c, visited)
+  })
+}
 
 /** IDs of drops that unclaimed drops still wait on. */
 function preconditionChain(c: Campaign): Set<string> {
@@ -55,6 +78,7 @@ function baseEarnConditions(d: Drop, c: Campaign): boolean {
     !d.claimed &&
     (d.benefits.length > 0 || preconditionChain(c).has(d.id)) &&
     d.requiredMinutes > 0 &&
+    !waitsForLink(d, c) &&
     d.extraMinutes < MAX_EXTRA_MINUTES
   )
 }
@@ -104,20 +128,17 @@ function claimWindowOpen(d: Drop, c: Campaign, now: Date): boolean {
   )
 }
 
-/** Whether a claim needs a connected game account. Badges and emotes don't. */
-const needsConnection = (c: Campaign): boolean => !c.linked && !hasBadgeOrEmote(c)
-
 /**
  * We claim only for connected accounts. Twitch sometimes accepts a claim before the account is
  * connected, but then the reward never arrives, and repeated automatic claims stand out.
  */
 export function canClaimDrop(d: Drop, c: Campaign, now: Date): boolean {
-  return claimWindowOpen(d, c, now) && !needsConnection(c)
+  return claimWindowOpen(d, c, now) && !isUnlinked(c)
 }
 
 /** Finished, but waiting for the user to connect the game account before it can be claimed. */
 export function awaitsConnection(d: Drop, c: Campaign, now: Date): boolean {
-  return claimWindowOpen(d, c, now) && needsConnection(c)
+  return claimWindowOpen(d, c, now) && isUnlinked(c)
 }
 
 // ---- minutes ---------------------------------------------------------------------------------
@@ -152,11 +173,14 @@ export function dropAvailability(d: Drop, c: Campaign, now: Date): number {
   return (d.endsAt.getTime() - now.getTime()) / 60_000 / remaining
 }
 
+/** Drops that watching can still matter for. */
+const watchable = (c: Campaign): Drop[] => c.drops.filter((d) => !waitsForLink(d, c))
+
 export const campaignRemainingMinutes = (c: Campaign): number =>
-  Math.max(0, ...c.drops.map((d) => totalRemainingMinutes(d, c)))
+  Math.max(0, ...watchable(c).map((d) => totalRemainingMinutes(d, c)))
 
 export const campaignAvailability = (c: Campaign, now: Date): number =>
-  Math.min(Number.POSITIVE_INFINITY, ...c.drops.map((d) => dropAvailability(d, c, now)))
+  Math.min(Number.POSITIVE_INFINITY, ...watchable(c).map((d) => dropAvailability(d, c, now)))
 
 export const campaignProgress = (c: Campaign): number =>
   c.drops.length === 0 ? 0 : c.drops.reduce((sum, d) => sum + dropProgress(d), 0) / c.drops.length

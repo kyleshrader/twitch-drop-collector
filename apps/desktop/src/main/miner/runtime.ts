@@ -26,9 +26,10 @@ import {
   type CampaignRank,
   type ClaimNotice,
   type Connectivity,
+  type InventoryService,
   type Queue
 } from '@tdc/core'
-import { createRateLimiter, systemClock, type Logger } from '@tdc/kernel'
+import { createRateLimiter, gameKey, systemClock, type Logger } from '@tdc/kernel'
 import type {
   CampaignView,
   CollectedDropView,
@@ -38,9 +39,13 @@ import type {
 } from '@tdc/ipc-contract'
 import type { Storage } from '@tdc/storage'
 import { buildHistory } from '../history/history'
+import { accountFacts } from './account-facts'
 import { collectedDrops } from './collected'
 import { createGameInfoService } from './game-info'
+import { listChanges } from './list-changes'
 import { pastCampaigns, snapshotOf } from './past-campaigns'
+import { createPausedRefresh } from './paused-refresh'
+import { pruneQueueMoves } from './prune-moves'
 import { campaignView, queueView, toMinerView, withGameInfo, type ViewHistory } from './views'
 
 /** How many games a search returns. */
@@ -72,6 +77,8 @@ export interface MiningRuntime {
   selectChannel(channelId: string | undefined): void
   /** Twitch games whose name matches, best match first. */
   searchGames(query: string): Promise<GameSearchResult[]>
+  /** Whether Twitch has each game. Rejects when Twitch can't be asked. */
+  hasGames(names: readonly string[]): Promise<boolean[]>
   /** The read-only Twitch requests checkApi can run, by endpoint name. */
   apiCalls(): string[]
   /** Runs those requests (or just `only`); the monitor records any mismatch. Not redacted. */
@@ -126,13 +133,24 @@ export function createMiningRuntime(deps: {
     const state = auth.state()
     return state.status === 'signedIn' ? state.user.id : ''
   }
-  const inventory = createInventoryService({
+  const loader = createInventoryService({
     gql,
     userId,
     claims: storage.claims,
     clock,
     logger: logger.child('inventory')
   })
+  let syncedAt: Date | undefined
+  const inventory: InventoryService = {
+    ...loader,
+    async refresh(signal) {
+      const list = await loader.refresh(signal)
+      syncedAt = clock.now()
+      pruneQueueMoves('queue', list, { settings, storage, now: syncedAt, logger })
+      notify()
+      return list
+    }
+  }
   const channels = createChannelService({
     gql,
     logger: logger.child('channels')
@@ -273,10 +291,11 @@ export function createMiningRuntime(deps: {
   const gameNames = (): string[] => [
     ...settings.get().mining.priority,
     ...settings.get().mining.exclude,
+    ...settings.get().lists.added,
     ...inventory.campaigns().map((c) => c.game.name)
   ]
   const refreshGameInfo = (): void => {
-    // Paused means no Twitch traffic at all, these look-ups included.
+    // Paused reads the campaigns and nothing else: these look-ups wait.
     if (auth.state().status === 'signedIn' && !settings.get().queue.paused) {
       void gameInfo.refresh(gameNames())
     }
@@ -303,10 +322,9 @@ export function createMiningRuntime(deps: {
       .catch((error: unknown) => logger.warn('Fetching the account picture failed', { error }))
   }
 
-  /** Counts the last minute of watching, while the miner is watching something. */
+  /** Counts `spanMs` of watching, while the miner is watching something. */
   const watchTick = deps.watchTickMs ?? WATCH_TICK_MS
-  const countWatching = (): void => {
-    if (!mining || paused() !== undefined) return
+  const countWatching = (spanMs: number): void => {
     const snapshot = miner.snapshot()
     const channel = snapshot.watching
     if (!channel) return
@@ -322,7 +340,7 @@ export function createMiningRuntime(deps: {
           ...(campaign ? { campaignId: campaign.id, campaignName: campaign.name } : {})
         },
         clock.now(),
-        watchTick,
+        spanMs,
         // Minutes join one session across a missed tick or two.
         3 * watchTick
       )
@@ -330,7 +348,12 @@ export function createMiningRuntime(deps: {
       logger.warn('Saving what was watched failed', { error })
     }
   }
-  const watchTimer = setInterval(countWatching, watchTick)
+  let countedAt = 0
+  const watchTimer = setInterval(() => {
+    if (!mining || paused() !== undefined) return
+    countedAt = clock.now().getTime()
+    countWatching(watchTick)
+  }, watchTick)
   watchTimer.unref?.()
 
   /** Channels are ranked by the Up next queue (docs/new-ui/queue-rules.md). */
@@ -351,6 +374,28 @@ export function createMiningRuntime(deps: {
     onClaim: deps.onClaim,
     monitor: deps.monitor
   })
+  /** When the channel being watched was picked. */
+  let watched: { id: string; since: number } | undefined
+  const offWatched = miner.onChange(({ watching }) => {
+    if (watching?.id !== watched?.id) {
+      watched = watching ? { id: watching.id, since: clock.now().getTime() } : undefined
+    }
+  })
+  /**
+   * The part of a minute not yet counted, when the user pauses: so the saved history names the
+   * campaign that was being collected.
+   */
+  const countBeforePause = (): void => {
+    if (!mining || !watched) return
+    const spanMs = clock.now().getTime() - Math.max(countedAt, watched.since)
+    if (spanMs > 0) countWatching(Math.min(spanMs, watchTick))
+  }
+  /** While the user has paused: campaigns are still read, with the miner stopped. */
+  const browse = createPausedRefresh({
+    refresh: (signal) => inventory.refresh(signal),
+    scheduler,
+    logger: logger.child('inventory')
+  })
 
   // Mine while signed in and connected; stop on sign-out, pause while offline or asleep. Every
   // start is a fresh one (full reload), so nothing stale survives a pause.
@@ -362,10 +407,9 @@ export function createMiningRuntime(deps: {
       fetchAvatar(state.user.id)
       refreshGameInfo()
     }
-    const shouldMine =
-      state.status === 'signedIn' &&
-      connectivity.state() === 'online' &&
-      !settings.get().queue.paused
+    const ready = state.status === 'signedIn' && connectivity.state() === 'online'
+    const userPaused = settings.get().queue.paused
+    const shouldMine = ready && !userPaused
     if (shouldMine && !mining) {
       mining = true
       logger.info('Starting the miner', { userId: state.user.id })
@@ -382,6 +426,8 @@ export function createMiningRuntime(deps: {
       })
       void miner.stop()
     }
+    if (ready && userPaused) browse.start()
+    else if (state.status !== 'signingIn') browse.stop()
   }
   const offAuth = auth.onChange(follow)
   const offConnectivity = connectivity.onChange((next) => {
@@ -411,33 +457,18 @@ export function createMiningRuntime(deps: {
   const offSettings = settings.subscribe((next, previous) => {
     if (next.queue.paused !== previous.queue.paused) {
       recordEvent(next.queue.paused ? 'paused' : 'resumed')
+      if (next.queue.paused) countBeforePause()
       follow(auth.state())
     }
     // List changes, for the History page: where each changed game ended up.
-    const listOf = (s: Settings, game: string): string =>
-      s.mining.priority.includes(game)
-        ? 'priority'
-        : s.mining.exclude.includes(game)
-          ? 'excluded'
-          : 'notSet'
-    const games = new Set([
-      ...next.mining.priority,
-      ...next.mining.exclude,
-      ...previous.mining.priority,
-      ...previous.mining.exclude
-    ])
-    for (const game of games) {
-      const list = listOf(next, game)
-      if (list !== listOf(previous, game)) recordEvent('list', { game, list })
-    }
+    for (const change of listChanges(next.mining, previous.mining)) recordEvent('list', change)
     const changed =
       JSON.stringify(next.mining) !== JSON.stringify(previous.mining) ||
       queueDrives(next) !== queueDrives(previous)
     if (mining && changed) miner.refreshGames()
-    if (
-      JSON.stringify([next.mining.priority, next.mining.exclude]) !==
-      JSON.stringify([previous.mining.priority, previous.mining.exclude])
-    ) {
+    const listed = (s: Settings): string =>
+      JSON.stringify([s.mining.priority, s.mining.exclude, s.lists.added])
+    if (listed(next) !== listed(previous)) {
       refreshGameInfo()
     }
   })
@@ -492,9 +523,14 @@ export function createMiningRuntime(deps: {
     return calls
   }
 
-  /** What the view carries besides the miner: known games and the account picture. */
-  const extras = (): Pick<MinerView, 'games' | 'avatarUrl'> => ({
+  /** What the view carries besides the miner: known games, the account picture and the like. */
+  const extras = (): Pick<
+    MinerView,
+    'games' | 'avatarUrl' | 'lastSyncAt' | 'dropsThisMonth' | 'lastWatched'
+  > => ({
     games: gameInfo.known(),
+    ...(syncedAt ? { lastSyncAt: syncedAt.toISOString() } : {}),
+    ...accountFacts(storage, clock.now()),
     ...(avatar?.url ? { avatarUrl: avatar.url } : {})
   })
 
@@ -542,7 +578,10 @@ export function createMiningRuntime(deps: {
       ]
       return () => offs.forEach((off) => off())
     },
-    reload: () => miner.reload(),
+    reload: () => {
+      miner.reload()
+      browse.now()
+    },
     selectChannel: (channelId) => miner.selectChannel(channelId),
     async searchGames(query) {
       const data = await gql.request(operations.SearchGames, { query, first: SEARCH_RESULTS })
@@ -559,6 +598,18 @@ export function createMiningRuntime(deps: {
             ]
           : []
       )
+    },
+    async hasGames(names) {
+      if (auth.state().status !== 'signedIn') throw new Error('Not signed in to Twitch')
+      const results = await gql.batch(
+        operations.GameByName,
+        names.map((name) => ({ name }))
+      )
+      return names.map((name, i) => {
+        const game = results[i]?.game
+        const key = gameKey(name)
+        return [game?.name, game?.displayName].some((n) => n != null && gameKey(n) === key)
+      })
     },
     apiCalls: () => apiCalls().map(([endpoint]) => endpoint),
     async checkApi(only) {
@@ -609,6 +660,8 @@ export function createMiningRuntime(deps: {
       offSettings()
       offInventory()
       offInventoryGames()
+      offWatched()
+      browse.stop()
       clearInterval(gameInfoTimer)
       mining = false
       await miner.stop()

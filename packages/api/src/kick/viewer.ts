@@ -20,6 +20,8 @@ export interface KickViewer {
   watch(target: KickViewerTarget | undefined): void
   /** Whether the socket is open and reporting. */
   connected(): boolean
+  /** How many times a connection was lost, or didn't open. */
+  interruptions(): number
   stop(): Promise<void>
 }
 
@@ -38,6 +40,7 @@ export function createKickViewer(deps: {
   let control: AbortController | undefined
   let loop: Promise<void> = Promise.resolve()
   let open = false
+  let interruptions = 0
 
   const session = async (
     watching: KickViewerTarget,
@@ -117,6 +120,7 @@ export function createKickViewer(deps: {
         await session(watching, signal, backoff.reset)
       } catch (error) {
         if (signal.aborted) return
+        interruptions++
         // The token is part of the address, so only the error's own message is logged.
         logger.warn('The viewer connection ended; reconnecting', {
           channel: watching.slug,
@@ -147,6 +151,7 @@ export function createKickViewer(deps: {
       loop = loop.then(() => run(next, own.signal))
     },
     connected: () => open,
+    interruptions: () => interruptions,
     async stop() {
       target = undefined
       control?.abort()

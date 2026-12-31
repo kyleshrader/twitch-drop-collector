@@ -1,0 +1,58 @@
+/* The large picture of a drop: the design's veil and dialog. */
+.dialog {
+  width: 400px;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  overflow: auto;
+  scrollbar-width: thin;
+  animation: rise 0.16s ease-out;
+}
+.dialog.wide {
+  width: 440px;
+}
+.dialog::backdrop {
+  background: rgba(9, 12, 16, 0.66);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.box {
+  position: relative;
+  padding: 14px;
+}
+.wide .box {
+  padding: 0;
+}
+.stage {
+  position: relative;
+  display: block;
+  height: 370px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: radial-gradient(circle at 50% 42%, #424f5f, #212831 74%);
+}
+.wide .stage {
+  height: 420px;
+  border-radius: 0;
+}
+.box .close {
+  position: absolute;
+  right: 22px;
+  top: 22px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+.wide .box .close {
+  right: 10px;
+  top: 10px;
+}

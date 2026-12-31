@@ -617,6 +617,44 @@
 .search input::placeholder {
   color: var(--muted);
 }
+.search input:placeholder-shown {
+  text-overflow: ellipsis;
+}
+
+/* A dropdown: the arrow has the same room on its right as the text has on its left. */
+.select {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.select select {
+  appearance: none;
+  height: 36px;
+  padding: 0 38px 0 14px;
+  border: 0;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--control);
+  cursor: pointer;
+}
+.select select:hover {
+  background: var(--hover);
+}
+.select option {
+  color: var(--text);
+  background: var(--menu);
+}
+.select svg {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin-top: -8px;
+  pointer-events: none;
+}
 
 /* ---- popovers and menus ---- */
 .popWrap {

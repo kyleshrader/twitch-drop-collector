@@ -9,7 +9,7 @@ const CSP = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self'",
-  "img-src 'self' data: tdc-image:",
+  "img-src 'self' data: tdc-image: tdc-video:",
   'media-src tdc-video:',
   "font-src 'self'",
   "connect-src 'self'",

@@ -7,7 +7,7 @@ import { invoke } from '../../ipc'
 import { useApiIssues } from '../../live'
 import { miningOf, miningPatch, useSettingsPatch } from '../data'
 import { icons } from '../icons'
-import { PlatformName, Segmented } from '../parts'
+import { PlatformName, Segmented, Select } from '../parts'
 import { CALLS, PLATFORM_INFO, PLATFORMS, type Platform } from '../platform'
 import { routeHref } from '../router'
 import type { PlatformState } from '../sources'
@@ -249,8 +249,7 @@ export function SettingsPage(props: {
             />
           </Row>
           <Row name={t.connection} note={t.connectionNote}>
-            <select
-              className={field}
+            <Select
               aria-label={t.connection}
               value={settings.network.connectionQuality}
               onChange={(event) =>
@@ -262,7 +261,7 @@ export function SettingsPage(props: {
                   {t.connectionLevels(q)}
                 </option>
               ))}
-            </select>
+            </Select>
           </Row>
         </section>
         <section aria-label={t.updates}>
@@ -295,8 +294,7 @@ export function SettingsPage(props: {
           <h2>{t.diagnostics}</h2>
 
           <Row name={t.logLevel}>
-            <select
-              className={field}
+            <Select
               aria-label={t.logLevel}
               value={settings.logging.level}
               onChange={(event) =>
@@ -308,7 +306,7 @@ export function SettingsPage(props: {
                   {t.logLevels[level]}
                 </option>
               ))}
-            </select>
+            </Select>
           </Row>
           {toggleRow(
             t.toggles.crashReports.name,

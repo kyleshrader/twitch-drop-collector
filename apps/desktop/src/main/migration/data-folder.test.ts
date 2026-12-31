@@ -1,3 +1,4 @@
+import { SETTINGS_VERSION } from '@tdc/config'
 import { openSqlite, MIGRATIONS, runMigrations } from '@tdc/storage'
 import {
   closeSync,
@@ -118,7 +119,10 @@ describe('migrateDataFolder', () => {
     writeFileSync(join(from, 'tdc.db'), 'something else')
     expect(migrate()).toEqual({ outcome: 'nothingFound' })
     expect(readdirSync(to)).toEqual(['settings.json'])
-    expect(settings()).toEqual({ version: 2, settings: { internal: { dataMigration: 1 } } })
+    expect(settings()).toEqual({
+      version: SETTINGS_VERSION,
+      settings: { internal: { dataMigration: 1 } }
+    })
   })
 
   it('keeps data the new folder already has', () => {

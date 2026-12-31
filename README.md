@@ -11,8 +11,8 @@
 - **Get a fully featured reward center** with a game library, a gallery of your drops and a history of what you’ve claimed.
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="site/media/shots/history-light.webp" />
-  <img src="site/media/shots/history.webp" alt="History: a timeline of claimed drops, with totals for Twitch and Kick" />
+  <source media="(prefers-color-scheme: light)" srcset="site/media/shots/timeline-light.webp" />
+  <img src="site/media/shots/timeline.webp" alt="Up next as a timeline, with a row of games for Twitch and one for Kick" />
 </picture>
 
 ## Features
@@ -29,6 +29,11 @@
 </picture>
 
 **A complete reward history.** See what you claimed, what you missed and how long it watched, with totals for Twitch and Kick. It stays on your computer.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="site/media/shots/history-light.webp" />
+  <img src="site/media/shots/history.webp" alt="History: claimed drops by day, with totals for Twitch and Kick" />
+</picture>
 
 **Every game in one library.** Find games with active drops, check your progress and open a gallery of everything you’ve claimed.
 

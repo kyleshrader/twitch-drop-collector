@@ -4,17 +4,17 @@ import { imageSrc, type SettingsView } from '@tdc/ipc-contract'
 import { useId, useState, type ReactNode } from 'react'
 import { huesOf } from '../art'
 import { useLists, useOpenExternal, type PlatformDrop } from '../data'
-import { ChannelList } from '../drops/GamePanel'
+import { ChannelList } from '../drops/GameRow'
 import { useQueueMoves } from '../drops/queue-moves'
 import type { Source } from '../drops/shelves'
 import { DropList, ExpandButton } from '../DropList'
 import { fullDate, minutesUntil, relativeStart, shortDate } from '../format'
 import { PlaceButton } from '../GamePlace'
 import { icons } from '../icons'
-import { collectedOn, collectOn } from '../lists'
+import { isCollectedOn, setCollectedOn } from '../lists'
 import { Cover, PlatformName, PlatformPicker, Segmented, Truncated } from '../parts'
-import { PLATFORM_INFO, type Platform, type PlatformCampaign } from '../platform'
-import { navigate, routeHref } from '../router'
+import { PLATFORM_INFO, PLATFORMS, type Platform, type PlatformCampaign } from '../platform'
+import { navigate } from '../router'
 import type { PlatformState } from '../sources'
 import { strings } from '../strings'
 import ui from '../ui.module.css'
@@ -29,7 +29,6 @@ const {
   banner,
   art,
   bannerInner,
-  back,
   head,
   headCover,
   headText,
@@ -97,7 +96,7 @@ function Current(props: {
               {up.collect}
             </button>
           )}
-          {entry?.notMined === 'notLinked' && c.linkUrl && (
+          {entry && !c.linked && !c.badgesEmotes && c.linkUrl && (
             <button type="button" className={btn} onClick={() => openExternal(c.linkUrl!)}>
               <Icon.external />
               {up.linkAccount}
@@ -217,6 +216,7 @@ export function GamePage(props: {
 }): ReactNode {
   const { game, view, drops, settings, now } = props
   const { lists, setLists } = useLists()
+  const collected = PLATFORMS.filter((p) => game && isCollectedOn(lists, game.name, p))
   const sources = props.sources.flatMap((s): Source[] =>
     s.miner ? [{ platform: s.platform, miner: s.miner, signedIn: s.signedIn }] : []
   )
@@ -229,10 +229,6 @@ export function GamePage(props: {
           {game?.boxArtUrl && <img src={imageSrc(game.boxArtUrl)} alt="" />}
         </div>
         <div className={bannerInner}>
-          <a className={back} href={routeHref({ page: 'library' })}>
-            <Icon.back />
-            {t.back}
-          </a>
           {game && (
             <div className={head}>
               <Cover game={game.name} url={game.boxArtUrl} size={headCover} />
@@ -248,8 +244,15 @@ export function GamePage(props: {
                 <span>{strings.list.collectOn}</span>
                 <PlatformPicker
                   label={strings.list.collectOn}
-                  value={collectedOn(lists, game.name)}
-                  onChange={(on) => setLists(collectOn(lists, game.name, on))}
+                  value={collected.length === 1 ? collected[0]! : 'both'}
+                  onChange={(on) =>
+                    setLists(
+                      PLATFORMS.reduce(
+                        (next, p) => setCollectedOn(next, game.name, p, on === 'both' || on === p),
+                        lists
+                      )
+                    )
+                  }
                 />
               </div>
             </div>
