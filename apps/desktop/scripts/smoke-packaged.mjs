@@ -32,24 +32,24 @@ function locate(base) {
     const dir = join(base, 'win-unpacked')
     return {
       root: dir,
-      exe: join(dir, 'twitch-drop-collector.exe'),
+      exe: join(dir, 'stream-drop-collector.exe'),
       asar: join(dir, 'resources', 'app.asar')
     }
   }
   if (process.platform === 'darwin') {
     const dir = readdirSync(base).find((name) => name.startsWith('mac'))
     if (!dir) throw new Error('No mac build in dist/')
-    const app = join(base, dir, 'Twitch Drop Collector.app')
+    const app = join(base, dir, 'Stream Drop Collector.app')
     return {
       root: join(base, dir),
-      exe: join(app, 'Contents', 'MacOS', 'Twitch Drop Collector'),
+      exe: join(app, 'Contents', 'MacOS', 'Stream Drop Collector'),
       asar: join(app, 'Contents', 'Resources', 'app.asar')
     }
   }
   const dir = join(base, 'linux-unpacked')
   return {
     root: dir,
-    exe: join(dir, 'twitch-drop-collector'),
+    exe: join(dir, 'stream-drop-collector'),
     asar: join(dir, 'resources', 'app.asar')
   }
 }

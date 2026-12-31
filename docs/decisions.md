@@ -599,7 +599,7 @@ One entry per decision: date, decision, alternatives considered, reason. Newest 
 ## 2026-12-27 · Item views: videos of claimed Rust items
 
 - The gallery shows a video of a claimed item turning, when the game's official site has one. Each game is a file in `apps/desktop/src/main/item-views/` (its page, its video host, how to read the page), listed in `sources.ts`. Rust is the first.
-- Rust has no official 3D models or viewer. Facepunch's drops page (twitch.facepunch.com) has a short looping MP4 of each skin in the current round. Community copies of the game's files aren't used: they aren't official, and showing them would need a 3D renderer.
+- Rust has no official 3D models or viewer. Facepunch's drops pages (twitch.facepunch.com and kick.facepunch.com, which list different items) have a short looping MP4 of each skin in the current round. Community copies of the game's files aren't used: they aren't official, and showing them would need a 3D renderer.
 - The page lists only the current round, so the app saves each video when it's claimed and keeps it (`item-views/` in the user data folder, not part of the image cache's cleanup). The December 2026 team round, already off the page, is listed in `rust.ts`: its videos are still on Facepunch's server.
 - A site is contacted only when the user has claimed one of its game's items and has no video of it. The page is read at most every 12 hours for the same items, and only for claims from the last 30 days; a site that couldn't be reached is tried again after 5 minutes. Videos come only from the source's own host, up to 10 MB, and must be MP4 files.
 - Items are matched by name: the same words, or all the words of one name inside the other ("Team hJune" for "Team hJune Turret"). A name that fits several items gets no video.
@@ -639,3 +639,107 @@ One entry per decision: date, decision, alternatives considered, reason. Newest 
 - `priorityMode` now defaults to `endingSoonest` on both platforms, so games in no group ("Not set") are collected after the priority groups. Signing in is enough to start; before, nothing was collected until a game was added to a group.
 - The starting groups are unchanged: an empty Priority, and Excluded, which is never collected. Unlinked games are still skipped.
 - A saved choice stays as it is. "Mine Not set games" in Settings turns it off.
+
+## 2026-12-28 · Stream Drop Collector: new name, app ID and data folder
+
+- The app is renamed from Twitch Drop Collector, starting with 1.0.0. Names used by the main process are in `apps/desktop/src/main/identity.ts`; a test checks them against the build configuration.
+- **App ID:** `com.github.kyleshrader.streamdropcollector`. The Windows installer finds the version it replaces by a GUID that electron-builder made from the old ID, so `nsis.guid` now names that GUID and must never change. Tried with two small apps set up the same way: the new installer closed the running old one and replaced it, shortcuts included. An upgraded install stays in its old program folder.
+- **Data folder:** always `stream-drop-collector` (`stream-drop-collector-dev` in development), set in code. Electron's default is the product name, a folder that another app of the same name uses and empties when removed.
+- **Moving the data:** the first start copies the old folder's data (`migration/data-folder.ts`) before anything opens a file. It includes `Local State`, which holds the key to the saved sign-ins on Windows, and leaves browser caches behind. The old folder isn't changed. If the old app is running, or the copy fails, the app says so and closes; the next start tries again.
+- That the move is done is a hidden setting, `internal.dataMigration`. **Alternative:** a file of its own; the settings already had a place for it.
+- The old "start at login" entry is removed, since Windows and Linux file it under the old ID and name. The Debian package replaces the old one.
+
+## 2026-12-28 · Update notes in the app
+
+- Every version has an entry in `apps/desktop/src/renderer/src/app/notes/versions.ts`. The popup, Settings → Update notes and the GitHub release all come from it, so the whole history works offline. **Alternative:** load the notes from GitHub.
+- The popup opens once, the first time the window opens after an update. If versions were skipped it shows each of them, newest first. The last version shown is a hidden setting, `internal.notesSeen`; a new install starts with its own version there, so it gets no popup. Versions before 1.0.0 didn't keep track, so coming from one shows the newest only.
+- **To release a version,** add its entry at the top with the release day. A test fails when the app's version has no entry. `scripts/release-notes.mjs` writes the GitHub text with the download links, and stops the release when the entry or its date is missing.
+
+## 2026-12-28 · New website, user guide, README and trailer
+
+- The site is two plain pages, `site/index.html` and `site/guide.html` (served at `/guide`), in the app's own look: Archivo and Inter, flat color, purple for Twitch and green for Kick. No build step. **Alternative:** a site generator; two pages don't need one.
+- Search: each page has its own title, description, canonical address and link preview, and structured data for the app and the questions. `site/sitemap.xml` lists both. There's no `robots.txt`, because search engines only read one at the root of a domain.
+- The download links point at the version the page was published with. `site.js` replaces them with the newest release's files, a finished one before a pre-release, and puts the visitor's system on the main button.
+- The screenshots and the trailer show a made-up account (`e2e/media/demo.ts`). **Before:** a cleaned copy of the maintainer's own database, which nobody else could remake. The screenshots are WebP, about a quarter of the PNGs' size, and the README has a dark and a light set.
+
+## 2026-12-29 · The Library keeps its list
+
+- The Library is a list of every game beside the covers, as it was before the Kick redesign, in the current look. With hundreds of games, covers alone meant a lot of scrolling and no quick way from one game to the next. **Alternative:** a covers/list switch like Priority's; the list is useful next to both the covers and a game's page, so there is nothing to switch.
+- Each group shows its first 24 covers, then "Show all", so one long group doesn't bury the rest.
+- History's most watched games are single bars on a track again, split by platform. Dropdowns are drawn by the app (`Select` in `parts.tsx`): the system's arrow sat against the edge.
+
+## 2026-12-29 · Up next as a timeline
+
+- The Timeline from the redesign's first round is a second view of Up next: it goes above the list. It uses the queue's own estimates, so the two always agree; each entry now also says when it finishes (`finishesInMinutes`). **Alternative:** a page of its own; it shows the same games and needs the same sort, so it's a view.
+- The times are estimates. Drops of one campaign count together, unless the campaign needs longer than its longest drop. Finishing within five minutes of a campaign's end counts as in time.
+
+## 2026-12-29 · Up next is a list again, with its items in view
+
+- The covers hid each game's items and progress behind a click, the game being collected most of all. Rows show them all, as Up next did before Kick, and Collect now and Link account are on each campaign. The covers and the side panel are gone from this page. **Alternative:** covers as a third view; it would show less than the list and need the panel back.
+- Games that need a linked account are a section of their own, Not linked, which says that linking them adds them to the queue.
+
+## 2026-12-30 · Items turn everywhere, not only in the large dialog
+
+- Clips are now saved for unclaimed drops of listed campaigns too (excluded games skipped). `itemViews:get` maps a drop's picture to its clip, so only `ui/DropArt.tsx` looks it up; a picture that leads to two clips gets none.
+- Small pictures play sprite sheets (90 frames of 96 px, 60 of 160 px) by stepping `background-position`, as the design does; large ones play the clip. Sliding the sheet with transforms instead clipped the last column at 2x scale. The renderer makes each sheet once from a canvas and main keeps it beside the clip. **Alternative:** ffmpeg in the app; a large dependency for two pictures per item.
+- `tdc-video:` is CORS-enabled for the app's own origin only, so the canvas isn't tainted, and is allowed in `img-src`. Responses need `Content-Length`, or Chromium can't seek the clip.
+
+## 2026-12-30 · Mini player
+
+- A frameless window of its own on the same renderer page (`index.html?window=mini`), opened only from the button on Drops. `main/shell/mini-player.ts` owns it: place, size and keep on top are saved in `userData/mini-player.json`. **Alternative:** a section in the settings file; these are window state, not settings.
+- The page reports its height over IPC and main sets the whole bounds, keeping the window on screen. The smallest size is moved by main following the pointer: an app-region drag would swallow the hover that shows Larger and Close.
+- Main now sends events to every open app window, and pushes settings on every change. A window holds a pushed change while its own save is on the way (`live.ts`).
+- With close to tray off, the mini player keeps the app running after the main window is closed, and closing it then quits.
+
+## 2026-12-30 · Kick's categories can be searched
+
+- `kick:searchGames` asks `kick.com/api/search`, which needs no sign-in. The site's newer `/api/v1/categories/search` on `web.kick.com` answered 400 to every request tried. **Alternative:** paging through every subcategory; hundreds of requests.
+- Kick matches exact punctuation, has no order or limit, refuses fewer than three letters and fails on very broad words. `packages/api/src/kick/search.ts` puts the best match first and asks again with the longest word when a phrase finds nothing; a failed search isn't retried.
+- The page gets up to 200 of Kick's results so a game Twitch found is marked as on both, and adds at most 12 that only Kick found. Each platform's results show as soon as it answers.
+
+## 2026-12-30 · Steam games, main process side
+
+- The account’s games are kept in `userData/steam.json`: names, app IDs and minutes played, no tokens, SteamID or profile address. How they are read from Steam isn’t decided yet, so `main/steam/steam-library.ts` only takes a list. **Alternative:** the settings file; thousands of games would be sent to the windows on every settings change.
+- Games imported without a group go in `lists.added` (they show under Not set), and a list holds up to 5,000. It doesn’t change what is collected.
+- Which platforms have a game is asked by name (Twitch in batches, Kick three at a time, pausing for five minutes when Kick refuses) and cached in `game-platforms.json`: a yes for 30 days, a no for 7. A question that failed has no answer rather than a no. **Alternative:** downloading every category; hundreds of requests for Kick alone.
+
+## 2026-12-30 · Import from Steam, the window
+
+- It lists every Steam game, and adds them to a group called My Steam Games just above Not set. The design listed only games outside the library, under "New", and added them to Not set; both were changed at the maintainer’s request. Games already in a group or Excluded start unticked, so an import doesn’t move them.
+- Only the rows in view are drawn and asked about, since an account can have 20,000 games. A group takes the most played 5,000; the rest stay where they were.
+- Connecting an account isn’t built, so the buttons that need one stay disabled. Steam gives no official way to read a private list of owned games: its OAuth is for cloud saves and Workshop, and its OpenID returns only who the user is.
+
+## 2026-12-30 · A small service reads Steam's games
+
+- `services/steam-games` runs on Vercel. It holds a Steam Web API key, has the user sign in on Steam's own page (OpenID, which only says who they are) in their normal browser, and returns their name and game list to the app over `127.0.0.1`. The list must be public in Steam; it can be made public for one import. Nothing about it is stored. **Why:** Steam gives no official way to read a private list, and the key can't ship in a public app.
+- **Alternatives:** the key inside the app, where anyone could take it and Steam would withdraw it; each user getting their own key, a chore that asks for a domain name; and Steam's sign-in page inside the app, which the maintainer turned down.
+- A shared key needs protecting: limits that grow with each strike, per address and per SteamID, and a daily budget for Steam calls, all in Redis. Without Redis, game lists are refused.
+- Each request logs its time, step, result, timing, country, SteamID and a keyed hash of the address, for 7 days, so the maintainer can ban either by adding a Redis key. **Why keyed:** there are few enough IPv4 addresses to reverse a plain hash by trying them all. Responses are not logged. Hourly request counts are kept with the daily ones, for good since they are tiny and name nobody; only what happened is stored, so an absent count, hour or day means none.
+- The folder has no dependencies and deploys alone, so lint rule 9 keeps workspace and npm imports out of it, and its scripts use the root's TypeScript and Vitest.
+
+## 2026-12-30 · The shell for the second design
+
+- Quitting while something is collected asks in the main window (`main/shell/quit-guard.ts`). It only ever stops one try: a second quit, a system shutdown and an update install go through, as does a quit when the page is gone. With the mini player open, closing the main window hides it rather than destroying it, so it can still ask.
+- Desktop notifications are decided in `main/shell/notifications.ts`; what was said about links is kept in `notifications.json`. The notification about a Twitch API change was removed: the design lists none, and the bell has it.
+- Kick checks watch the Kick client’s HTTP requests and compare answers with the client’s own schemas (`KICK_SHAPES`), so the client didn’t need a monitor of its own.
+- Games are looked up with Steam’s public store search and app details, one request at a time, kept in `steam-lookup.json` for 30 days. **Alternative:** the games-list service; a lookup needs no key or sign-in.
+- Test connection sends one `HEAD` to each site through a session of its own (`network-test`), so the settings in use don’t change.
+
+## 2026-12-30 · The engine for the second design
+
+- A move is forgotten when its campaign ends, is fully claimed or is skipped, not when it starts being collected; dropping it then would send the miner straight back. A move whose target has gone is pointed at what followed it.
+- Collect now keeps the campaign it stopped in `queue.interrupted`, so it comes next, also after canceling. Arranging the queue by hand clears it.
+- A campaign that can't give any more drops is left out of the miner's ranking. Watch time counts for another campaign of the same game only when the channel is known to count for both.
+- After Link account, Twitch is asked with one campaign-list request every 30 seconds for 3 minutes and when the window gets the focus. Kick runs its normal check.
+- With nothing live, Kick channels are looked for every 5 minutes and progress isn't asked for, to keep requests few; Check now looks at once. The design says every minute, so Kick's text says "Checking every 5 minutes". Twitch is still checked every minute. Kick has no loading counts: its campaigns come in one request.
+- Each account's name and picture address are kept in the renderer's own storage (`app/faces.ts`), so the top bar shows them before a session has been checked. Signing out removes them. Nothing secret is stored there.
+- Signing out clears the saved session first. If that fails, the account stays signed in and the message bar says so.
+- Steam's Select all skips games already in a group or in Excluded: importing doesn't move them unless they're ticked one by one.
+- The Steam service sends `error=failed` when Steam didn't confirm the sign-in, and `error=unreachable` when it couldn't ask Steam.
+- The hours timeline on Drops leaves off drops that would finish after their campaign ends (`timelineOf`), as the engine moves on after the last one it can finish. An upcoming campaign that can finish none has no block; Up next still lists it. The current campaign says how many next to its end time.
+- "Collect campaigns that can’t finish" (`enableUnfinishable`, on by default) covers both platforms. On, a campaign no drop of which can finish is watched only when nothing else is left. Off, it's left out of the queue with its reason. It judges by watching from now, so a campaign that is only late in line isn't left out.
+- A drop that needs 10 hours or more shows its progress in whole hours everywhere, not only in the lane (`progressText`), so the same drop never reads two ways.
+
+## 2026-12-31 · License
+
+- The project is under the [MIT license](../LICENSE), Kyle's choice. The site already called it open source, but it had no license.

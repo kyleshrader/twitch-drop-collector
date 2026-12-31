@@ -1,7 +1,8 @@
 // Auth flow, drop collection and domain rules. May import kernel, api, storage and config only.
 export {
-  activationUrl,
   createAuthService,
+  signInFailure,
+  SiteUnreachableError,
   NotSignedInError,
   type AuthService,
   type AuthState,
@@ -20,6 +21,10 @@ export {
 } from './connectivity/connectivity'
 export {
   awaitsConnection,
+  canClaimDrop,
+  claimUntil,
+  leftOutByChoice,
+  stillOwed,
   currentMinutes,
   hasBadgeOrEmote,
   isActive,
@@ -32,6 +37,7 @@ export {
   channelKey,
   neededMinutes,
   normaliseOrder,
+  pruneMoves,
   queueOptions,
   type ListState,
   type NotMinedReason,
@@ -44,7 +50,9 @@ export type {
   Benefit,
   Campaign,
   Channel,
+  ClaimFailure,
   Drop,
+  StalledStore,
   Game,
   MiningPreferences,
   Stream
@@ -53,6 +61,7 @@ export { createInventoryService, type InventoryService } from './inventory/inven
 export { withoutImageSize } from './inventory/mapping'
 export {
   createMiner,
+  PROBLEM_AFTER_TRIES,
   type ClaimNotice,
   type Miner,
   type MinerSnapshot,
@@ -60,7 +69,7 @@ export {
 } from './miner/miner'
 export { createWatchService, type WatchService } from './watch/watch-service'
 export { createKickAuth, type KickAuth } from './kick/kick-auth'
-export { stillToWatch } from './kick/kick-mapping'
+export { stillToWatch, toKickChannel } from './kick/kick-mapping'
 export {
   createKickMiner,
   KICK_TIMING,

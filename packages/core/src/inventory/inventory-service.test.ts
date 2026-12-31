@@ -206,6 +206,31 @@ describe('inventory service', () => {
     expect(client.calls['DropsPage_ClaimDropRewards']).toHaveLength(asked)
   })
 
+  it('keeps a stalled campaign stalled across reloads, until it’s linked', async () => {
+    const client = twitch()
+    let connected = false
+    client.handle('Inventory', () => {
+      const data = clone(inventoryFixture[0]!.data)
+      for (const c of data.currentUser.inventory.dropCampaignsInProgress) {
+        c.self.isAccountConnected = connected
+      }
+      return data
+    })
+    const { service } = setup(client)
+    await service.refresh()
+    const crimson = (): Campaign =>
+      service.campaigns().find((c) => c.game.name === 'Crimson Desert')!
+    service.markStalled(crimson().id)
+    await service.refresh()
+    expect(crimson().stalled).toBe(true)
+    connected = true
+    await service.refresh()
+    expect(crimson().stalled).toBeUndefined()
+    connected = false
+    await service.refresh()
+    expect(crimson().stalled).toBeUndefined()
+  })
+
   it('treats any other claim error as a failure', async () => {
     const client = twitch()
     client.handle('Inventory', () => claimableInventory())
@@ -244,5 +269,49 @@ describe('inventory service', () => {
       .drops.find((d) => !d.claimed)!
     service.setClaimId(drop.id, 'later-claim-id')
     expect(service.find(drop.id)?.drop.claimId).toBe('later-claim-id')
+  })
+})
+
+describe('claims that fail, and links being looked for', () => {
+  it('says why a claim failed, until it goes through', async () => {
+    const client = twitch()
+    client.handle('Inventory', () => claimableInventory())
+    client.handle('DropsPage_ClaimDropRewards', () => ({ claimDropRewards: null }))
+    const { service } = setup(client)
+    await service.refresh()
+    const find = (): Campaign => service.campaigns().find((c) => c.game.name === 'Crimson Desert')!
+    const id = find().drops[0]!.id
+
+    expect(await service.retryClaim(id)).toEqual({
+      claimed: false,
+      reason: 'Twitch didn’t confirm the claim'
+    })
+    expect(find().drops[0]!.claimFailed).toMatchObject({ at: NOW })
+
+    client.handle('DropsPage_ClaimDropRewards', () => ({
+      claimDropRewards: { status: 'ELIGIBLE_FOR_ALL' }
+    }))
+    expect(await service.retryClaim(id)).toEqual({ claimed: true })
+    expect(find().drops[0]!.claimFailed).toBeUndefined()
+  })
+
+  it('finds a new link with one request', async () => {
+    const client = twitch()
+    let connected = false
+    client.handle('ViewerDropsDashboard', () => {
+      const data = clone(campaignsFixture[0]!.data)
+      for (const c of data.currentUser.dropCampaigns) c.self.isAccountConnected = connected
+      return data
+    })
+    const { service } = setup(client)
+    await service.refresh()
+    const game = campaignsFixture[0]!.data.currentUser.dropCampaigns.find(
+      (c) => c.status === 'ACTIVE'
+    )!.game.displayName
+    expect(await service.checkLink(game)).toBe(false)
+    connected = true
+    const details = client.calls['DropCampaignDetails']!.length
+    expect(await service.checkLink(game)).toBe(true)
+    expect(client.calls['DropCampaignDetails']).toHaveLength(details)
   })
 })

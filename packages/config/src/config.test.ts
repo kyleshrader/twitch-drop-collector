@@ -43,6 +43,26 @@ describe('loadSettingsFile', () => {
     expect(loadSettingsFile(saved).settings.mining.priorityMode).toBe('priorityOnly')
   })
 
+  it('collects unlinked games by default, in an older file that loses nothing', () => {
+    const older = {
+      priorityMode: 'priorityOnly',
+      enableBadgesEmotes: true
+    }
+    const { settings, problems } = loadSettingsFile({
+      version: SETTINGS_VERSION,
+      settings: { mining: older, kickMining: older }
+    })
+    expect(problems).toEqual([])
+    expect(settings.mining).toMatchObject({
+      ...older,
+      enableUnlinked: true,
+      enableUnfinishable: true
+    })
+    expect(settings.kickMining).toMatchObject({ ...older, enableUnlinked: true })
+    const off = { version: SETTINGS_VERSION, settings: { mining: { enableUnlinked: false } } }
+    expect(loadSettingsFile(off).settings.mining.enableUnlinked).toBe(false)
+  })
+
   it('keeps valid values and fills in missing ones', () => {
     const { settings, problems } = loadSettingsFile({
       version: SETTINGS_VERSION,
@@ -164,6 +184,17 @@ describe('settings service', () => {
     expect(service.get()).toEqual(DEFAULT_SETTINGS)
   })
 
+  it('keeps the app’s own notes apart from what a patch can set', async () => {
+    const service = await createSettingsService({ store: memoryStore(), logger: testLogger() })
+    await expect(service.update({ internal: { notesSeen: '9' } } as never)).rejects.toThrow()
+    const saved = await service.remember({ notesSeen: '1.0.0' })
+    expect(saved).toEqual({
+      ...DEFAULT_SETTINGS,
+      internal: { ...DEFAULT_SETTINGS.internal, notesSeen: '1.0.0' }
+    })
+    expect((await service.update({ general: { theme: 'dark' } })).internal).toEqual(saved.internal)
+  })
+
   it('keeps the old settings when the write fails', async () => {
     const store = memoryStore()
     store.write = async (): Promise<void> => {
@@ -180,11 +211,13 @@ describe('settings service', () => {
     const results = await Promise.all([
       service.update({ network: { connectionQuality: 2 } }),
       service.update({ network: { connectionQuality: 3 } }),
-      service.update({ mining: { enableBadgesEmotes: true } })
+      service.update({ mining: { enableBadgesEmotes: true } }),
+      service.update({ kickMining: { enableUnlinked: false } })
     ])
-    const final: Settings = results[2]
+    const final: Settings = results[3]
     expect(final.network.connectionQuality).toBe(3)
     expect(final.mining.enableBadgesEmotes).toBe(true)
+    expect(final.kickMining.enableUnlinked).toBe(false)
     expect(store.writes.at(-1)).toEqual({ version: SETTINGS_VERSION, settings: final })
   })
 
@@ -199,5 +232,55 @@ describe('settings service', () => {
     await service.update({ general: { trayNotifications: false } })
     expect(second).toHaveBeenCalled()
     expect(logger.error).toHaveBeenCalled()
+  })
+})
+
+describe('grouping Up next', () => {
+  it.each([1, 2])(
+    'goes by campaign once for a version %i file, and then follows the user',
+    async (version) => {
+      const order = ['a', 'b']
+      const old = {
+        queue: { layout: 'games', sort: 'custom', order },
+        kickQueue: { layout: 'games', paused: true }
+      }
+      const store = memoryStore({ version, settings: old })
+      const service = await createSettingsService({ store, logger: testLogger() })
+      expect(service.get().queue).toMatchObject({ layout: 'campaigns', sort: 'custom', order })
+      expect(service.get().kickQueue).toMatchObject({ layout: 'campaigns', paused: true })
+
+      await service.update({ queue: { layout: 'games' } })
+      const again = await createSettingsService({ store, logger: testLogger() })
+      expect(again.get().queue.layout).toBe('games')
+      expect(again.get().kickQueue.layout).toBe('campaigns')
+    }
+  )
+
+  it('is by campaign for a new user', () => {
+    expect(DEFAULT_SETTINGS.queue.layout).toBe('campaigns')
+    expect(DEFAULT_SETTINGS.kickQueue.layout).toBe('campaigns')
+  })
+})
+
+describe('queue moves', () => {
+  it('are empty in a file from before them, which keeps everything else, and can be patched', async () => {
+    const queue: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS.queue,
+      sort: 'ending',
+      paused: true
+    }
+    delete queue['moves']
+    const old = { ...DEFAULT_SETTINGS, queue, kickQueue: queue }
+    const loaded = loadSettingsFile({ version: SETTINGS_VERSION, settings: old })
+    expect(loaded.problems).toEqual([])
+    for (const section of ['queue', 'kickQueue'] as const) {
+      expect(loaded.settings[section]).toEqual({ ...queue, moves: [] })
+    }
+
+    const service = await createSettingsService({ store: memoryStore(), logger: testLogger() })
+    const moves = [{ id: 'a', above: 'b' }]
+    await service.update({ kickQueue: { moves } })
+    expect(service.get().kickQueue.moves).toEqual(moves)
+    expect(service.get().queue.moves).toEqual([])
   })
 })

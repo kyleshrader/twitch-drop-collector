@@ -476,13 +476,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fontsource-variable/archivo@npm:5.3.1":
-  version: 5.3.1
-  resolution: "@fontsource-variable/archivo@npm:5.3.1"
-  checksum: 10c0/1e1a996bf90f06bdf207bf5c40fb4aae839445403481787c1324f2be5abec407845ebcf62cdb767edfe08ba9d5abfe3e8778f581746c20f5375858cb5a139142
-  languageName: node
-  linkType: hard
-
 "@fontsource-variable/inter@npm:5.3.0":
   version: 5.3.0
   resolution: "@fontsource-variable/inter@npm:5.3.0"
@@ -903,7 +896,6 @@ __metadata:
   dependencies:
     "@electron-toolkit/utils": "npm:^4.0.0"
     "@electron/fuses": "npm:^1.8.0"
-    "@fontsource-variable/archivo": "npm:5.3.1"
     "@fontsource-variable/inter": "npm:5.3.0"
     "@tanstack/react-query": "npm:^5.105.0"
     "@tdc/api": "workspace:^"
@@ -964,6 +956,12 @@ __metadata:
     typescript: "catalog:"
     vite: "catalog:"
     vitest: "catalog:"
+  languageName: unknown
+  linkType: soft
+
+"@tdc/steam-games@workspace:services/steam-games":
+  version: 0.0.0-use.local
+  resolution: "@tdc/steam-games@workspace:services/steam-games"
   languageName: unknown
   linkType: soft
 
@@ -4584,6 +4582,29 @@ __metadata:
   languageName: node
   linkType: hard
 
+"stream-drop-collector@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "stream-drop-collector@workspace:."
+  dependencies:
+    "@eslint/js": "npm:^10.0.1"
+    "@types/node": "catalog:"
+    "@yarnpkg/types": "npm:^4.0.1"
+    eslint: "npm:^10.13.0"
+    eslint-config-prettier: "npm:^10.1.8"
+    eslint-import-resolver-typescript: "npm:^4.4.5"
+    eslint-plugin-boundaries: "npm:^7.4.0"
+    eslint-plugin-react-hooks: "npm:^7.1.1"
+    eslint-plugin-react-refresh: "npm:^0.5.7"
+    globals: "npm:^17.13.0"
+    prettier: "npm:^3.9.10"
+    turbo: "npm:^2.11.10"
+    typescript: "catalog:"
+    typescript-eslint: "npm:^8.72.1"
+    vite: "catalog:"
+    vitest: "catalog:"
+  languageName: unknown
+  linkType: soft
+
 "string-width@npm:^4.1.0, string-width@npm:^4.2.0, string-width@npm:^4.2.3":
   version: 4.2.3
   resolution: "string-width@npm:4.2.3"
@@ -4770,27 +4791,6 @@ __metadata:
   checksum: 10c0/8a6ec1d42251c96749953398739a4d005fd88e882c9f4cf0b9a4367259ba427320088bb67fc6fe3235a1e983ebaab992d35a163b8f1b03d6632101b2da581f15
   languageName: node
   linkType: hard
-
-"twitch-drop-collector@workspace:.":
-  version: 0.0.0-use.local
-  resolution: "twitch-drop-collector@workspace:."
-  dependencies:
-    "@eslint/js": "npm:^10.0.1"
-    "@types/node": "catalog:"
-    "@yarnpkg/types": "npm:^4.0.1"
-    eslint: "npm:^10.13.0"
-    eslint-config-prettier: "npm:^10.1.8"
-    eslint-import-resolver-typescript: "npm:^4.4.5"
-    eslint-plugin-boundaries: "npm:^7.4.0"
-    eslint-plugin-react-hooks: "npm:^7.1.1"
-    eslint-plugin-react-refresh: "npm:^0.5.7"
-    globals: "npm:^17.13.0"
-    prettier: "npm:^3.9.10"
-    turbo: "npm:^2.11.10"
-    typescript: "catalog:"
-    typescript-eslint: "npm:^8.72.1"
-  languageName: unknown
-  linkType: soft
 
 "type-check@npm:^0.4.0, type-check@npm:~0.4.0":
   version: 0.4.0

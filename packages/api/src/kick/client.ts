@@ -1,7 +1,15 @@
 // Kick's website API: campaigns, live channels, and (signed in) progress and claims. Kick has no
 // official API for drops, so responses are read leniently: only what the app uses is checked.
+import { gameKey } from '@tdc/kernel'
 import { z } from 'zod'
 import type { HttpClient } from '../http'
+import {
+  bestFirst,
+  KICK_MIN_SEARCH,
+  widerSearch,
+  withAllWords,
+  type KickFoundCategory
+} from './search'
 
 export interface KickEndpoints {
   /** The website: sign-in, the account, channels. */
@@ -24,6 +32,8 @@ const ASSETS = 'https://ext.cdn.kick.com/'
 const MAX_ATTEMPTS = 3
 /** Live channels asked for at a time (the most Kick returns). */
 const PAGE = 100
+/** Search results read when a category isn't at its own address. */
+const SEARCHED = 200
 
 export class KickError extends Error {
   constructor(
@@ -118,6 +128,13 @@ const ChannelSchema = z.object({
     })
     .nullish()
 })
+const FoundCategory = z.object({
+  id: Id,
+  name: z.string(),
+  slug: Text,
+  viewers: z.number().nullish(),
+  banner: z.object({ src: Text }).nullish()
+})
 const UserSchema = z.object({ id: Id, username: z.string(), profile_pic: Text })
 const WatchSettings = z.object({
   events: z.object({ 'tracking.user.watch.livestream': z.object({ interval: z.number() }) })
@@ -151,6 +168,10 @@ export interface KickClient {
     options?: { pages?: number; enough?: (found: readonly KickLiveChannel[]) => boolean },
     signal?: AbortSignal
   ): Promise<KickLiveChannel[]>
+  /** Categories by name, best match first. No sign-in needed; empty under three letters. */
+  searchCategories(query: string, limit: number, signal?: AbortSignal): Promise<KickFoundCategory[]>
+  /** Whether Kick has a category by this name. No sign-in needed. */
+  hasCategory(name: string, signal?: AbortSignal): Promise<boolean>
   /** One channel, with its livestream's ID (undefined while offline). */
   channel(
     slug: string,
@@ -160,7 +181,8 @@ export interface KickClient {
   watchInterval(signal?: AbortSignal): Promise<number>
   /** The account a token belongs to (default: the current session's). */
   user(signal?: AbortSignal, token?: string): Promise<KickUser>
-  progress(signal?: AbortSignal): Promise<KickProgress[]>
+  /** `complete`: false when Kick sent no list, or entries that weren't understood. */
+  progress(signal?: AbortSignal): Promise<{ list: KickProgress[]; complete: boolean }>
   claim(
     input: { campaignId: string; rewardId: string; claimId?: string },
     signal?: AbortSignal
@@ -174,6 +196,16 @@ export function kickImageUrl(path: string | null | undefined): string | undefine
   if (!path) return undefined
   return /^https?:/.test(path) ? path : ASSETS + path.replace(/^\/+/, '')
 }
+
+/** The address Kick gives a category: \u201cTom Clancy\u2019s Rainbow Six\u201d is tom-clancys-rainbow-six. */
+const categorySlug = (name: string): string =>
+  name
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/['\u2018\u2019\u02bc]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '')
 
 const toCategory = (c: { id: string; name: string; slug?: string | null }): KickCategory => ({
   id: c.id,
@@ -218,6 +250,7 @@ export function createKickClient(deps: {
       as?: string | undefined
       json?: unknown
       signal?: AbortSignal | undefined
+      attempts?: number
     } = {}
   ): Promise<unknown> => {
     const headers: Record<string, string> = {
@@ -235,7 +268,7 @@ export function createKickClient(deps: {
       method,
       url,
       headers,
-      maxAttempts: MAX_ATTEMPTS,
+      maxAttempts: options.attempts ?? MAX_ATTEMPTS,
       ...(options.json !== undefined ? { json: options.json } : {}),
       ...(options.signal ? { signal: options.signal } : {})
     })
@@ -257,6 +290,41 @@ export function createKickClient(deps: {
       )
     }
     return body
+  }
+
+  const findCategories = async (
+    query: string,
+    signal: AbortSignal | undefined
+  ): Promise<KickFoundCategory[]> => {
+    const url = new URL('/api/search', endpoints.web)
+    url.searchParams.set('searched_word', query)
+    // Asked once: Kick answers very broad words ("the") with an error every time.
+    const body = await request('GET', url.href, { signal, attempts: 1 })
+    const { categories } = read(
+      z.object({ categories: z.array(z.unknown()).nullish() }),
+      body,
+      'search'
+    )
+    return readList(FoundCategory, { data: categories }, 'search').map((c) => ({
+      id: c.id,
+      name: c.name,
+      viewers: c.viewers ?? 0,
+      ...(c.slug ? { slug: c.slug } : {}),
+      ...(c.banner?.src ? { imageUrl: c.banner.src } : {})
+    }))
+  }
+
+  const searchCategories = async (
+    query: string,
+    limit: number,
+    signal?: AbortSignal
+  ): Promise<KickFoundCategory[]> => {
+    const text = query.trim()
+    if (text.length < KICK_MIN_SEARCH) return []
+    let found = await findCategories(text, signal)
+    const wider = found.length === 0 ? widerSearch(text) : undefined
+    if (wider) found = withAllWords(await findCategories(wider, signal), text)
+    return bestFirst(found, text, limit)
   }
 
   return {
@@ -290,6 +358,27 @@ export function createKickClient(deps: {
         if (!cursor || enough?.(found)) break
       }
       return found
+    },
+
+    searchCategories,
+
+    async hasCategory(name, signal) {
+      const key = gameKey(name)
+      const slug = categorySlug(name)
+      // Its own address answers most games in one request.
+      if (slug) {
+        const url = `${endpoints.web}/api/v1/subcategories/${encodeURIComponent(slug)}`
+        try {
+          const body = await request('GET', url, { signal, attempts: 1 })
+          if (gameKey(read(z.object({ name: z.string() }), body, 'category').name) === key) {
+            return true
+          }
+        } catch (error) {
+          if (!(error instanceof KickError && error.status === 404)) throw error
+        }
+      }
+      const found = await searchCategories(name, SEARCHED, signal)
+      return found.some((c) => gameKey(c.name) === key)
     },
 
     async channel(slug, signal) {
@@ -329,11 +418,10 @@ export function createKickClient(deps: {
 
     async progress(signal) {
       const url = `${endpoints.api}/api/v1/drops/progress`
-      return readList(
-        KickProgress,
-        await request('GET', url, { signedIn: true, signal }),
-        'progress list'
-      )
+      const body = await request('GET', url, { signedIn: true, signal })
+      const list = readList(KickProgress, body, 'progress list')
+      const { data } = z.object({ data: z.array(z.unknown()).nullish() }).parse(body)
+      return { list, complete: data !== undefined && list.length === (data?.length ?? 0) }
     },
 
     async claim({ campaignId, rewardId, claimId }, signal) {
@@ -355,4 +443,18 @@ export function createKickClient(deps: {
         .data.token
     }
   }
+}
+
+/** What the client reads from each request, for Kick checks to compare answers with. */
+export const KICK_SHAPES = {
+  /** One entry of the lists under `data`. */
+  campaign: KickCampaign,
+  progressEntry: KickProgress,
+  livestreams: LivestreamPage,
+  channel: ChannelSchema,
+  settings: WatchSettings,
+  user: UserSchema,
+  search: z.object({ categories: z.array(z.unknown()).nullish() }),
+  category: z.object({ name: z.string() }),
+  viewerToken: z.object({ data: z.object({ token: z.string().min(1) }) })
 }

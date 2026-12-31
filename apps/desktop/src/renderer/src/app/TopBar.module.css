@@ -1,0 +1,441 @@
+.top {
+  position: relative;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: 56px;
+  flex: none;
+  /* A pixel above for the line below: what's centered lands on whole pixels, not halves. */
+  padding: 1px 14px 0 18px;
+  background: var(--bar);
+  border-bottom: 1px solid var(--line);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-strong);
+  white-space: nowrap;
+}
+.appMark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--app-mark);
+  color: #fff;
+}
+.nav {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 2px;
+}
+.tab {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  padding: 2px 13px 0;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted) !important;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.tab[aria-current='page'] {
+  border-bottom-color: var(--accent);
+  color: var(--text-strong) !important;
+}
+.spacer {
+  flex: 1;
+}
+.right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.anchor {
+  position: relative;
+}
+.bell {
+  position: relative;
+  width: 34px;
+  height: 34px;
+}
+.bellCount {
+  position: absolute;
+  right: 1px;
+  top: 1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--fix);
+  color: #241a06;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--bar);
+}
+.arrow {
+  width: 24px;
+  height: 34px;
+}
+
+/* Avatars: rounded squares, in the platform's color. */
+.avatar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 2px;
+  border: 2px solid var(--twitch);
+  border-radius: 8px;
+  background: none;
+}
+.face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  background: #4b4470;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  overflow: hidden;
+}
+.face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.expired .avatar .face {
+  opacity: 0.55;
+}
+.expiredBadge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--fix);
+  color: #241a06;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--bar);
+}
+.kick .avatar {
+  border-color: var(--kick);
+}
+.kick .face {
+  background: #2f5a44;
+}
+
+/* The account card: hover shows who and how, a click the account's menu. */
+.cardWrap {
+  position: absolute;
+  right: 0;
+  top: 34px;
+  padding-top: 8px;
+  z-index: 40;
+}
+.accountCard {
+  position: relative;
+  width: 264px;
+  overflow: hidden;
+}
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+  background: rgba(160, 123, 242, 0.16);
+}
+.kick .cardHead,
+.sectionHead.kickHead {
+  background: rgba(79, 214, 99, 0.14);
+}
+.cardHead .face {
+  width: 38px;
+  height: 38px;
+  border: 2px solid var(--twitch);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.kick .cardHead .face {
+  border-color: var(--kick);
+}
+.platformName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 17px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--twitch-text);
+}
+.kick .platformName,
+.kickHead .platformName {
+  color: var(--kick-text);
+}
+.accountName {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 0;
+  padding: 9px 13px 11px;
+  font-size: 13px;
+}
+.facts dt {
+  color: var(--text-muted);
+}
+.facts dd.amber {
+  color: var(--warning-text);
+}
+.cardSignIn {
+  padding: 0 13px 12px;
+}
+.cardSignIn > button {
+  width: 100%;
+}
+.facts dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The arrow's menu. */
+.appMenu {
+  right: 0;
+  top: 42px;
+  width: 274px;
+  overflow-x: hidden;
+}
+.section {
+  border-bottom: 1px solid var(--line);
+}
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  background: rgba(160, 123, 242, 0.16);
+  font-size: 13px;
+}
+.sectionHead .platformName {
+  font-size: 13px;
+}
+.who {
+  min-width: 0;
+  font-weight: 500;
+  color: var(--text-strong);
+}
+.whoMuted {
+  color: var(--text-muted);
+}
+.whoExpired {
+  color: var(--warning-text);
+}
+.headSpace {
+  flex: 1;
+}
+.headWarn {
+  color: var(--warning-text);
+}
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 9px;
+  font-size: 13.5px;
+}
+.waiting > span:first-child {
+  margin: 0 1px;
+}
+/* Over the plain items' own colors. */
+.appMenu button.signInAgain,
+.accountCard button.signInAgain {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.appMenu button.signInAgain > svg,
+.accountCard button.signInAgain > svg {
+  color: var(--warning);
+}
+
+/* Notifications: the list scrolls under its heading. */
+.notices {
+  right: 0;
+  top: 42px;
+  width: 372px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 72px);
+  overflow: hidden;
+}
+.noticesHead {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  flex: none;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.noticesHead h2 {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.nothingNew {
+  padding: 22px 14px;
+  text-align: center;
+  color: var(--text-muted);
+}
+.noticeRows {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.notice {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 11px 14px;
+  border-top: 1px solid var(--line);
+}
+.notice:first-child {
+  border-top-color: transparent;
+}
+.notice > svg {
+  margin-top: 2px;
+}
+.noticeLink:hover {
+  background: var(--control);
+}
+.noticeBody {
+  flex: 1;
+  min-width: 0;
+}
+.noticeTitle {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.dismissRoom {
+  padding-right: 22px;
+}
+.wholeRow {
+  display: block;
+  color: inherit !important;
+  text-decoration: none;
+}
+.wholeRow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.noticeDetail {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.download {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.covers {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+}
+.moreCovers {
+  margin-left: 4px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.actions > button {
+  position: relative;
+  z-index: 1;
+  height: 25px;
+}
+.actions > button[aria-disabled='true'] {
+  cursor: default;
+}
+.groupMenu {
+  position: relative;
+  z-index: 1;
+  order: 9;
+  width: 100%;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--sunken);
+}
+.groupMenu > button {
+  height: 28px;
+}
+.dismiss {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-muted);
+}
+.dismiss:hover {
+  background: var(--control-hover);
+  color: var(--text-strong);
+}

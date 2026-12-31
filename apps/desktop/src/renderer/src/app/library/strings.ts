@@ -1,0 +1,166 @@
+// The Library's text (the design's App-Library and App-Side). Curly apostrophes, US spelling.
+import type { Grouping, RecentBucket } from './model'
+
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
+
+const groupings: Record<Grouping, { menu: string; button: string; side: string }> = {
+  priority: { menu: 'Priority group', button: 'Priority', side: 'By group' },
+  ending: { menu: 'Ending soonest', button: 'Ending soonest', side: 'By end date' },
+  linked: { menu: 'Linked', button: 'Linked', side: 'By link' },
+  az: { menu: 'A to Z', button: 'A to Z', side: 'A to Z' },
+  seen: { menu: 'Recently seen', button: 'Recently seen', side: 'Recently seen' },
+  claimed: { menu: 'Recently claimed', button: 'Recently claimed', side: 'Recently claimed' }
+}
+
+const recent: Record<RecentBucket, string> = {
+  today: 'Today',
+  week: 'This week',
+  month: 'This month',
+  earlier: 'Earlier'
+}
+
+export const strings = {
+  home: 'Home',
+  sidebar: 'Games',
+  search: 'Search games',
+  searchTip: 'Search games (Ctrl+F)',
+  searchAll: 'Search your library, Twitch and Kick',
+  filterRunning: 'Running now',
+  filterReceived: 'With drops received',
+  filterNotLinked: 'Not linked',
+
+  show: 'Show',
+  games: 'Games',
+  drops: 'Drops',
+  platform: 'Platform',
+  both: 'Both',
+  groupBy: 'Group by',
+  groupButton: (name: string): string => `Group: ${name}`,
+  groupings,
+  view: 'View',
+  views: { covers: 'Covers', small: 'Small covers', list: 'List' },
+  addGames: 'Add games',
+  searchPlatforms: 'Search Twitch and Kick',
+  importSteam: 'Import from Steam',
+  priorityGroups: 'Priority groups',
+
+  recent,
+  unseen: 'No campaigns yet',
+  never: 'No drops yet',
+  seen: (bucket: RecentBucket): string => `Seen ${recent[bucket].toLowerCase()}`,
+  claimed: (bucket: RecentBucket): string => `Claimed ${recent[bucket].toLowerCase()}`,
+  nothingClaimed: 'Nothing claimed',
+  next24: 'Next 24 hours',
+  thisWeek: 'This week',
+  later: 'Later',
+  nothingRunningHeading: 'Nothing running',
+  notLinked: 'Not linked',
+  linked: 'Linked',
+  allGames: 'All games',
+  gameCount: (n: number): string => plural(n, 'game', 'games'),
+
+  endsIn: (time: string): string => `Ends in ${time}`,
+  nothingRunning: 'Nothing running',
+
+  inLibrary: 'In your library',
+  onBoth: 'On Twitch and Kick',
+  onPlatformMark: (platform: string): string => `On ${platform}`,
+  add: 'Add',
+  addTo: 'Add to',
+  addLabel: (game: string): string => `Add ${game}`,
+
+  columns: {
+    game: 'Game',
+    group: 'Group',
+    campaigns: 'Campaigns',
+    running: 'Running now',
+    endsIn: 'Ends in',
+    drops: 'Drops',
+    watched: 'Watched'
+  },
+
+  collecting: 'Collecting',
+  wontFinish: 'Won’t finish',
+  upNext: 'Up next',
+  paused: 'Paused',
+  cardDrops: (claimed: number, total: number): string =>
+    `${claimed} of ${total} ${total === 1 ? 'drop' : 'drops'}`,
+  starts: (time: string): string => `Starts ${time}`,
+  ends: (time: string): string => `Ends ${time}`,
+
+  searchDrops: 'Search drops',
+  sort: 'Sort',
+  byDate: 'Date',
+  byGame: 'Game',
+  thisMonth: 'This month',
+  noDate: 'No date',
+  dropCount: (n: number): string => plural(n, 'drop', 'drops'),
+  times: (n: number): string => `Claimed ${n} times`,
+  today: 'Today',
+  yesterday: 'Yesterday',
+  close: 'Close',
+  videoOf: (name: string): string => `Video of ${name}`,
+
+  loading: 'Loading your games',
+  noGames: 'No games yet',
+  noGamesText:
+    'Games show up here when Twitch or Kick has a campaign for them. You can also add your own.',
+  noGamesOn: (platform: string): string => `No games on ${platform}`,
+  showBoth: 'Show both',
+  searching: 'Searching…',
+  searchFailed: (platform: string): string => `Couldn’t search ${platform}`,
+  tryAgain: 'Try again',
+  noResults: (query: string): string => `No game called “${query}” on Twitch or Kick`,
+  noMatch: 'No match',
+  noDrops: 'No drops yet. The ones you claim show up here',
+  noDropsMatch: 'No drops match.',
+
+  newGames: 'New games',
+  toSort: (n: number): string => `${n} to sort`,
+
+  newPage: {
+    title: 'New games',
+    platform: 'Platform',
+    both: 'Both',
+    sort: 'Sort',
+    newest: 'Newest',
+    ending: 'Ending soonest',
+    endingShort: 'Ending',
+    leaveAll: 'Leave all in Not set',
+    leaveAllShort: 'Leave all',
+    selectAll: 'Select all',
+    select: (game: string): string => `Select ${game}`,
+    selected: (n: number): string => `${n} selected`,
+    putIn: 'Put them in',
+    sortSelected: 'Sort the selected games',
+    sortGame: (game: string): string => `Sort ${game}`,
+    clear: 'Clear selection',
+    notSet: 'Not set',
+    leaveNotSet: 'Leave in Not set',
+    exclude: 'Exclude',
+    keyed: (label: string, key: string): string => `${label} (${key})`,
+    moreGroups: 'More groups',
+    moreGroupsFor: (game: string): string => `More groups for ${game}`,
+    menu: (game: string): string => `${game} menu`,
+    notLinked: 'Not linked. You can claim the drops after you link your account',
+    campaigns: (n: number): string => `${n} campaigns`,
+    drops: (n: number): string => `${n} ${n === 1 ? 'drop' : 'drops'}`,
+    endsIn: (time: string): string => `ends in ${time}`,
+    startsIn: (time: string): string => `starts in ${time}`,
+    yesterday: 'Yesterday',
+    undo: 'Undo',
+    addedTo: (group: string): string => `Added to ${group}`,
+    leftNotSet: 'Left in Not set',
+    wontCollect: 'Won’t be collected',
+    manyAddedTo: (n: number, group: string): string => `${n} games added to ${group}`,
+    manyLeftNotSet: (n: number): string => `${n} games left in Not set`,
+    manyWontCollect: (n: number): string => `${n} games won’t be collected`,
+    sorted: 'Sorted',
+    showSorted: 'Show sorted games',
+    lastDays: 'New in the last 7 days',
+    change: (game: string, group: string): string => `${game}, ${group}. Change the group`,
+    allSorted: 'You’ve sorted every new game.',
+    noneNew: 'No new games.',
+    when: 'A game shows up here for 7 days when Twitch or Kick has its first campaign'
+  }
+}

@@ -103,3 +103,11 @@ jobs:
           name: test-results-${{ matrix.os }}
           path: e2e/test-results
           if-no-files-found: ignore
+
+      # The installer from the packaged build above, over the last release under the old name.
+      - name: Upgrade from the old name (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          yarn workspace @tdc/desktop electron-builder --win nsis --prepackaged dist/win-unpacked --publish never
+          ./apps/desktop/scripts/test-upgrade.ps1

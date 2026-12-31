@@ -21,6 +21,8 @@ export interface MockKick {
 
 const day = (n: number): string => new Date(Date.now() + n * 86_400_000).toISOString()
 const RUST = { id: 13, name: 'Rust', slug: 'rust', image_url: null as string | null }
+/** Categories without campaigns, for searches. */
+const KICK_GAMES = [{ id: 1773, name: 'Guild Quest', slug: 'guild-quest' }]
 const CAMPAIGNS = [
   {
     id: 'KRUST',
@@ -48,8 +50,18 @@ const CAMPAIGNS = [
   }
 ]
 
-/** `rustArt`: a picture for Rust, which has none by default so tests load nothing. */
-export async function startMockKick(rustArt: string | null = null): Promise<MockKick> {
+export type MockKickCampaign = Omit<(typeof CAMPAIGNS)[number], 'connect_url' | 'category'> & {
+  category: Omit<typeof RUST, 'image_url'> & { image_url?: string | null }
+}
+
+/**
+ * `rustArt`: a picture for Rust, which has none by default so tests load nothing. `more`:
+ * campaigns besides the usual two, with the account linked and nobody live.
+ */
+export async function startMockKick(
+  rustArt: string | null = null,
+  more: readonly MockKickCampaign[] = []
+): Promise<MockKick> {
   RUST.image_url = rustArt
   const kick: MockKick = {
     url: '',
@@ -87,8 +99,18 @@ export async function startMockKick(rustArt: string | null = null): Promise<Mock
       })
       return response.end()
     }
-    if (url.pathname === '/api/v1/drops/campaigns') return json({ data: CAMPAIGNS })
+    if (url.pathname === '/api/v1/drops/campaigns') return json({ data: [...CAMPAIGNS, ...more] })
+    if (url.pathname === '/api/search') {
+      const word = (url.searchParams.get('searched_word') ?? '').toLowerCase()
+      if (word.length < 3) return json({ message: 'Too short' }, 400)
+      const categories = [RUST, ...KICK_GAMES]
+        .filter((c) => c.name.toLowerCase().includes(word))
+        .map(({ id, name, slug }) => ({ id, name, slug, viewers: 0, banner: null }))
+      return json({ channels: [], categories, livestreams: { tags: [] } })
+    }
     if (url.pathname === '/api/v1/livestreams') {
+      const wanted = more.some((c) => url.search.includes(String(c.category.id)))
+      if (wanted) return json({ data: { livestreams: [], pagination: {} } })
       const channel = { id: 501, slug: 'rustykick', username: 'RustyKick' }
       return json({
         data: {
@@ -126,7 +148,13 @@ export async function startMockKick(rustArt: string | null = null): Promise<Mock
             progress_units: kick.minutes,
             user_app_connected: true,
             rewards: [reward('KNIFE', 60), reward('BED', 120)]
-          }
+          },
+          ...more.map((c) => ({
+            id: c.id,
+            progress_units: 0,
+            user_app_connected: true,
+            rewards: c.rewards.map((r) => ({ id: r.id, progress: 0, claimed: false }))
+          }))
         ]
       })
     }

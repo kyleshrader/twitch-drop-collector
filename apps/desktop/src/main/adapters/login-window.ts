@@ -8,8 +8,9 @@ import type {
   WebContentsView as WebContentsViewType
 } from 'electron'
 import type { ClientProfile } from '@tdc/api'
-import type { LoginWindow } from '@tdc/core'
+import { SiteUnreachableError, type LoginWindow } from '@tdc/core'
 import { AbortError, type Logger } from '@tdc/kernel'
+import { APP_NAME, APP_SLUG } from '../identity'
 import { SECURE_WEB_PREFERENCES } from '../policy'
 
 export const LOGIN_PARTITION = 'persist:twitch-login'
@@ -57,9 +58,14 @@ export function isLoginNavigationAllowed(url: string, web: string): boolean {
   }
 }
 
+const APP_TOKENS = new RegExp(
+  `\\s(Electron|${[APP_SLUG, APP_NAME, APP_NAME.replaceAll(' ', '')].join('|')})\\/\\S+`,
+  'gi'
+)
+
 /** Electron's default user agent without the Electron and app tokens, so Twitch sees Chrome. */
 export function browserUserAgent(fallback: string): string {
-  return fallback.replace(/\s(Electron|twitch-drop-collector|Twitch Drop Collector)\/\S+/gi, '')
+  return fallback.replace(APP_TOKENS, '')
 }
 
 const escapeHtml = (text: string): string =>
@@ -149,6 +155,8 @@ export interface LoginSite {
   allows(url: string): boolean
   /** The token in an address the page goes to, if that's where the site puts it. */
   tokenIn(url: string): string | undefined
+  /** Sets up the site's session, once. */
+  guard?(session: Session): void
   /** Runs before the page loads, for a site whose form needs opening. */
   prepare?(contents: Electron.WebContents): void
   /** Calls back with a token that turns up some other way; returns how to stop watching. */
@@ -172,15 +180,27 @@ export function createLoginWindow(deps: {
   /** Hidden windows for end-to-end tests (see TDC_E2E_INVISIBLE). */
   invisible?: boolean
   logger: Logger
-}): LoginWindow {
+}): LoginWindow & { show(): boolean } {
   const { BaseWindow, WebContentsView, session, site, userAgent, allowNavigation, logger } = deps
   const heading = `Sign in to ${site.name}`
 
   // The login page needs no camera, notifications or the like.
   session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
   session.setPermissionCheckHandler(() => false)
+  site.guard?.(session)
+
+  let current: BaseWindowType | undefined
 
   return {
+    /** Brings the open sign-in window to the front; false when there is none. */
+    show() {
+      if (!current || current.isDestroyed()) return false
+      if (deps.invisible) return true
+      if (current.isMinimized()) current.restore()
+      current.show()
+      current.focus()
+      return true
+    },
     obtainToken(signal) {
       return new Promise<string>((resolve, reject) => {
         if (signal.aborted) return reject(new AbortError())
@@ -196,6 +216,7 @@ export function createLoginWindow(deps: {
           ...(deps.invisible ? { opacity: 0, skipTaskbar: true, focusable: false } : {})
         })
         window.setMenu?.(null)
+        current = window
         // devTools: false makes DevTools impossible to open, whatever the shortcut or menu.
         const bar = new WebContentsView({
           webPreferences: {
@@ -216,6 +237,8 @@ export function createLoginWindow(deps: {
         for (const view of [bar, page]) lockDown(view.webContents)
 
         const contents = page.webContents
+        // Signing in never needs sound.
+        contents.setAudioMuted(true)
         contents.setUserAgent(userAgent)
         allowNavigation(contents, (url) => site.allows(url))
 
@@ -273,7 +296,9 @@ export function createLoginWindow(deps: {
         if (!deps.invisible) window.show()
         void contents.loadURL(url).catch((error: unknown) => {
           // A redirect we intercepted also aborts the load; only report real failures.
-          if (!settled) logger.warn('Login page failed to load', { error })
+          if (settled || String(error).includes('ERR_ABORTED')) return
+          logger.warn('Login page failed to load', { error })
+          finish({ error: new SiteUnreachableError(site.name) })
         })
       })
     },

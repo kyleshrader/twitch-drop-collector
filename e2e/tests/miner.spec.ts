@@ -4,11 +4,14 @@
 import { expect, test, type ElectronApplication } from '@playwright/test'
 import {
   launchApp,
+  hearClaims,
   logOf,
   newUserDataDir,
   priorityOnlyDir,
   openGame,
-  player,
+  lane,
+  pageLink,
+  signOut,
   setPlace,
   signIn,
   twitchEndpoints
@@ -29,7 +32,7 @@ test.afterEach(async () => {
   await twitch.close()
 })
 
-const IDLE = 'No campaigns to mine right now'
+const IDLE = 'Nothing to collect on Twitch'
 
 /** F5, sent as the OS would (Playwright's own key presses skip the window's input handler). */
 const refresh = (app: ElectronApplication): Promise<void> =>
@@ -47,20 +50,22 @@ test('the miner loads campaigns, claims finished drops and shows it all live', a
   })
   const ui = page.getByTestId('next-ui')
   try {
+    await hearClaims(app)
     await signIn(page)
     // Nothing is on the priority list, so the miner loads, claims, then idles.
-    await expect(player(page)).toContainText(IDLE, {
+    await expect(lane(page)).toContainText(IDLE, {
       timeout: 15_000
     })
     expect(twitch.gqlCalls).toEqual(
       expect.arrayContaining(['Inventory', 'ViewerDropsDashboard', 'DropCampaignDetails'])
     )
     // The three finished Crimson Desert drops in the fixture inventory were claimed.
-    expect(twitch.claims).toHaveLength(3)
+    await expect.poll(() => twitch.claims.length).toBe(3)
     expect(twitch.claims.every((id) => id.startsWith('10000001#'))).toBe(true)
-    // Each claim is announced (logged instead of shown in test runs).
-    const log = logOf(userDataDir)
-    await expect.poll(() => log().match(/Drop claimed: Crimson Desert/g)?.length ?? 0).toBe(3)
+    // The claims are announced, together (logged instead of shown in test runs).
+    await expect.poll(logOf(userDataDir), { timeout: 15_000 }).toContain("title: 'Claimed 3 drops'")
+    expect(logOf(userDataDir)()).toContain("body: 'Crimson Desert on Twitch'")
+    await pageLink(page, 'Drops').click()
     await expect(ui.getByRole('region', { name: 'Completed' })).toContainText('Crimson Desert')
 
     // A game whose rewards need a linked account says so, with the link.
@@ -84,12 +89,14 @@ test('a new user collects after signing in, with nothing to set up', async () =>
   })
   try {
     await signIn(page)
-    await expect(player(page)).toContainText(`${MINING_GAME.displayName}, watching`, {
+    const current = lane(page)
+    await expect(current.getByRole('heading', { name: MINING_GAME.displayName })).toBeVisible({
       timeout: 15_000
     })
+    await expect(current).toContainText('Watching')
     // Excluded is never collected. The other linked game has nobody live here.
     await setPlace(page, MINING_GAME.displayName, 'Excluded')
-    await expect(player(page)).toContainText('No channel to watch right now', { timeout: 15_000 })
+    await expect(current).toContainText('Nothing to watch on Twitch', { timeout: 15_000 })
   } finally {
     await app.close()
   }
@@ -105,8 +112,9 @@ test('the miner watches a priority game, follows progress, claims and switches c
   })
   const [first, second, third] = MINING_CHANNELS
   const name = (c: (typeof MINING_CHANNELS)[number]): string => c.broadcaster.displayName
-  const ui = page.getByTestId('next-ui')
-  const current = player(page)
+  const current = lane(page)
+  const channel = (c: (typeof MINING_CHANNELS)[number]): ReturnType<typeof current.getByRole> =>
+    current.getByRole('link', { name: name(c), exact: true })
   try {
     // With nothing on the priority list the miner loads campaigns, then idles.
     await signIn(page)
@@ -114,7 +122,7 @@ test('the miner watches a priority game, follows progress, claims and switches c
 
     // On Priority, the most-watched live channel for the game is watched the way Twitch counts it.
     await setPlace(page, MINING_GAME.displayName, 'Priority')
-    await expect(current).toContainText(`watching ${name(first!)}`, { timeout: 15_000 })
+    await expect(channel(first!)).toBeVisible({ timeout: 15_000 })
     await expect.poll(() => twitch.watched).toContain(first!.broadcaster.login)
 
     // Progress arrives over PubSub.
@@ -125,7 +133,7 @@ test('the miner watches a priority game, follows progress, claims and switches c
       data: { drop_id: MINING_DROPS[0].id, current_progress_min: 59, required_progress_min: 60 }
     })
     const firstDrop = current.getByRole('progressbar', { name: MINING_DROPS[0].name })
-    await expect(firstDrop).toHaveAttribute('aria-valuenow', '59')
+    await expect(firstDrop).toHaveAttribute('aria-valuenow', '98') // 59 of 60, in percent
 
     // So does the claim; then the miner moves on to the next drop.
     twitch.publish(userDrops, {
@@ -133,7 +141,7 @@ test('the miner watches a priority game, follows progress, claims and switches c
       data: { drop_id: MINING_DROPS[0].id, drop_instance_id: 'e2e-claim-1' }
     })
     await expect.poll(() => twitch.claims).toContain('e2e-claim-1')
-    await expect.poll(logOf(userDataDir)).toContain('Drop claimed: Black Desert')
+    await expect.poll(logOf(userDataDir)).toMatch(/Claimed a drop \{\s*game: 'Black Desert'/)
     await expect(current.getByRole('progressbar', { name: MINING_DROPS[1].name })).toBeVisible({
       timeout: 15_000
     })
@@ -143,22 +151,27 @@ test('the miner watches a priority game, follows progress, claims and switches c
     await expect.poll(() => twitch.topics.has(streamState)).toBe(true)
     twitch.offline.add(first!.broadcaster.login)
     twitch.publish(streamState, { type: 'stream-down' })
-    await expect(current).toContainText(`watching ${name(second!)}`)
+    await expect(channel(second!)).toBeVisible()
     await expect.poll(() => twitch.watched).toContain(second!.broadcaster.login)
 
-    // The channel menu offers the channels streaming the game: not the one that went offline.
+    // The channel menu offers the channels streaming the game. The one that went offline is listed
+    // apart with the reason, and can't be picked.
     await current.getByRole('button', { name: 'Change Twitch channel' }).click()
     const menu = page.getByRole('dialog', { name: 'Change Twitch channel' })
     await expect(menu.getByRole('button', { name: new RegExp(name(second!)) })).toBeVisible()
-    await expect(menu.getByRole('button', { name: new RegExp(name(first!)) })).toHaveCount(0)
+    const gone = menu.getByRole('button', { name: new RegExp(name(first!)) })
+    await expect(gone).toContainText('Offline')
+    await expect(gone).toHaveAttribute('aria-disabled', 'true')
     // The user picks a channel; letting the miner choose again keeps a channel that's as good.
     await menu.getByRole('button', { name: new RegExp(name(third!)) }).click()
-    await expect(current).toContainText(`watching ${name(third!)}`)
+    await expect(channel(third!)).toBeVisible()
     await current.getByRole('button', { name: 'Change Twitch channel' }).click()
-    await page.getByRole('button', { name: 'Choose automatically' }).click()
-    await expect(current).toContainText(`watching ${name(third!)}`)
+    const auto = menu.getByRole('button', { name: 'Let the app choose' })
+    await expect(auto).toHaveAttribute('aria-pressed', 'false')
+    await auto.click()
+    await expect(channel(third!)).toBeVisible()
     await current.getByRole('button', { name: 'Change Twitch channel' }).click()
-    await expect(page.getByRole('button', { name: 'Choose automatically' })).toHaveCount(0)
+    await expect(auto).toHaveAttribute('aria-pressed', 'true')
     await page.keyboard.press('Escape')
 
     // Taking the game off Priority stops watching it.
@@ -167,8 +180,7 @@ test('the miner watches a priority game, follows progress, claims and switches c
     await expect(current).toContainText(IDLE)
 
     // Signing out stops the miner.
-    await ui.getByRole('button', { name: 'Accounts' }).click()
-    await page.getByRole('button', { name: 'Sign out of Twitch' }).click()
+    await signOut(page)
     await expect(page.getByRole('button', { name: 'Sign in with Twitch' })).toBeVisible()
     await expect.poll(() => twitch.topics.size).toBe(0)
   } finally {

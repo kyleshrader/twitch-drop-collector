@@ -25,13 +25,7 @@ export {
   type HttpRequest,
   type HttpResponse
 } from './http'
-export {
-  createIdentityClient,
-  DeviceCode,
-  TokenInfo,
-  type DevicePoll,
-  type IdentityClient
-} from './identity'
+export { createIdentityClient, TokenInfo, type IdentityClient } from './identity'
 export { CLIENT_PROFILES, pickUserAgent, type ClientProfile } from './profiles'
 export {
   createPubSub,
@@ -47,6 +41,7 @@ export {
   createKickClient,
   KICK_ENDPOINTS,
   KickError,
+  KICK_SHAPES,
   kickImageUrl,
   KickSessionError,
   type KickCampaign,
@@ -56,4 +51,5 @@ export {
   type KickProgress,
   type KickUser
 } from './kick/client'
+export type { KickFoundCategory } from './kick/search'
 export { createKickViewer, type KickViewer, type KickViewerTarget } from './kick/viewer'

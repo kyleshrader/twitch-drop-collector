@@ -4,8 +4,8 @@ export const BPM = 170
 export const BAR = (60 / BPM) * 4
 export const FPS = 30
 export const FRAME = { width: 1920, height: 1080 }
-/** Where the app sits in the frame: 1440 × 810, centred, under a 150 px header band. */
-export const WINDOW = { x: 240, y: 150, width: 1440, height: 810 }
+/** Where the app sits in the frame: 1440 × 810, centred, under a 156 px header band. */
+export const WINDOW = { x: 240, y: 156, width: 1440, height: 810 }
 /**
  * The music: April Showers by HoliznaCC0, CC0 1.0 (public domain), from Free Music Archive.
  * music.mjs downloads it into out/music/. The cuts follow the 170 BPM bar grid the scenes were
@@ -25,63 +25,51 @@ export const FADE_OUT = 5
 /** A transition's length, in seconds. */
 export const CUT = BAR / 4
 
-/**
- * crop: the part of the recording shown (x, y, width, height in the 1440 × 810 recording),
- * zoomed to fill the window; for the narrow pages.
- */
 export const SCENES = [
   { id: 'title', bars: [0, 4], kind: 'card', into: 'fade' },
   {
-    id: '1-drops',
+    id: '1-both',
     bars: [4, 10],
-    header: 'It watches for you',
-    sub: 'Picks a stream, earns the drops, claims them.',
-    caption: 'Watches the right stream in the background and claims as it goes',
+    header: 'Twitch and Kick at the same time',
+    sub: 'It finds a stream that counts, idles there and claims your drop.',
     into: 'slideleft'
   },
   {
-    id: '2-upnext',
-    bars: [10, 16],
-    header: 'Your queue, your order',
-    sub: 'Drag, sort, collect now.',
-    caption: 'Every campaign it can earn, in the order you want',
-    into: 'wipeup'
+    id: '2-order',
+    bars: [10, 17],
+    header: 'Up next, in your order',
+    sub: 'Sort by priority or deadline, or drag games into place.',
+    into: 'slideleft'
   },
   {
-    id: '3-library',
-    bars: [16, 22],
+    id: '3-priority',
+    bars: [17, 23],
+    header: 'Your games come first',
+    sub: 'Group your favorites. Exclude the ones you don’t want.',
+    into: 'slideleft'
+  },
+  {
+    id: '4-library',
+    bars: [23, 29],
     header: 'Every game in one library',
-    sub: 'Box art, campaigns, linked accounts.',
-    caption: 'Prioritise or exclude any game, even ones with no drops yet',
+    sub: 'Find active drops and check your progress.',
     into: 'slideleft'
   },
   {
-    id: '4-history',
-    bars: [22, 30],
-    header: 'See everything it did',
-    sub: 'Claims, watching, and how each campaign ended.',
-    caption: 'A full history, kept on your computer and nowhere else',
-    into: 'circleopen'
-  },
-  {
-    id: '5-twitch-api',
-    bars: [30, 34],
-    header: 'Ready when Twitch changes',
-    sub: 'Every response is checked.',
-    caption: 'Spots API changes early and helps you report them',
-    crop: { x: 120, y: 0, width: 1080, height: 607 },
-    into: 'fade'
+    id: '5-history',
+    bars: [29, 36],
+    header: 'A history of every reward',
+    sub: 'See what you claimed and what you missed.',
+    into: 'slideleft'
   },
   {
     id: '6-themes',
-    bars: [34, 37],
-    header: 'Dark, light, or your system’s',
+    bars: [36, 39],
+    header: 'Dark or light',
     sub: '',
-    caption: '',
-    crop: { x: 120, y: 0, width: 1080, height: 607 },
     into: 'fade'
   },
-  { id: 'end', bars: [37, 42], kind: 'card', into: 'end' }
+  { id: 'end', bars: [39, 44], kind: 'card', into: 'end' }
 ]
 
 export const APP_SCENES = SCENES.filter((s) => s.kind !== 'card')

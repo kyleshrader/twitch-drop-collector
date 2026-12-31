@@ -6,16 +6,17 @@
 // notify: check and offer Update now / Later / Skip this version; download only when asked.
 // off: no automatic checks; Check for updates in settings still works.
 // A skipped version is never offered by automatic checks, never downloaded by itself, and never
-// installed on quit. Later hides the offer for that version until the app starts again.
+// installed on quit; downloading it anyway ends the skip. A download the user cancels isn't
+// started again by itself. Later hides the offer for that version until the app starts again.
 import type { SettingsService } from '@tdc/config'
-import type { UpdateView } from '@tdc/ipc-contract'
+import type { UpdateNotes, UpdateView } from '@tdc/ipc-contract'
 import type { Clock, Logger } from '@tdc/kernel'
 
 export interface UpdateEngine {
   configure(options: { prereleases: boolean; installOnQuit: boolean }): void
   /** The newer version in the update feed, or undefined when this one is the newest. */
-  check(): Promise<string | undefined>
-  download(onProgress: (percent: number) => void): Promise<void>
+  check(): Promise<{ version: string; notes?: UpdateNotes } | undefined>
+  download(onProgress: (percent: number) => void, signal?: AbortSignal): Promise<void>
   /** Quits, installs the downloaded version and starts it. */
   quitAndInstall(): void
 }
@@ -28,6 +29,7 @@ export interface Updater {
   stop(): void
   check(options?: { manual?: boolean }): Promise<UpdateView>
   download(): Promise<UpdateView>
+  cancelDownload(): UpdateView
   /** False when no update is ready to install. */
   install(): boolean
   dismiss(): UpdateView
@@ -65,6 +67,8 @@ export function createUpdater(deps: {
   let state: State = { status: engine ? 'idle' : 'unsupported', dismissed: false }
   let inFlight: Promise<UpdateView> | undefined
   const announced = new Set<string>()
+  const cancelledVersions = new Set<string>()
+  let downloading: AbortController | undefined
   const listeners = new Set<(view: UpdateView) => void>()
   let timers: ReturnType<typeof setTimeout>[] = []
   let unsubscribe: (() => void) | undefined
@@ -105,22 +109,41 @@ export function createUpdater(deps: {
   }
 
   const download = async (): Promise<UpdateView> => {
-    if (!engine || state.status !== 'available' || state.version === undefined) return view()
+    const offered =
+      state.status === 'available' || (state.status === 'error' && state.failedAt === 'download')
+    if (!engine || !offered || state.version === undefined) return view()
     const version = state.version
-    set({ ...state, status: 'downloading', percent: 0, error: undefined })
+    const control = new AbortController()
+    downloading = control
+    cancelledVersions.delete(version)
+    set({
+      ...state,
+      status: 'downloading',
+      percent: 0,
+      error: undefined,
+      failedAt: undefined,
+      dismissed: false
+    })
     try {
       await engine.download((percent) => {
-        if (state.status === 'downloading') {
+        if (downloading === control && state.status === 'downloading') {
           set({ ...state, percent: Math.max(0, Math.min(100, percent)) })
         }
-      })
+      }, control.signal)
+      if (downloading !== control || control.signal.aborted) return view()
       set({ ...state, status: 'ready', percent: undefined })
       logger.info('Update downloaded', { version })
       announce('ready', version)
     } catch (error) {
+      if (downloading !== control || control.signal.aborted) return view()
       logger.warn('Could not download the update', { version, error: shortError(error) })
-      // Back to the offer, so Update now can try again.
-      set({ ...state, status: 'available', percent: undefined, error: shortError(error) })
+      set({
+        ...state,
+        status: 'error',
+        failedAt: 'download',
+        percent: undefined,
+        error: shortError(error)
+      })
     }
     return view()
   }
@@ -130,14 +153,15 @@ export function createUpdater(deps: {
     // A downloaded update stays put; a download in progress carries on.
     if (state.status === 'ready' || state.status === 'downloading') return view()
     const previous = state
-    set({ ...state, status: 'checking', error: undefined })
-    let version: string | undefined
+    set({ ...state, status: 'checking', error: undefined, failedAt: undefined })
+    let found: Awaited<ReturnType<UpdateEngine['check']>>
     try {
-      version = await engine.check()
+      found = await engine.check()
     } catch (error) {
       logger.warn('Could not check for updates', { error: shortError(error) })
       set({
         status: 'error',
+        failedAt: 'check',
         error: shortError(error),
         lastChecked: clock.now().getTime(),
         dismissed: false
@@ -145,19 +169,20 @@ export function createUpdater(deps: {
       return view()
     }
     const lastChecked = clock.now().getTime()
-    if (version === undefined) {
+    if (found === undefined) {
       set({ status: 'upToDate', lastChecked, dismissed: false })
       return view()
     }
+    const { version, notes } = found
     const skipped = isSkipped(version)
     // A manual check always shows the offer. An automatic one keeps Later and Skip in force.
     const dismissed = manual
       ? false
       : skipped || (previous.version === version && previous.dismissed)
     if (previous.version !== version) logger.info('Update available', { version, skipped })
-    set({ status: 'available', version, lastChecked, dismissed })
+    set({ status: 'available', version, ...(notes ? { notes } : {}), lastChecked, dismissed })
     const { mode } = settings.get().updates
-    if (mode === 'auto' && !skipped) return download()
+    if (mode === 'auto' && !skipped && !cancelledVersions.has(version)) return download()
     if (mode === 'notify') announce('available', version)
     return view()
   }
@@ -214,7 +239,19 @@ export function createUpdater(deps: {
       unsubscribe = undefined
     },
     check,
-    download,
+    download() {
+      // "Download anyway": asking for a skipped version ends the skip, so it installs too.
+      if (!isSkipped(state.version)) return download()
+      return settings.update({ updates: { skippedVersion: '' } }).then(download)
+    },
+    cancelDownload() {
+      if (state.status !== 'downloading' || state.version === undefined) return view()
+      cancelledVersions.add(state.version)
+      downloading?.abort()
+      downloading = undefined
+      set({ ...state, status: 'available', percent: undefined })
+      return view()
+    },
     install() {
       if (!engine || state.status !== 'ready') return false
       logger.info('Installing the update', { version: state.version })

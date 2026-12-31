@@ -22,6 +22,8 @@ export interface LoginItemDeps {
   homedir: string
   desktopFileName: string
   productName: string
+  /** The app's entry from before it was renamed: removed, or it would start the app twice. */
+  former: { id: string; desktopFileName: string }
   fs: {
     mkdir(path: string, options: { recursive: true }): Promise<unknown>
     writeFile(path: string, data: string, encoding: 'utf8'): Promise<void>
@@ -69,11 +71,15 @@ export function createLoginItem(deps: LoginItemDeps): LoginItem {
         return
       }
       if (platform === 'win32') {
+        app.setLoginItemSettings({ openAtLogin: false, name: deps.former.id })
         app.setLoginItemSettings({ openAtLogin: enabled, args: [AUTOSTART_ARG] })
       } else if (platform === 'darwin') {
         app.setLoginItemSettings({ openAtLogin: enabled })
       } else {
         const file = linuxAutostartFile(deps)
+        await fs.rm(linuxAutostartFile({ ...deps, desktopFileName: deps.former.desktopFileName }), {
+          force: true
+        })
         if (enabled) {
           await fs.mkdir(join(file, '..'), { recursive: true })
           await fs.writeFile(file, linuxDesktopEntry(deps), 'utf8')

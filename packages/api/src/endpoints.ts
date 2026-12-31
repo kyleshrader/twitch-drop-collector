@@ -2,7 +2,7 @@
 export interface TwitchEndpoints {
   /** Twitch website: the login page and the token redirect. */
   web: string
-  /** id.twitch.tv: token validation and the device-code flow. */
+  /** id.twitch.tv: token validation. */
   id: string
   gql: string
   usher: string

@@ -1,0 +1,23 @@
+/* The Drops page (the design's App-Drops). */
+.page {
+  --px: 28px;
+  --left: 478px;
+  --lane: 134px;
+}
+@media (max-width: 1099.98px) {
+  .page {
+    --px: 16px;
+    --left: 372px;
+    --lane: 112px;
+  }
+}
+.sections {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1920px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  gap: 22px;
+  padding: 12px var(--px) 40px;
+}

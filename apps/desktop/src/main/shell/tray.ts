@@ -1,12 +1,16 @@
 // The tray icon: status badge, tooltip and menu, refreshed from the miner view.
 import type { Menu as MenuType, NativeImage, nativeImage as NativeImageModule } from 'electron'
 import type { Tray as TrayType } from 'electron'
-import type { MinerView } from '@tdc/ipc-contract'
-import { paintBadge, trayContent, type TrayAction, type TrayContent } from './tray-model'
+import {
+  paintBadge,
+  trayContent,
+  type TrayAction,
+  type TrayContent,
+  type TrayState
+} from './tray-model'
 
 export interface AppTray {
-  update(view: MinerView): void
-  /** Re-renders the last view, e.g. after the window was shown or hidden. */
+  /** Re-renders from the current state; nothing happens when the content is the same. */
   refresh(): void
   destroy(): void
 }
@@ -20,7 +24,7 @@ export function createAppTray(deps: {
   nativeImage: typeof NativeImageModule
   icon: NativeImage
   platform: NodeJS.Platform
-  windowVisible: () => boolean
+  state: () => TrayState
   onAction: (action: TrayAction) => void
 }): AppTray {
   const { Tray, Menu, nativeImage, platform } = deps
@@ -46,11 +50,10 @@ export function createAppTray(deps: {
   }
 
   const tray = new Tray(base)
-  let last: MinerView | undefined
   let lastKey = ''
 
-  const render = (view: MinerView): void => {
-    const content = trayContent(view, deps.windowVisible())
+  const refresh = (): void => {
+    const content = trayContent(deps.state())
     const key = JSON.stringify(content)
     if (key === lastKey) return
     lastKey = key
@@ -62,30 +65,25 @@ export function createAppTray(deps: {
         content.menu.map((item) =>
           item.kind === 'separator'
             ? { type: 'separator' as const }
-            : item.kind === 'status'
-              ? { label: item.label, enabled: false }
-              : {
-                  label: item.label,
-                  enabled: item.enabled,
-                  click: () => deps.onAction(item.action)
+            : {
+                label: item.label,
+                ...(item.checked !== undefined
+                  ? { type: 'checkbox' as const, checked: item.checked }
+                  : {}),
+                click: () => {
+                  // A click flips a checkbox by itself; rebuild from the real state next time.
+                  lastKey = ''
+                  deps.onAction(item.action)
                 }
+              }
         )
       )
     )
   }
 
-  // Windows and macOS: a click shows or hides the window; the menu is on right-click. Linux
-  // desktops differ, so there the menu is the way in.
-  if (platform !== 'linux') tray.on('click', () => deps.onAction('toggleWindow'))
+  // Linux desktops don't report it; there the menu's first item is the way in.
+  tray.on('double-click', () => deps.onAction({ type: 'open' }))
+  refresh()
 
-  return {
-    update(view) {
-      last = view
-      render(view)
-    },
-    refresh() {
-      if (last) render(last)
-    },
-    destroy: () => tray.destroy()
-  }
+  return { refresh, destroy: () => tray.destroy() }
 }

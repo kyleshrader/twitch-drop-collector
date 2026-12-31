@@ -1,79 +1,170 @@
-import type { MinerView } from '@tdc/ipc-contract'
+import type { AuthStateView, MinerView } from '@tdc/ipc-contract'
 import { describe, expect, it } from 'vitest'
-import { paintBadge, statusLine, trayContent, type TrayAction } from './tray-model'
+import { collectingGames, platformStatus, type PlatformInput } from './platform-state'
+import { paintBadge, timeLeft, trayContent, type TrayState } from './tray-model'
 
+const signedIn: AuthStateView = {
+  status: 'signedIn',
+  user: { id: '1', login: 'me' },
+  verified: true
+}
 const base: MinerView = { status: 'idle', wanted: [], channels: [], campaigns: [] }
-const watching: MinerView = {
+
+const drop = (id: string, minutes: number, requiredMinutes: number) => ({
+  id,
+  name: id,
+  minutes,
+  requiredMinutes,
+  claimed: false,
+  awaitsConnection: false,
+  rewards: [],
+  startsAt: '2026-12-01T00:00:00Z',
+  endsAt: '2027-01-01T00:00:00Z'
+})
+
+const watching = (game: string): MinerView => ({
   ...base,
   status: 'watching',
-  watching: { id: 'c', login: 'streamer', displayName: 'Streamer', aclBased: false, online: true },
-  active: {
-    campaignId: 'k',
-    campaign: 'Rust Drops',
-    game: 'Rust',
-    drop: {
-      id: 'd',
-      name: 'Hoodie',
-      minutes: 35,
-      requiredMinutes: 60,
-      claimed: false,
-      awaitsConnection: false,
-      rewards: ['Hoodie'],
-      startsAt: '2026-10-30T00:00:00Z',
-      endsAt: '2026-11-30T00:00:00Z'
+  active: { campaignId: 'c', campaign: 'Drops', game, drop: drop('b', 98, 120) },
+  campaigns: [
+    {
+      id: 'c',
+      name: 'Drops',
+      game,
+      gameId: 'g',
+      state: 'active',
+      linked: true,
+      startsAt: '2026-12-01T00:00:00Z',
+      endsAt: '2027-01-01T00:00:00Z',
+      allowListed: false,
+      allowedChannels: [],
+      badgesEmotes: false,
+      drops: [drop('a', 60, 60), drop('b', 98, 120)]
     }
-  }
-}
+  ]
+})
 
-describe('tray content', () => {
-  it('describes what is being mined', () => {
-    expect(statusLine(watching)).toBe('Mining Rust on Streamer · 35/60 min')
-    expect(statusLine({ ...base, message: 'No campaigns to mine right now' })).toBe(
-      'Idle: No campaigns to mine right now'
-    )
-    expect(statusLine({ ...base, status: 'paused', message: 'Offline' })).toBe('Paused: Offline')
+const on = (miner: MinerView, auth: AuthStateView = signedIn): PlatformInput => ({ auth, miner })
+const out = on(base, { status: 'signedOut' })
+const state = (patch: Partial<TrayState> = {}): TrayState => ({
+  twitch: on(watching('Black Desert')),
+  kick: out,
+  miniOpen: false,
+  ...patch
+})
+const labels = (s: TrayState): string[] =>
+  trayContent(s).menu.map((item) => (item.kind === 'separator' ? '—' : item.label))
+
+describe('the tray menu', () => {
+  it('has the design’s items in order', () => {
+    expect(labels(state({ readyVersion: '46.1.0' }))).toEqual([
+      'Open Stream Drop Collector',
+      'Mini player',
+      '—',
+      'Twitch: Black Desert, 22 m',
+      'Pause Twitch',
+      '—',
+      'Sign in to Kick',
+      '—',
+      'Restart to install 46.1.0',
+      'Settings',
+      'Quit'
+    ])
   })
 
-  const action = (view: MinerView, visible: boolean, name: TrayAction) =>
-    trayContent(view, visible).menu.find((i) => i.kind === 'action' && i.action === name)
-
-  it('offers show or hide depending on the window', () => {
-    expect(action(base, true, 'toggleWindow')).toMatchObject({ label: 'Hide window' })
-    expect(action(base, false, 'toggleWindow')).toMatchObject({ label: 'Show window' })
+  it('checks Mini player while it shows', () => {
+    const item = trayContent(state({ miniOpen: true })).menu[1]
+    expect(item).toMatchObject({ label: 'Mini player', checked: true })
   })
 
-  it('allows a reload only while the miner runs', () => {
-    expect(action(watching, true, 'reload')).toMatchObject({ enabled: true })
-    expect(action({ ...base, status: 'stopped' }, true, 'reload')).toMatchObject({ enabled: false })
-    expect(action({ ...base, status: 'paused' }, true, 'reload')).toMatchObject({ enabled: false })
-  })
-
-  it('badges the icon by status, plain when stopped', () => {
-    expect(trayContent({ ...base, status: 'stopped' }, true).badge).toBeUndefined()
-    const colours = new Set(
-      (['loading', 'idle', 'watching', 'error', 'paused'] as const).map((status) =>
-        trayContent({ ...base, status }, true).badge?.join()
-      )
-    )
-    expect(colours.size).toBe(5)
-  })
-
-  it('keeps the tooltip within Windows’ limit', () => {
-    const long = { ...base, status: 'error' as const, message: 'x'.repeat(300) }
-    expect(trayContent(long, true).tooltip.length).toBeLessThanOrEqual(127)
+  it.each<[string, PlatformInput, string[]]>([
+    ['paused', on({ ...base, userPaused: true }), ['Twitch: paused', 'Resume Twitch']],
+    ['offline', on({ ...base, status: 'paused' }), ['Twitch: offline', 'Pause Twitch']],
+    [
+      'a problem',
+      on({ ...base, status: 'error', problem: { since: 'x' } }),
+      ['Twitch: trying again', 'Pause Twitch']
+    ],
+    [
+      'expired',
+      on(base, { status: 'signedOut', reason: 'expired' }),
+      ['Twitch: session expired', 'Sign in to Twitch']
+    ],
+    ['nothing to collect', on(base), ['Twitch: nothing to collect']],
+    [
+      'nothing to watch',
+      on({
+        ...watching('Rust'),
+        status: 'idle',
+        active: undefined,
+        queue: {
+          pieces: [
+            {
+              key: 'k',
+              game: 'Rust',
+              list: 'priority',
+              split: false,
+              focus: false,
+              entries: [
+                {
+                  campaignId: 'c',
+                  needMinutes: 1,
+                  isNew: false,
+                  mined: true,
+                  progressesWith: []
+                }
+              ]
+            }
+          ],
+          excluded: [],
+          order: ['c'],
+          currentNeedMinutes: 0
+        }
+      }),
+      ['Twitch: nothing to watch', 'Pause Twitch']
+    ]
+  ])('says why a platform is stopped: %s', (_name, twitch, expected) => {
+    expect(labels(state({ twitch })).slice(3, 3 + expected.length)).toEqual(expected)
   })
 })
 
-describe('paintBadge', () => {
-  it('paints the bottom-right corner in BGRA and leaves the top-left alone', () => {
+describe('the tooltip', () => {
+  it('has a line per signed-in platform', () => {
+    expect(trayContent(state({ kick: on(watching('Rust')) })).tooltip).toBe(
+      'Stream Drop Collector\nTwitch: Black Desert, 22 m\nKick: Rust, 22 m'
+    )
+    expect(trayContent(state({ twitch: out })).tooltip).toBe('Stream Drop Collector')
+  })
+
+  it('cuts each game at 30 and the whole at 127', () => {
+    const long = on(watching('A Game With A Very Long Name Indeed, Volume Two'))
+    const { tooltip } = trayContent(state({ twitch: long, kick: long }))
+    expect(tooltip.split('\n')[1]).toBe('Twitch: A Game With A Very Long Name…, 22 m')
+    expect(tooltip.length).toBeLessThanOrEqual(127)
+  })
+})
+
+describe('what is being collected', () => {
+  it('names each game once, only while watching', () => {
+    expect(collectingGames([on(watching('Rust')), on(watching('Rust'))])).toEqual(['Rust'])
+    expect(collectingGames([on({ ...watching('Rust'), userPaused: true }), out])).toEqual([])
+    expect(platformStatus(on(base, { status: 'restoring' }))).toEqual({ kind: 'checking' })
+  })
+})
+
+describe('time left', () => {
+  it('leaves out zeros', () => {
+    expect([22, 180, 604].map(timeLeft)).toEqual(['22 m', '3 h', '10 h 4 m'])
+  })
+})
+
+describe('the badge', () => {
+  it('is painted in the bottom right corner only', () => {
     const size = 32
     const bitmap = new Uint8Array(size * size * 4)
-    paintBadge(bitmap, size, [10, 20, 30])
-    const pixel = (x: number, y: number): number[] => [
-      ...bitmap.subarray((y * size + x) * 4, (y * size + x) * 4 + 4)
-    ]
-    const center = Math.round(size - size * 0.24 - 0.5)
-    expect(pixel(center, center)).toEqual([30, 20, 10, 255])
-    expect(pixel(0, 0)).toEqual([0, 0, 0, 0])
+    paintBadge(bitmap, size, [1, 2, 3])
+    const at = (x: number, y: number) => [...bitmap.slice((y * size + x) * 4).slice(0, 4)]
+    expect(at(0, 0)).toEqual([0, 0, 0, 0])
+    expect(at(24, 24)).toEqual([3, 2, 1, 255])
   })
 })

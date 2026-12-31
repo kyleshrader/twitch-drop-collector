@@ -1,0 +1,279 @@
+/* Link to claim and Link accounts (the design's App-Links). */
+.heading {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.note {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.rest {
+  scroll-margin-top: 8px;
+}
+.stack {
+  display: grid;
+  gap: 4px;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(370px, 1fr));
+  gap: 0 18px;
+}
+.group {
+  margin-top: 8px;
+}
+.group h3 {
+  margin-bottom: 5px;
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.cut {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.muted {
+  color: var(--text-muted);
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.title a.name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+}
+.title a.claimGame {
+  font-size: 15px;
+}
+.title a.tileGame {
+  font-size: 13.5px;
+}
+
+.claim,
+.wide {
+  display: flex;
+  align-items: center;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.claim:hover,
+.wide:hover {
+  border-color: var(--line-strong);
+}
+.claim {
+  gap: 14px;
+  min-height: 64px;
+  padding: 7px 8px 7px 10px;
+}
+.claim.urgent {
+  border-color: rgba(241, 182, 90, 0.55);
+}
+.claimName {
+  width: 236px;
+  flex: none;
+  min-width: 0;
+}
+.earned {
+  margin-top: 1px;
+  font-size: 13px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.claimPics {
+  display: flex;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+}
+.claimStatus {
+  width: 236px;
+  flex: none;
+  min-width: 0;
+}
+.statusLine {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.statusUnder {
+  margin-left: 22px;
+  font-size: 13px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.statusUnder.warn {
+  color: var(--warning-text);
+}
+.claimButton {
+  display: flex;
+  justify-content: flex-end;
+  width: 124px;
+  flex: none;
+}
+.claimButton button.tall,
+.claimButton button {
+  height: 30px;
+}
+
+.pic {
+  position: relative;
+  display: block;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 1px solid var(--tile-line);
+  border-radius: 5px;
+  background: var(--tile);
+}
+.pic.owed {
+  border-color: #f1b65a;
+}
+.badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #f1b65a;
+  color: #241a06;
+  box-shadow: 0 0 0 2px var(--card);
+}
+
+.wide {
+  gap: 11px;
+  height: 52px;
+  padding: 0 6px 0 9px;
+}
+.wideName {
+  width: 212px;
+  flex: none;
+  min-width: 0;
+}
+.ends {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wideStatus {
+  width: 262px;
+  flex: none;
+  font-size: 13px;
+}
+.statusRow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  line-height: 17px;
+}
+.bar {
+  width: 132px;
+  height: 5px;
+  margin-top: 5px;
+  border-radius: 3px;
+  background: var(--track);
+  overflow: hidden;
+}
+.bar b {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+.widePics {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  overflow: visible;
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+}
+.small {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tile button.short {
+  padding: 0 8px;
+}
+
+.fold {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 6px 0 2px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding-right: 6px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 1099.98px) {
+  .claim {
+    gap: 11px;
+  }
+  .claimName,
+  .wideName {
+    width: auto;
+    flex: 1;
+  }
+  .claimPics,
+  .widePics {
+    display: none;
+  }
+  .claimStatus {
+    width: 210px;
+  }
+  .wideStatus {
+    width: 216px;
+  }
+  .tiles {
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  }
+}

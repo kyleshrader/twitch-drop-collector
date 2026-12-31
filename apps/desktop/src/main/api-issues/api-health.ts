@@ -59,8 +59,10 @@ export function createApiHealth(deps: {
   store: { read(): Promise<unknown>; write(data: unknown): Promise<void> }
   clock: Clock
   logger: Logger
+  /** Whose outages these are, when not Twitch's. */
+  site?: string
 }): ApiHealth {
-  const { store, clock, logger } = deps
+  const { store, clock, logger, site = 'Twitch' } = deps
   const days = new Map<string, { ok: number; failed: number }>()
   let outages: Outage[] = []
   /** Requests that failed in the latest outage and haven't worked since. */
@@ -119,7 +121,7 @@ export function createApiHealth(deps: {
         last.lastAt = at
         if (!last.endpoints.includes(endpoint)) last.endpoints.push(endpoint)
         if (!wasListed && isListed(last)) {
-          logger.warn('Twitch is probably having an outage', { since: last.startAt, reason })
+          logger.warn(`${site} is probably having an outage`, { since: last.startAt, reason })
         }
       } else {
         failing.clear()

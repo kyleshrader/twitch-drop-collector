@@ -10,4 +10,7 @@ directories:
   output: dist/kick-test
 win:
   executableName: drop-collector-kick-test
+# Its own installer identity too, or it would replace the real app.
+nsis:
+  guid: 83652eb9-ac40-5509-871d-1a118c76dfba
 publish: null

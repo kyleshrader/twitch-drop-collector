@@ -1,9 +1,10 @@
 // The site's and README's screenshots (site/media/shots/), from the same demo stage as the
-// trailer: 1440 × 810, no cursor.
+// trailer: 1440 × 810, no cursor, dark and light. Needs ffmpeg, for WebP.
 import { test, type Page } from '@playwright/test'
-import { existsSync, mkdirSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { DEMO_DATA, hold, openStage, TRAILER } from './stage'
+import { hold, openStage, TRAILER } from './stage'
 
 const SHOTS = join(TRAILER, '..', '..', 'site', 'media', 'shots')
 
@@ -11,59 +12,45 @@ async function shot(page: Page, name: string): Promise<void> {
   await page.evaluate(() => document.getElementById('stage-cursor')?.remove())
   await page.mouse.move(-10, -10)
   await hold(page, 500)
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  const png = join(SHOTS, `${name}.png`)
+  await page.screenshot({ path: png })
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', png, '-quality', '90', join(SHOTS, `${name}.webp`)]) // prettier-ignore
+  rmSync(png)
 }
 
-test('site screenshots', async () => {
-  test.skip(!existsSync(DEMO_DATA), 'run media/trailer/demo-data.mjs first')
-  mkdirSync(SHOTS, { recursive: true })
-  const stage = await openStage()
-  const { page } = stage
-  const ui = page.getByTestId('next-ui')
-  const go = async (hash: string): Promise<void> => {
-    await page.evaluate((h) => (location.hash = h), hash)
-    await hold(page, 900)
-  }
-  try {
-    await go('#/drops')
-    await shot(page, 'drops')
-
-    await ui.getByRole('button', { name: /^Sort/ }).first().click()
-    await shot(page, 'up-next-sort')
-    await page.keyboard.press('Escape')
-
-    await go('#/library')
-    await shot(page, 'library')
-    await ui
-      .getByRole('main')
-      .getByRole('link', { name: /^Overwatch/ })
-      .first()
-      .click()
-    await shot(page, 'game')
-
-    await go('#/priority')
-    await shot(page, 'priority')
-
-    await go('#/history')
-    await ui.getByRole('combobox', { name: 'Time range' }).selectOption('all')
-    const show = ui.getByRole('group', { name: 'Show' })
-    await show.getByRole('button', { name: 'Claimed', exact: true }).click()
-    await shot(page, 'history')
-
-    await go('#/twitch-api')
-    await ui.getByRole('button', { name: 'Simulate a change' }).click()
-    await hold(page, 400)
-    await ui.getByTestId('api-issue').first().click()
-    await shot(page, 'twitch-api')
-
-    await page.evaluate(() =>
-      (
-        window as unknown as { api: { invoke: (c: string, i: unknown) => Promise<unknown> } }
-      ).api.invoke('settings:update', { general: { theme: 'light' } })
-    )
-    await go('#/drops')
-    await shot(page, 'drops-light')
-  } finally {
-    await stage.close()
-  }
-})
+for (const theme of ['dark', 'light'] as const) {
+  test(`screenshots, ${theme}`, async () => {
+    mkdirSync(SHOTS, { recursive: true })
+    const stage = await openStage({ theme })
+    const { page } = stage
+    const ui = page.getByTestId('next-ui')
+    const name = (page: string): string => (theme === 'light' ? `${page}-light` : page)
+    const go = async (hash: string): Promise<void> => {
+      await page.evaluate((h) => (location.hash = h), hash)
+      await hold(page, 900)
+    }
+    try {
+      // Current across the top, a row of what's coming for each platform.
+      await go('#/drops')
+      await shot(page, name('timeline'))
+      // Scrolled to Up next, with both players along the bottom.
+      await ui.getByRole('main').evaluate((main) => {
+        const next = main.querySelector('#d-next')!.closest('section')!
+        main.scrollTop += next.getBoundingClientRect().top - main.getBoundingClientRect().top - 8
+      })
+      await shot(page, name('drops'))
+      await go('#/library')
+      await shot(page, name('library'))
+      await go('#/priority')
+      await shot(page, name('priority'))
+      await go('#/history')
+      await ui
+        .getByRole('group', { name: 'Show' })
+        .getByRole('button', { name: 'Claimed', exact: true })
+        .click()
+      await shot(page, name('history'))
+    } finally {
+      await stage.close()
+    }
+  })
+}

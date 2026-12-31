@@ -9,7 +9,18 @@ import type { FetchLike } from '@tdc/api'
  * net.request accepts Origin as the `origin` option, and Referer once the referrer policy
  * allows it. Session cookies are not sent (`useSessionCookies` defaults to false).
  */
-export function createNetFetch(net: Pick<Net, 'request'>): FetchLike {
+export function createNetFetch(
+  net: Pick<Net, 'request'>,
+  options: {
+    /** Gives up on a longer answer. */
+    maxBytes?: number
+    /** 'error' for a request that mustn't be sent on anywhere else. */
+    redirect?: 'follow' | 'error'
+    /** Sends through this session instead of the default one. */
+    session?: Session
+  } = {}
+): FetchLike {
+  const { maxBytes = Infinity, redirect = 'follow', session } = options
   return (url, init) =>
     new Promise<Response>((resolve, reject) => {
       const signal = init.signal ?? undefined
@@ -24,7 +35,8 @@ export function createNetFetch(net: Pick<Net, 'request'>): FetchLike {
       const request = net.request({
         method: init.method ?? 'GET',
         url,
-        redirect: 'follow',
+        redirect,
+        ...(session ? { session } : {}),
         ...(origin ? { origin } : {}),
         ...(referer ? { referrerPolicy: 'unsafe-url' as const } : {})
       })
@@ -40,7 +52,14 @@ export function createNetFetch(net: Pick<Net, 'request'>): FetchLike {
 
       request.on('response', (response) => {
         const chunks: Buffer[] = []
-        response.on('data', (chunk) => chunks.push(chunk))
+        let size = 0
+        response.on('data', (chunk) => {
+          size += chunk.length
+          if (size <= maxBytes) return void chunks.push(chunk)
+          done()
+          request.abort()
+          reject(new Error('The answer is too large'))
+        })
         response.on('error', (error: Error) => {
           done()
           reject(error)

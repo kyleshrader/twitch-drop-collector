@@ -1,6 +1,5 @@
 // Puts the trailer together with ffmpeg (SCRIPT.md): each scene becomes a 1920 × 1080 segment (the
-// recording fitted to its slot, in the rounded window, with the header, caption and accent bars
-// animating in), then the segments are joined with transitions on the bar lines, over the music,
+// recording fitted to its slot, in the rounded window, with its header animating in), then the segments are joined with transitions on the bar lines, over the music,
 // with its credit bottom right.
 // Also writes a poster frame and a short GIF for the README.
 //
@@ -45,30 +44,16 @@ const lengthOf = (scene, i) =>
 function card(scene, i) {
   const length = lengthOf(scene, i)
   const file = join(segments, `${i}-${scene.id}.mp4`)
-  const fadeIn = scene.id === 'title' ? 1.1 : 0.8
+  const fade = scene.id === 'title' ? 'fade=in:st=0:d=0.6,' : ''
   ffmpeg([
     '-loop',
     '1',
     '-t',
     fmt(length),
     '-i',
-    png('card-background'),
-    '-loop',
-    '1',
-    '-t',
-    fmt(length),
-    '-i',
     png(scene.id),
-    '-filter_complex',
-    [
-      `[1]format=rgba,fade=in:st=${scene.id === 'title' ? 0.4 : 0.2}:d=${fadeIn}:alpha=1,`,
-      // A slow push in, so the card isn't a still.
-      `scale=w='${FRAME.width}*(1+0.025*t/${fmt(length)})':h=-1:eval=frame,`,
-      `crop=${FRAME.width}:${FRAME.height}[c];`,
-      `[0][c]overlay=0:0,format=yuv420p[v]`
-    ].join(''),
-    '-map',
-    '[v]',
+    '-vf',
+    `${fade}format=yuv420p`,
     '-t',
     fmt(length),
     ...ENCODE,
@@ -85,31 +70,16 @@ function appScene(scene, i, number) {
   const speed = Math.min(1.6, Math.max(1, recorded / (length - 0.2)))
   const visible = length - CUT
   const textOut = Math.max(1.5, visible - 0.45)
-  const crop = scene.crop
-    ? `crop=${scene.crop.width}:${scene.crop.height}:${scene.crop.x}:${scene.crop.y},scale=${WINDOW.width}:${WINDOW.height}:flags=lanczos,`
-    : ''
   const layers = [
-    `[1]setpts=PTS/${fmt(speed)},fps=${FPS},${crop}trim=0:${fmt(length)},setpts=PTS-STARTPTS,`,
+    `[1]setpts=PTS/${fmt(speed)},fps=${FPS},trim=0:${fmt(length)},setpts=PTS-STARTPTS,`,
     `tpad=stop_mode=clone:stop_duration=${fmt(length)},trim=0:${fmt(length)},format=rgba[rec];`,
     `[2]format=gray[mask];[rec][mask]alphamerge[app];`,
     `[0][app]overlay=${WINDOW.x}:${WINDOW.y}:shortest=1[s1];`,
     `[s1][3]overlay=0:0[s2];`,
     // The header slides up and fades in a beat after the cut, and fades before the next one.
     `[4]format=rgba,fade=in:st=0.3:d=0.4:alpha=1,fade=out:st=${fmt(textOut)}:d=0.35:alpha=1[h];`,
-    `[s2][h]overlay=x=0:y='if(lt(t,0.3),24,max(0,24-(t-0.3)/0.4*24))'[s3];`,
-    // Accent bars sweep across under the header.
-    `[6]format=rgba,fade=in:st=0.05:d=0.25:alpha=1,fade=out:st=1.0:d=0.4:alpha=1[a];`,
-    `[s3][a]overlay=x='-520+(t-0.05)*1500':y=132:enable='between(t,0.05,1.45)'[s4]`
+    `[s2][h]overlay=x=0:y='if(lt(t,0.3),16,max(0,16-(t-0.3)/0.4*16))',format=yuv420p[v]`
   ]
-  let last = 's4'
-  if (scene.caption) {
-    layers.push(
-      `;[5]format=rgba,fade=in:st=0.7:d=0.45:alpha=1,fade=out:st=${fmt(textOut)}:d=0.35:alpha=1[c];`,
-      `[s4][c]overlay=x='if(lt(t,0.7),-160,min(0,-160+(t-0.7)/0.45*160))':y=${FRAME.height - 120}[s5]`
-    )
-    last = 's5'
-  }
-  layers.push(`;[${last}]format=yuv420p[v]`)
   const file = join(segments, `${i}-${scene.id}.mp4`)
   ffmpeg([
     '-loop',
@@ -142,18 +112,6 @@ function appScene(scene, i, number) {
     fmt(length),
     '-i',
     png(`header-${scene.id}`),
-    '-loop',
-    '1',
-    '-t',
-    fmt(length),
-    '-i',
-    png(scene.caption ? `caption-${scene.id}` : `header-${scene.id}`),
-    '-loop',
-    '1',
-    '-t',
-    fmt(length),
-    '-i',
-    png('accent'),
     '-filter_complex',
     layers.join(''),
     '-map',
@@ -214,7 +172,7 @@ ffmpeg([
   [
     chain.join(';'),
     `;[${credit}]format=rgba,fade=in:st=${fmt(creditIn)}:d=0.6:alpha=1,fade=out:st=${fmt(creditOut)}:d=0.8:alpha=1[credit]`,
-    `;${previous}[credit]overlay=0:${FRAME.height - 120}[video]`,
+    `;${previous}[credit]overlay=0:${FRAME.height - 100}[video]`,
     `;[${audio}:a]atrim=0:${fmt(total)},asetpts=PTS-STARTPTS,loudnorm=I=-16:TP=-1.5:LRA=9,`,
     `afade=t=in:st=0:d=0.8,afade=t=out:st=${fmt(total - FADE_OUT)}:d=${fmt(FADE_OUT)}[a]`
   ].join(''),
@@ -225,6 +183,9 @@ ffmpeg([
   '-t',
   fmt(total),
   ...ENCODE,
+  // The finished file is smaller than its segments, which are only worked from.
+  '-crf',
+  '21',
   '-c:a',
   'aac',
   '-b:a',
@@ -234,21 +195,21 @@ ffmpeg([
   trailer
 ])
 
-// A poster (from History) and a short, light GIF of the highlights for the README.
-const poster = SCENES.find((s) => s.id === '4-history')
+// A poster (from the first scene) and a short, light GIF of the highlights for the README.
+const poster = SCENES.find((s) => s.id === '1-both')
 ffmpeg([
   '-ss',
-  fmt(poster.bars[0] * BAR + 2.2),
+  fmt(poster.bars[0] * BAR + 1.4),
   '-i',
   trailer,
   '-frames:v',
   '1',
   '-q:v',
-  '2',
+  '4',
   join(site, 'trailer-poster.jpg')
 ])
 const gif = join(site, 'trailer.gif')
-const clips = ['1-drops', '2-upnext', '4-history'].map((id) => SCENES.find((s) => s.id === id))
+const clips = ['1-both', '3-priority', '5-history'].map((id) => SCENES.find((s) => s.id === id))
 const parts = clips.map(
   (s, i) =>
     `[0:v]trim=${fmt(s.bars[0] * BAR + 0.6)}:${fmt(s.bars[0] * BAR + 4.6)},setpts=PTS-STARTPTS[g${i}]`
@@ -257,7 +218,7 @@ ffmpeg([
   '-i',
   trailer,
   '-filter_complex',
-  `${parts.join(';')};${clips.map((_, i) => `[g${i}]`).join('')}concat=n=${clips.length}:v=1,fps=12,scale=880:-1:flags=lanczos,split[p][q];[p]palettegen=max_colors=128:stats_mode=diff[pal];[q][pal]paletteuse=dither=sierra2_4a`,
+  `${parts.join(';')};${clips.map((_, i) => `[g${i}]`).join('')}concat=n=${clips.length}:v=1,fps=10,scale=800:-1:flags=lanczos,split[p][q];[p]palettegen=max_colors=96:stats_mode=diff[pal];[q][pal]paletteuse=dither=sierra2_4a`,
   '-loop',
   '0',
   gif

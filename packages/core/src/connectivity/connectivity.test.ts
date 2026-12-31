@@ -33,15 +33,15 @@ function setup() {
 }
 
 describe('connectivity', () => {
-  it('notices going offline and coming back at the next check', async () => {
+  it('goes offline after five seconds without a connection, and back at the next check', async () => {
     const { time, connectivity, changes, setOnline } = setup()
     connectivity.start()
     expect(connectivity.state()).toBe('online')
 
     setOnline(false)
-    await time.advance(999)
+    await time.advance(4_000)
     expect(changes).toEqual([])
-    await time.advance(1)
+    await time.advance(1_000)
     expect(connectivity.state()).toBe('offline')
 
     setOnline(true)

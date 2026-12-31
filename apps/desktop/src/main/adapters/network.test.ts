@@ -56,6 +56,14 @@ function fakeNet(reply: Reply) {
 }
 
 describe('createNetFetch', () => {
+  it('gives up on an answer past the size asked for, and can refuse redirects', async () => {
+    const { net, sent } = fakeNet({ body: '{"too":"long"}' })
+    const fetch = createNetFetch(net, { maxBytes: 4, redirect: 'error' })
+    await expect(fetch('https://example.com/', {})).rejects.toThrow('too large')
+    expect(sent.aborted).toBe(true)
+    expect(sent.options).toMatchObject({ redirect: 'error' })
+  })
+
   it('maps Origin and Referer to what net.request accepts, and sends other headers as-is', async () => {
     const { net, sent } = fakeNet({ body: '{}' })
     await createNetFetch(net)('https://gql.twitch.tv/gql', {

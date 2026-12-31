@@ -1,0 +1,500 @@
+/* The design's Mini-Player. The window is as tall as this, so nothing here scrolls but the
+   channel list. */
+.mini {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  overflow: hidden;
+  background: var(--window);
+  color: var(--text);
+  font:
+    400 14px/1.4 'Inter',
+    system-ui,
+    sans-serif;
+  user-select: none;
+}
+.mini *,
+.mini *::before,
+.mini *::after {
+  box-sizing: border-box;
+}
+:where(.mini) button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+:where(.mini) h1 {
+  margin: 0;
+}
+.mini :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.cut {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.muted {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The top bar moves the window. */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 0 4px 0 9px;
+  background: var(--bar);
+  cursor: grab;
+  -webkit-app-region: drag;
+}
+.bar button {
+  -webkit-app-region: no-drag;
+}
+.appMark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--app-mark);
+  color: #fff;
+}
+.bar .barButton {
+  height: 24px;
+}
+.bar .barButton:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* The design draws it as a link, in the text color. */
+.bar .openFull {
+  color: var(--text);
+}
+
+/* Lanes: dark in both themes, as they sit on the game's art. */
+.lanes {
+  position: relative;
+}
+.choosing {
+  min-height: 184px;
+}
+.lane {
+  position: relative;
+  height: 92px;
+  border-bottom: 1px solid var(--window);
+  background: #20262e;
+  color: #fff;
+}
+.art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.art > * {
+  position: absolute;
+  left: -6%;
+  top: -90%;
+  object-fit: cover;
+  object-position: 50% 50%;
+  filter: blur(34px) saturate(1.15);
+}
+.art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(18, 22, 28, 0.58),
+    rgba(18, 22, 28, 0.5) 45%,
+    rgba(18, 22, 28, 0.72)
+  );
+}
+/* Nothing on the art to show: the plain panel, in the theme's colors. */
+.quiet {
+  background: var(--section);
+  color: var(--text-strong);
+}
+.laneRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  padding: 0 10px 0 12px;
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 22px;
+}
+.title h1 {
+  font-size: 15px;
+  font-weight: 700;
+}
+.title strong {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.dropLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 18px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.soft {
+  color: #b9c3ce;
+  white-space: nowrap;
+}
+.channel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  color: #e3e8ed;
+}
+.channel > .cut {
+  min-width: 0;
+  font-weight: 600;
+}
+.viewers {
+  color: #b9c3ce;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.laneRow .pause {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+}
+
+/* The cover, with the item on its lower right corner. */
+.pair {
+  position: relative;
+  display: flex;
+  flex: none;
+  padding-right: 26px;
+}
+.pairSmall {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+}
+.coverButton,
+.itemButton {
+  display: block;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  line-height: 0;
+}
+.pair .itemButton {
+  position: absolute;
+  right: 0;
+  bottom: -2px;
+  border-radius: 5px;
+  box-shadow: 0 0 0 2px #20262e;
+}
+.name {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.mini button.name {
+  color: inherit;
+  font: inherit;
+}
+.laneName {
+  display: block;
+  max-width: 100%;
+}
+.unlinked {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-muted);
+}
+.lane:not(.quiet) .unlinked {
+  color: #b9c3ce;
+}
+.caps {
+  text-box: trim-both cap alphabetic;
+}
+.owed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 6px;
+  flex: none;
+  border: 0;
+  border-radius: 4px;
+  background: var(--fix);
+  color: #241a06;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.mini button.owed {
+  color: #241a06;
+}
+.owedShort {
+  padding: 0 5px;
+}
+.gift,
+.giftSmall {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 66px;
+  height: 66px;
+  border: 1px solid var(--tile-line);
+  border-radius: 5px;
+  background: var(--control);
+  color: var(--text-muted);
+}
+.giftSmall {
+  width: 28px;
+  height: 28px;
+}
+.spinner {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+.channelLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  font-size: 13px;
+  color: #f6c981;
+}
+.statusMuted {
+  color: var(--text-muted);
+}
+.laneRow .fix {
+  height: 30px;
+  padding: 0 10px;
+}
+
+/* The channel list, in the lanes' place. */
+.channels {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+}
+.channelsHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  flex: none;
+  padding: 0 12px 0 6px;
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.channelList {
+  flex: 1;
+  min-height: 0;
+  margin-top: -6px;
+  padding: 5px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.channelList > div {
+  width: auto;
+}
+
+/* The bottom line, and Up next under it. */
+.next {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  background: var(--bar);
+  font-size: 13px;
+  text-align: left;
+}
+.next:focus-visible {
+  outline-offset: -2px;
+}
+.nextTitle {
+  flex: 1;
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.nextGame {
+  min-width: 0;
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.nextTime {
+  flex: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.turned {
+  transform: rotate(180deg);
+}
+.rows {
+  padding: 2px 0 5px;
+  background: var(--window);
+}
+.nextRow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 40px;
+  padding: 0 12px;
+}
+.start {
+  width: 62px;
+  flex: none;
+  font-size: 13px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.start.wide {
+  width: 88px;
+}
+.nextName {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-strong);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.warn {
+  display: flex;
+  color: var(--warning);
+}
+.pictures {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.more {
+  margin-left: 2px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The smallest size: a row per platform, its progress along the bottom edge. */
+.strip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 40px;
+  padding: 0 5px 2px 7px;
+  background: var(--bar);
+  font-variant-numeric: tabular-nums;
+}
+.strip [role='progressbar'] > b {
+  border-radius: 0;
+}
+.strip strong.trouble {
+  color: var(--warning-text);
+}
+.strip strong {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-strong);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mini button.stripGame {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--text-strong);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.mini button.stripDrop {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.stripQuiet {
+  min-width: 0;
+  color: var(--text-strong);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.strip .stripSignIn {
+  height: 25px;
+  margin-right: 4px;
+  padding: 0 9px;
+}
+.strip .stripPause {
+  width: 28px;
+  color: var(--text-strong);
+}
+.reveal {
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.mini:hover .reveal,
+.mini:focus-within .reveal {
+  opacity: 1;
+}
+@media (hover: none) {
+  .reveal {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mini *,
+  .mini *::before,
+  .mini *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

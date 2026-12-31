@@ -13,7 +13,8 @@ const ELEMENTS = [
   { type: 'ui', pattern: 'packages/ui' },
   { type: 'main', pattern: 'apps/desktop/src/main' },
   { type: 'preload', pattern: 'apps/desktop/src/preload' },
-  { type: 'renderer', pattern: 'apps/desktop/src/renderer' }
+  { type: 'renderer', pattern: 'apps/desktop/src/renderer' },
+  { type: 'service', pattern: 'services/*' }
 ]
 
 const DOMAIN = ['core', 'api', 'storage', 'config']
@@ -64,20 +65,30 @@ const policies = [
   //    library); every non-UI package and main may import it. See docs/decisions.md.
   { from: from('kernel'), allow: [toExternal(['zod', 'zod/**'])] },
   { from: from(...DOMAIN, 'main'), allow: [toElements('kernel')] },
+  // 9. A service is deployed as its folder alone: Node built-ins and its own files only.
+  { from: from('service'), allow: [toNodeBuiltins] },
   // Tests may use the test runner wherever they live.
   { from: { file: { categories: 'test' } }, allow: [toExternal(['vitest', 'vitest/**'])] }
 ]
 
 export default [
   {
-    files: ['apps/desktop/src/**/*.{ts,tsx}', 'packages/*/src/**/*.{ts,tsx}'],
+    files: [
+      'apps/desktop/src/**/*.{ts,tsx}',
+      'packages/*/src/**/*.{ts,tsx}',
+      'services/*/{api,src,test}/**/*.ts'
+    ],
     plugins: { boundaries },
     settings: {
       'boundaries/elements': ELEMENTS,
       'boundaries/files': [{ category: 'test', pattern: '**/*.test.{ts,tsx}' }],
       'import/resolver': {
         typescript: {
-          project: ['packages/*/tsconfig.json', 'apps/desktop/tsconfig.*.json'],
+          project: [
+            'packages/*/tsconfig.json',
+            'services/*/tsconfig.json',
+            'apps/desktop/tsconfig.*.json'
+          ],
           noWarnOnMultipleProjects: true
         }
       }

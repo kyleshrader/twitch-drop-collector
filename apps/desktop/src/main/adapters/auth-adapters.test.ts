@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { APP_NAME, APP_SLUG } from '../identity'
 import { resolveEndpoints } from './endpoints'
 import {
   addressBarHtml,
@@ -77,10 +78,10 @@ describe('login window helpers', () => {
     )
   })
 
-  it('presents a plain Chrome user agent', () => {
+  it.each([APP_SLUG, APP_NAME, APP_NAME.replaceAll(' ', '')])('hides %s from the page', (name) => {
     expect(
       browserUserAgent(
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) twitch-drop-collector/0.0.0 Chrome/140.0.0.0 Electron/45.1.0 Safari/537.36'
+        `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) ${name}/1.0.0 Chrome/140.0.0.0 Electron/45.1.0 Safari/537.36`
       )
     ).toBe(
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'

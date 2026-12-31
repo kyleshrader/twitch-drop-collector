@@ -70,6 +70,7 @@ export function preferences(overrides: Partial<MiningPreferences> = {}): MiningP
     exclude: [],
     priorityMode: 'priorityOnly',
     enableBadgesEmotes: false,
+    enableUnlinked: true,
     ...overrides
   }
 }

@@ -3,8 +3,9 @@
 import type { ApiIssueView } from '@tdc/ipc-contract'
 import { appendFile, mkdir, rename, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { REPO_URL } from '../identity'
 
-export const ISSUES_URL = 'https://github.com/kyleshrader/twitch-drop-collector/issues/new'
+export const ISSUES_URL = `${REPO_URL}/issues/new`
 /** Browsers and GitHub cut off very long links; the body stays under this many characters. */
 export const MAX_BODY = 6000
 /** The API log is moved to twitch-api.old.log at this size, so at most twice this on disk. */
@@ -53,7 +54,8 @@ export function reportBody(
       ''
     ].join('\n')
     if (body.length + part.length > MAX_BODY) {
-      body += '\n_More differences were left out; they are in twitch-api.log._\n'
+      const log = issue.source === 'kick' ? 'kick-api.log' : 'twitch-api.log'
+      body += `\n_More differences were left out; they are in ${log}._\n`
       break
     }
     body += part
@@ -63,7 +65,8 @@ export function reportBody(
 
 export function reportUrl(issue: ApiIssueView, app: { version: string; platform: string }): string {
   const url = new URL(ISSUES_URL)
-  url.searchParams.set('title', `Twitch API: ${issue.endpoint}: ${issue.summary}`.slice(0, 200))
+  const site = issue.source === 'kick' ? 'Kick' : 'Twitch'
+  url.searchParams.set('title', `${site} API: ${issue.endpoint}: ${issue.summary}`.slice(0, 200))
   url.searchParams.set('body', reportBody(issue, app))
   return url.toString()
 }

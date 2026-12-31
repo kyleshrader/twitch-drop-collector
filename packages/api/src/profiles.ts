@@ -19,7 +19,7 @@ export const CLIENT_PROFILES = {
       'Dalvik/2.1.0 (Linux; U; Android 15; SM-G990B Build/AP3A.240905.015.A2) tv.twitch.android.app/31.8.0/3108006'
     ]
   },
-  /** Twitch's Android TV app. The only one of these Twitch still issues device codes to. */
+  /** Twitch's Android TV app. Only for sessions saved by the old code sign-in. */
   androidTv: {
     name: 'Android TV app',
     clientId: 'ue6666qo983tsx6so1t0vnawi233wa',

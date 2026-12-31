@@ -1,0 +1,131 @@
+/* The design's colors (its tokens.css), on the shell's root: dark by default, light or the
+   system's by data-theme. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url(./assets/InterVariable.woff2) format('woff2');
+}
+
+.root {
+  --window: #1a1e25;
+  --bar: #13171d;
+  --card: #222831;
+  --section: #272f3a;
+  --sunken: #1e242c;
+  --control: #2d3641;
+  --control-hover: #343e4b;
+  --line: #313a46;
+  --line-strong: #414d5c;
+  --text: #dde3ea;
+  --text-strong: #f3f6f9;
+  --text-muted: #929fae;
+  --accent: #4d9be6;
+  --accent-text: #8cc4fa;
+  --accent-soft: #26405a;
+  --warning: #f1b65a;
+  --warning-text: #f6c981;
+  --error: #ff7d6e;
+  --error-text: #ff9d91;
+  --success: #5fb83a;
+  --success-text: #92d274;
+  --twitch: #a07bf2;
+  --twitch-text: #b99bf7;
+  --kick: #4fd663;
+  --kick-text: #6fe080;
+  --track: rgba(255, 255, 255, 0.1);
+  --twitch-solid: #7d54d1;
+  --kick-solid: #4fd663;
+  --kick-switch: #2f9e44;
+  --twitch-bar: #8468cc;
+  --kick-bar: #3f9f50;
+  --go: #4c8f2a;
+  --fix: #f1b65a;
+  --app-mark: #5f78e8;
+  --rust-tile: #232a33;
+  --placeholder: #343e4b;
+  --on-cover: rgba(15, 19, 24, 0.88);
+  --shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  /* Drop pictures. */
+  --tile: #323d4a;
+  --tile-line: rgba(255, 255, 255, 0.12);
+  --glow: 77, 155, 230;
+  color-scheme: dark;
+}
+
+.root[data-theme='light'] {
+  --window: #f5f7fa;
+  --bar: #fff;
+  --card: #fff;
+  --section: #e3e8ef;
+  --sunken: #eceff4;
+  --control: #e8ecf2;
+  --control-hover: #dbe1e9;
+  --line: #d3dae3;
+  --line-strong: #b7c1cd;
+  --text: #2a333d;
+  --text-strong: #12181f;
+  --text-muted: #586474;
+  --accent: #2f7fd1;
+  --accent-text: #1b5fa6;
+  --accent-soft: #d9e9fa;
+  --warning: #d9952c;
+  --warning-text: #7d4f00;
+  --error: #c93b2b;
+  --error-text: #b02f20;
+  --success: #3f8f22;
+  --success-text: #2f7416;
+  --twitch: #7d54d1;
+  --twitch-text: #6a41bd;
+  --kick: #1f9e3c;
+  --kick-text: #147a2c;
+  --track: rgba(20, 30, 45, 0.13);
+  --placeholder: #cfd7e1;
+  --rust-tile: #2b3440;
+  --stopped-lane: #39424d;
+  --shadow: 0 14px 36px rgba(20, 30, 45, 0.22);
+  --tile: #3b4756;
+  --tile-line: rgba(20, 30, 45, 0.18);
+  --glow: 47, 127, 209;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  .root[data-theme='system'] {
+    --window: #f5f7fa;
+    --bar: #fff;
+    --card: #fff;
+    --section: #e3e8ef;
+    --sunken: #eceff4;
+    --control: #e8ecf2;
+    --control-hover: #dbe1e9;
+    --line: #d3dae3;
+    --line-strong: #b7c1cd;
+    --text: #2a333d;
+    --text-strong: #12181f;
+    --text-muted: #586474;
+    --accent: #2f7fd1;
+    --accent-text: #1b5fa6;
+    --accent-soft: #d9e9fa;
+    --warning: #d9952c;
+    --warning-text: #7d4f00;
+    --error: #c93b2b;
+    --error-text: #b02f20;
+    --success: #3f8f22;
+    --success-text: #2f7416;
+    --twitch: #7d54d1;
+    --twitch-text: #6a41bd;
+    --kick: #1f9e3c;
+    --kick-text: #147a2c;
+    --track: rgba(20, 30, 45, 0.13);
+    --placeholder: #cfd7e1;
+    --rust-tile: #2b3440;
+    --stopped-lane: #39424d;
+    --shadow: 0 14px 36px rgba(20, 30, 45, 0.22);
+    --tile: #3b4756;
+    --tile-line: rgba(20, 30, 45, 0.18);
+    --glow: 47, 127, 209;
+    color-scheme: light;
+  }
+}

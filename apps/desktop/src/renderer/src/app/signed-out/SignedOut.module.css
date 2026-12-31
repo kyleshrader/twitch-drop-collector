@@ -1,0 +1,271 @@
+/* The signed-out page (the design's App-SignedOut). */
+.page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 56px;
+  flex: none;
+  padding: 0 18px;
+  background: var(--bar);
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+.appMark,
+.bigMark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--app-mark);
+  color: #fff;
+}
+.bigMark {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+}
+/* The card is centered, and scrolls from its top when the window is too short for it. */
+.main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 40%, var(--section), var(--window) 62%);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: auto 0;
+}
+.card {
+  width: 420px;
+  max-width: 100%;
+  padding: 24px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  box-shadow: var(--shadow);
+  transition: border-color 0.12s;
+}
+.card:hover {
+  border-color: var(--line-strong);
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.head h1 {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+.lead {
+  color: var(--text-muted);
+}
+.accounts {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  align-items: start;
+}
+.accounts > * {
+  min-width: 0;
+}
+/* A short window puts the two platforms side by side. */
+@media (max-height: 519.98px) {
+  .card {
+    width: 700px;
+  }
+  .accounts {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.signedIn {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 48px;
+  padding: 0 8px 0 6px;
+  border-radius: 5px;
+  background: var(--section);
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.login {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--text-strong);
+}
+.platform {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 16px;
+  font-size: 12.5px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+.face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  overflow: hidden;
+  border: 2px solid var(--twitch);
+  border-radius: 8px;
+  background: #4b4470;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.face.kick {
+  border-color: var(--kick);
+  background: #2f5a44;
+}
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 6px 0 14px;
+  border-radius: 5px;
+  background: var(--section);
+  box-shadow: inset 0 0 0 1px var(--twitch);
+}
+.waiting.kick {
+  box-shadow: inset 0 0 0 1px var(--kick);
+}
+.spinner {
+  display: flex;
+  color: var(--twitch);
+}
+.waiting.kick .spinner {
+  color: var(--kick);
+}
+.waitingText {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  color: var(--text-strong);
+}
+.show {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-muted);
+}
+.show:hover {
+  background: var(--control-hover);
+  color: var(--text-strong);
+}
+.signIn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 48px;
+  border: 0;
+  border-radius: 5px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.signIn.twitch {
+  background: var(--twitch-solid);
+  color: #fff;
+}
+.signIn.kick {
+  background: var(--kick-solid);
+  color: #08240e;
+}
+.signIn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.message {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 18px;
+  margin: 6px 2px 2px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-muted);
+}
+.message.bad {
+  color: var(--error-text);
+}
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.start {
+  width: 100%;
+  height: 44px;
+  margin-top: 20px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--go);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  transition: background 0.12s;
+}
+.start:hover {
+  background: #58a332;
+}
+.start:disabled {
+  background: var(--go);
+  opacity: 0.4;
+  cursor: default;
+}
+.stack .networkButton {
+  margin-top: 14px;
+  color: var(--text-muted);
+}

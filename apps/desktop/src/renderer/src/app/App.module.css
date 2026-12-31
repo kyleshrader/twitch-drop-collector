@@ -1,0 +1,78 @@
+/* The shell and the base styles every page starts from. */
+.shell {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--window);
+  color: var(--text);
+  font:
+    400 14px/1.4 'Inter',
+    system-ui,
+    sans-serif;
+  /* Like an app, not a page: text can't be selected unless it's worth copying. */
+  user-select: none;
+}
+.shell *,
+.shell *::before,
+.shell *::after {
+  box-sizing: border-box;
+}
+/* No specificity, so any class can set its own font and color. */
+:where(.shell) button,
+:where(.shell) input,
+:where(.shell) select {
+  font: inherit;
+  color: inherit;
+}
+:where(.shell) button {
+  cursor: pointer;
+}
+:where(.shell) a {
+  color: inherit;
+}
+:where(.shell) h1,
+:where(.shell) h2,
+:where(.shell) h3,
+:where(.shell) p {
+  margin: 0;
+}
+/* The focus ring. */
+.shell :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+/* Middle-click autoscroll's marker. */
+.autoscrollMarker {
+  position: fixed;
+  z-index: 100;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell *,
+  .shell *::before,
+  .shell *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

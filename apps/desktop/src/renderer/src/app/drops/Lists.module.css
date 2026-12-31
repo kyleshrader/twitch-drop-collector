@@ -1,0 +1,557 @@
+/* Up next, its sort menu, what's left out, Upcoming and Completed (the design's App-Drops). */
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.cut {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.muted {
+  color: var(--text-muted);
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.strong {
+  color: var(--text-strong);
+}
+
+/* The rail and its rows. */
+.rows {
+  position: relative;
+}
+.rail {
+  position: absolute;
+  top: 0;
+  bottom: 27px;
+  width: 2px;
+  opacity: 0.6;
+}
+.rail.twitch {
+  background: var(--twitch);
+}
+.rail.kick {
+  background: var(--kick);
+}
+.day {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding-left: 126px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.item {
+  position: relative;
+  padding: 2px 0 2px 126px;
+}
+.faded {
+  opacity: 0.4;
+}
+.start {
+  /* A weekday and time is wider than the column: it runs into the margin, clear of the rail. */
+  display: flex;
+  justify-content: flex-end;
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 66px;
+  line-height: 54px;
+  text-align: right;
+  font-size: 13px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.wideStart {
+  position: absolute;
+  left: -10px;
+  top: 2px;
+  width: 98px;
+  line-height: 52px;
+  text-align: right;
+  font-size: 13px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.node {
+  position: absolute;
+  top: 23px;
+  display: block;
+  width: 12px;
+  height: 12px;
+  background: var(--window);
+  box-shadow: 0 0 0 3px var(--window);
+}
+.node > * {
+  display: block;
+}
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  transition: border-color 0.12s;
+}
+.card:hover {
+  border-color: var(--line-strong);
+}
+.item > .card {
+  padding: 0 5px 0 8px;
+}
+/* The row just jumped to (jumps.ts): the glow of the drop being collected, for two pulses. */
+.item[data-found] > .card {
+  position: relative;
+}
+.item[data-found] > .card::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  box-shadow: 0 0 16px 2px rgba(var(--glow), 0.5);
+  opacity: 0;
+  animation: found 2.5s ease-in-out 2;
+  pointer-events: none;
+}
+@keyframes found {
+  50% {
+    opacity: 0.85;
+  }
+}
+.main {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 52px;
+}
+.grip {
+  display: flex;
+  color: var(--text-muted);
+  opacity: 0.7;
+  cursor: grab;
+}
+.name {
+  width: 168px;
+  flex: none;
+}
+.name > a {
+  display: block;
+  font-weight: 600;
+  line-height: 19px;
+  color: var(--text);
+  text-decoration: none;
+}
+.under {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 1px;
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.main button.expand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 188px;
+  flex: none;
+  min-width: 0;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.chevron {
+  flex: none;
+  transition: transform 0.16s;
+}
+.expand[aria-expanded='true'] .chevron {
+  transform: rotate(90deg);
+}
+.campName {
+  display: block;
+  font-weight: 500;
+  line-height: 19px;
+}
+.channelRule {
+  display: flex;
+}
+.pics {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.pic,
+.owed {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+.owed > * {
+  border-color: #f1b65a;
+}
+.badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #f1b65a;
+  color: #241a06;
+  box-shadow: 0 0 0 2px var(--card);
+  pointer-events: none;
+}
+.more {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 7px;
+  flex: none;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.more:hover {
+  background: var(--control-hover);
+  color: var(--text-strong);
+}
+.tally {
+  margin-left: 5px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+/* Pushes the Not linked tag or the moved pill to the pictures' end. */
+.end {
+  display: flex;
+  justify-content: flex-end;
+  flex: 1 0 auto;
+  padding-left: 4px;
+}
+.moved {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 3px 0 7px;
+  border-radius: 4px;
+  background: var(--control);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.moved button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+}
+.moved button:hover {
+  background: var(--control-hover);
+  color: var(--text-strong);
+}
+.needs {
+  width: 100px;
+  flex: none;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.main button.menuButton {
+  margin-left: -6px;
+}
+.keys {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.warnLine,
+.just,
+.linkLine {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+}
+.warnLine {
+  gap: 8px;
+  min-height: 28px;
+  margin: 0 3px 6px 26px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 5px;
+  background: rgba(241, 182, 90, 0.13);
+  box-shadow: inset 0 0 0 1px rgba(241, 182, 90, 0.42);
+  color: var(--warning-text);
+  font-weight: 500;
+}
+.just {
+  gap: 8px;
+  min-height: 28px;
+  margin: 0 3px 6px 26px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 5px;
+  background: var(--sunken);
+  font-weight: 500;
+}
+.linkLine {
+  gap: 9px;
+  min-height: 34px;
+  margin: 2px 3px 6px 26px;
+  padding: 3px 4px 3px 11px;
+  border-radius: 5px;
+  background: var(--sunken);
+}
+.opened {
+  margin: 2px 3px 8px 26px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 8px;
+}
+.dropCard {
+  min-width: 0;
+  padding: 6px;
+  border-radius: 6px;
+  background: var(--section);
+}
+.stage {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 104px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: radial-gradient(circle at 50% 42%, #2f3945, #1d232b 78%);
+  isolation: isolate;
+}
+.stage > span {
+  display: block;
+  width: 104px;
+  height: 104px;
+}
+.dropCardName {
+  margin: 6px 3px 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.dropCardMeta {
+  display: flex;
+  margin: 0 3px 2px;
+  font-size: 12.5px;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Loading and empty. */
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding-left: 126px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.bone {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 54px;
+  margin: 2px 0;
+  padding: 0 12px 0 34px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.none {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  margin-left: 126px;
+  padding: 8px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  color: var(--text-muted);
+}
+
+/* Dragging. */
+.landing {
+  font-weight: 700;
+  color: var(--accent-text);
+}
+.slot {
+  height: 54px;
+  border: 2px dashed var(--accent);
+  border-radius: 5px;
+  background: rgba(77, 155, 230, 0.1);
+}
+.ghost {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 620px;
+  height: 54px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--control);
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.6),
+    0 0 0 2px var(--accent);
+  transform: rotate(0.7deg);
+  pointer-events: none;
+}
+.ghostName {
+  width: 168px;
+  flex: none;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.ghostCampaign {
+  width: 180px;
+  flex: none;
+  font-weight: 500;
+}
+
+/* Show excluded. */
+.excluded {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  padding-left: 126px;
+}
+.excludedRow {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 50px;
+  padding: 0 8px 0 10px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+}
+
+/* Upcoming and Completed. */
+.upcoming {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 52px;
+  padding: 0 6px 0 10px;
+}
+/* Upcoming's menu button is drawn like the others, though nothing applies yet. */
+.upcoming button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.done {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 50px;
+  padding: 0 6px 0 7px;
+}
+.node.doneNode {
+  top: 22px;
+}
+.soon {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+}
+
+/* The sort menu. */
+.sortTwo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sortHead {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 4px 0 9px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.sortFor button {
+  height: 22px;
+  padding: 0 9px;
+}
+.newIn {
+  padding: 3px 9px 7px 35px;
+}
+
+@media (min-width: 1700px) {
+  .name {
+    width: 260px;
+  }
+  .main button.expand {
+    width: 320px;
+  }
+}
+@media (max-width: 1099.98px) {
+  .name {
+    width: 150px;
+  }
+  .main button.expand {
+    width: auto;
+    flex: 1;
+  }
+  .pics {
+    flex: none;
+  }
+  .main button.collect {
+    padding: 0 8px;
+  }
+  .collect span {
+    display: none;
+  }
+  .soon {
+    flex: 1 0 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron,
+  .card {
+    transition: none;
+  }
+  .item[data-found] > .card::after {
+    animation: none;
+    opacity: 0.7;
+  }
+}

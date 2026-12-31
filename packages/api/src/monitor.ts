@@ -4,9 +4,9 @@
 // app redacts them before they're saved or shown.
 import { z } from 'zod'
 
-export type ApiIssueSeverity = 'error' | 'warning'
+export type ApiIssueSeverity = 'error' | 'warning' | 'info'
 /** Where it came from: GQL operations, PubSub messages, or the sign-in (identity) endpoints. */
-export type ApiSource = 'gql' | 'pubsub' | 'identity'
+export type ApiSource = 'gql' | 'pubsub' | 'identity' | 'kick'
 /**
  * shape: the response didn't match the schema. error: Twitch returned an error we don't know.
  * http: an unexpected HTTP status. partial: Twitch failed one field and we carried on without it.

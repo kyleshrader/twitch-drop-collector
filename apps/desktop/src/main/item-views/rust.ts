@@ -1,5 +1,5 @@
-// Rust: Facepunch's drops page shows each item of the current round as a short looping video of
-// the skin turning. It lists only the current round.
+// Rust: Facepunch's drops pages, one for Twitch and one for Kick, show each item of the current
+// round as a short looping video of the skin turning. They list only the current round.
 import type { ItemViewSource, ListedItem } from './sources'
 
 const december2026 = (name: string, file: string): ItemViewSource['past'][number] => ({
@@ -11,7 +11,7 @@ const december2026 = (name: string, file: string): ItemViewSource['past'][number
 
 export const rust: ItemViewSource = {
   game: 'Rust',
-  page: 'https://twitch.facepunch.com/',
+  pages: ['https://twitch.facepunch.com/', 'https://kick.facepunch.com/'],
   videoHost: 'files.facepunch.com',
   past: [
     // Twitch Rivals Team Battle VII, as the page listed it on 2026-12-11.

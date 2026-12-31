@@ -122,7 +122,8 @@ describe('watchBlocker', () => {
 
   it('says nothing is left to earn when the wanted game has no earnable campaign', () => {
     const unlinked = [forGame(RUST, { linked: false })]
-    expect(watchBlocker(channel(), unlinked, wanted, ctx())).toBe('nothingToEarn')
+    const off = ctx({ enableUnlinked: false })
+    expect(watchBlocker(channel(), unlinked, wanted, off)).toBe('nothingToEarn')
   })
 })
 
@@ -242,6 +243,8 @@ describe('maintenanceTriggers', () => {
   })
 
   it('ignores campaigns that can’t be earned within the hour', () => {
-    expect(maintenanceTriggers([forGame(RUST, { linked: false })], ctx())).toEqual([])
+    expect(
+      maintenanceTriggers([forGame(RUST, { linked: false })], ctx({ enableUnlinked: false }))
+    ).toEqual([])
   })
 })

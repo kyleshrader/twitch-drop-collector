@@ -1,6 +1,4 @@
-// A stand-in for Twitch's login page and id.twitch.tv, for end-to-end auth tests. It mirrors
-// what we've seen live: device codes only for the Android TV client ("invalid client" for the
-// Android app), and Origin/Referer on identity calls.
+// A stand-in for Twitch's login page and id.twitch.tv, for end-to-end auth tests.
 import { readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -62,11 +60,7 @@ export const MINING_CHANNELS = (
   .sort((a, b) => b.viewersCount - a.viewersCount)
 
 export const ANDROID_CLIENT_ID = 'kd1unb4b3q4t58fwlpcbzcbnm76a8fp'
-export const ANDROID_TV_CLIENT_ID = 'ue6666qo983tsx6so1t0vnawi233wa'
 export const WINDOW_TOKEN = 'e2ewindowtoken0123456789'
-export const DEVICE_TOKEN = 'e2edevicetoken9876543210'
-
-const TWITCH_ORIGINS = ['https://www.twitch.tv', 'https://android.tv.twitch.tv']
 
 export interface MockTwitch {
   url: string
@@ -91,6 +85,8 @@ export interface MockTwitch {
   login: string
   /** Operations answered with this `data` instead, as if Twitch had changed them. */
   changed: Map<string, unknown>
+  /** Changes the usual `data` of an answer (the trailer's demo account adds campaigns). */
+  adjust: (operation: string, variables: Record<string, unknown>, data: unknown) => unknown
   /** Operations that fail with "service error", as during a Twitch outage. */
   failing: Set<string>
   /** GQL answers wait for this, as on a slow connection. */
@@ -103,10 +99,7 @@ export interface MockTwitch {
 export async function startMockTwitch(): Promise<MockTwitch> {
   const mock: MockTwitch = {
     url: '',
-    validTokens: new Map([
-      [WINDOW_TOKEN, ANDROID_CLIENT_ID],
-      [DEVICE_TOKEN, ANDROID_TV_CLIENT_ID]
-    ]),
+    validTokens: new Map([[WINDOW_TOKEN, ANDROID_CLIENT_ID]]),
     loginRequests: [],
     holdLogin: false,
     gqlCalls: [],
@@ -115,6 +108,7 @@ export async function startMockTwitch(): Promise<MockTwitch> {
     offline: new Set(),
     topics: new Set(),
     changed: new Map(),
+    adjust: (_operation, _variables, data) => data,
     failing: new Set(),
     gqlReady: Promise.resolve(),
     login: 'e2euser',
@@ -122,7 +116,6 @@ export async function startMockTwitch(): Promise<MockTwitch> {
     publish: () => {},
     close: async () => {}
   }
-  let devicePolls = 0
 
   const server: Server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', mock.url)
@@ -132,8 +125,6 @@ export async function startMockTwitch(): Promise<MockTwitch> {
     let raw = ''
     req.on('data', (chunk: Buffer) => (raw += chunk.toString()))
     req.on('end', () => {
-      const form = new URLSearchParams(raw)
-
       if (req.method === 'POST' && url.pathname === '/gql') {
         const token = (req.headers.authorization ?? '').replace(/^OAuth /, '')
         if (!mock.validTokens.has(token)) return json(401, { error: 'Unauthorized' })
@@ -148,7 +139,14 @@ export async function startMockTwitch(): Promise<MockTwitch> {
             return { data: null, errors: [{ message: 'service error' }] }
           if (mock.changed.has(op.operationName))
             return { data: mock.changed.get(op.operationName) }
-          return { data: gqlAnswer(op.operationName, op.variables ?? {}, mock) }
+          const variables = op.variables ?? {}
+          return {
+            data: mock.adjust(
+              op.operationName,
+              variables,
+              gqlAnswer(op.operationName, variables, mock)
+            )
+          }
         })
         void mock.gqlReady.then(() => json(200, Array.isArray(body) ? answers : answers[0]!))
         return
@@ -211,32 +209,6 @@ export async function startMockTwitch(): Promise<MockTwitch> {
           scopes: [],
           expires_in: 0
         })
-      }
-      if (req.method === 'POST' && url.pathname.startsWith('/oauth2/')) {
-        // Insist on Origin and Referer, so the tests prove the app's network adapter sends both.
-        const origin = req.headers.origin ?? ''
-        const referer = req.headers.referer ?? ''
-        if (!TWITCH_ORIGINS.includes(origin) || !referer.startsWith(origin)) {
-          return json(400, { status: 400, message: 'missing origin or referer' })
-        }
-        if (form.get('client_id') !== ANDROID_TV_CLIENT_ID) {
-          return json(400, { status: 400, message: 'invalid client' })
-        }
-      }
-      if (req.method === 'POST' && url.pathname === '/oauth2/device') {
-        devicePolls = 0
-        return json(200, {
-          device_code: 'D'.repeat(40),
-          user_code: 'E2ECODE1',
-          verification_uri: `${mock.url}/activate?device-code=E2ECODE1`,
-          interval: 1,
-          expires_in: 600
-        })
-      }
-      if (req.method === 'POST' && url.pathname === '/oauth2/token') {
-        // The user "enters the code" after the first poll.
-        if (++devicePolls < 2) return json(400, { status: 400, message: 'authorization_pending' })
-        return json(200, { access_token: DEVICE_TOKEN, token_type: 'bearer' })
       }
       json(404, { error: 'not found' })
     })
@@ -316,6 +288,9 @@ const details = new Map(
     return [campaign.id, item.data] as const
   })
 )
+
+/** A fixture campaign's details, as DropCampaignDetails answers. */
+export const campaignDetails = (id: string): Record<string, unknown> => details.get(id)!
 
 /** Games the search finds besides the ones with campaigns: none of these has drops. */
 export const SEARCHABLE_GAMES = [

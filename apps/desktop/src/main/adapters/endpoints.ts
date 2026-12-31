@@ -27,6 +27,34 @@ export function itemViewUrl(
   return origin && !isPackaged ? new URL(new URL(url).pathname, origin).href : url
 }
 
+/** The games-list service that signs in to Steam (services/steam-games). */
+export const STEAM_SERVICE = 'https://stream-drop-collector.vercel.app'
+
+/** STEAM_SERVICE, or TDC_STEAM_SERVICE in development and tests. Ignored in packaged builds. */
+export function resolveSteamService(
+  env: Readonly<Record<string, string | undefined>>,
+  isPackaged: boolean
+): string {
+  const service = env['TDC_STEAM_SERVICE']
+  return service && !isPackaged ? service : STEAM_SERVICE
+}
+
+/** Steam's store, for looking games up by name. */
+export const STEAM_STORE = 'https://store.steampowered.com'
+
+/**
+ * STEAM_STORE, or TDC_STEAM_STORE in development and tests. Invisible test runs with neither get
+ * an address that answers nothing, so they never reach Steam. Ignored in packaged builds.
+ */
+export function resolveSteamStore(
+  env: Readonly<Record<string, string | undefined>>,
+  isPackaged: boolean
+): string {
+  if (isPackaged) return STEAM_STORE
+  if (env['TDC_STEAM_STORE']) return env['TDC_STEAM_STORE']
+  return env['TDC_E2E_INVISIBLE'] === '1' ? 'http://127.0.0.1:9' : STEAM_STORE
+}
+
 /** Kick's endpoints, all on TDC_KICK_ORIGIN in end-to-end tests. Ignored in packaged builds. */
 export function resolveKickEndpoints(
   env: Readonly<Record<string, string | undefined>>,

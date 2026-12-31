@@ -34,7 +34,7 @@ export function countsText(errors: number, warnings: number): string {
 }
 
 /** Identity responses are about the user's own session: keep their shape, none of their text. */
-function blankText(value: unknown): unknown {
+export function blankText(value: unknown): unknown {
   if (typeof value === 'string') return '[redacted]'
   if (typeof value === 'number') return 0
   if (Array.isArray(value)) return value.map(blankText)
@@ -84,10 +84,13 @@ export function createApiIssueLog(deps: {
   redact: (value: unknown) => unknown
   clock: Clock
   logger: Logger
+  /** The log file's name, and the site's, when not Twitch's. */
+  logFile?: string
+  site?: string
   /** An issue showed up that wasn't showing: new, or back after being dismissed. */
   onNew?: (issue: ApiIssue) => void
 }): ApiIssueLog {
-  const { store, appendLog, redact, clock, logger } = deps
+  const { store, appendLog, redact, clock, logger, logFile = API_LOG_FILE, site = 'Twitch' } = deps
   const entries = new Map<string, Entry>()
   const listeners = new Set<() => void>()
   let saveTimer: ReturnType<typeof setTimeout> | undefined
@@ -212,7 +215,7 @@ export function createApiIssueLog(deps: {
       entries.set(id, entry)
       prune()
       if (shown) {
-        logger.warn('Twitch API mismatch', {
+        logger.warn(`${site} API mismatch`, {
           endpoint: entry.endpoint,
           kind: entry.kind,
           severity: entry.severity
@@ -248,7 +251,7 @@ export function createApiIssueLog(deps: {
         issues: issues.map(toView),
         errors: issues.filter((e) => e.severity === 'error').length,
         warnings: issues.filter((e) => e.severity === 'warning').length,
-        logFile: API_LOG_FILE
+        logFile
       }
     },
 

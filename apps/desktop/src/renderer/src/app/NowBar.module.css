@@ -1,0 +1,212 @@
+.bar {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  height: 74px;
+  flex: none;
+  background: var(--bar);
+  border-top: 1px solid var(--line);
+}
+.slide {
+  animation: up 0.16s ease-out;
+}
+@keyframes up {
+  from {
+    margin-bottom: -74px;
+  }
+}
+.half {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px 0 16px;
+  border-left: 1px solid transparent;
+}
+.half + .half {
+  border-left-color: var(--line);
+}
+
+/* The game's cover and the item: side by side, or the item over the cover's corner. */
+.pair {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+}
+.coverLink {
+  text-decoration: none;
+  display: block;
+  flex: none;
+}
+.item {
+  display: block;
+  width: 50px;
+  height: 50px;
+  flex: none;
+  border-radius: 5px;
+}
+.waitItem {
+  display: block;
+  flex: none;
+}
+.gift {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 50px;
+  height: 50px;
+  flex: none;
+  border: 1px solid var(--tile-line);
+  border-radius: 5px;
+  background: var(--control);
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.game,
+.title {
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-strong) !important;
+  text-decoration: none;
+}
+.game {
+  flex: 0 1 auto;
+  max-width: 70%;
+}
+.unlinked {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-muted);
+}
+.drop {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-muted) !important;
+  text-decoration: none;
+}
+.spinner {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+.sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  min-height: 23px;
+  font-size: 13px;
+}
+.message {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-muted);
+}
+.amber {
+  color: var(--warning-text);
+}
+.sub .fix {
+  height: 23px;
+  padding: 0 9px;
+  font-size: 12.5px;
+}
+.sub .change {
+  height: 23px;
+  padding: 0 8px;
+  gap: 5px;
+  font-size: 12.5px;
+}
+.channel {
+  font-weight: 600;
+}
+.owed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  flex: none;
+  border-radius: 4px;
+  background: var(--fix);
+  color: #241a06 !important;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.progress {
+  width: 172px;
+  flex: none;
+}
+.times {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.times span {
+  flex: 1;
+  color: var(--text-muted);
+}
+.times strong {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.half .pause {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+.narrow {
+  display: none;
+}
+@media (max-width: 1099px) {
+  .wide {
+    display: none;
+  }
+  .narrow {
+    display: inline;
+  }
+  .game {
+    max-width: none;
+  }
+  .progress {
+    width: 134px;
+  }
+  .pair {
+    gap: 0;
+    padding-right: 16px;
+  }
+  .item,
+  .waitItem {
+    position: absolute;
+    right: 0;
+    bottom: -3px;
+    width: 30px;
+    height: 30px;
+    box-shadow: 0 0 0 2px var(--bar);
+  }
+  /* Compact shows one placeholder. */
+  .waitItem {
+    display: none;
+  }
+}

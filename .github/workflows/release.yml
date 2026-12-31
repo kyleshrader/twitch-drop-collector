@@ -29,6 +29,9 @@ jobs:
       prerelease: ${{ steps.check.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
       - id: check
         name: Tag matches the app version
         run: |
@@ -38,6 +41,8 @@ jobs:
             exit 1
           fi
           case "$version" in *-*) echo prerelease=true ;; *) echo prerelease=false ;; esac >> "$GITHUB_OUTPUT"
+      - name: Release notes, from the ones in the app
+        run: node apps/desktop/scripts/release-notes.mjs > "$RUNNER_TEMP/notes.md"
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -48,7 +53,7 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             echo "The release for $GITHUB_REF_NAME already exists"
           else
-            flags=(--draft --verify-tag --title "${GITHUB_REF_NAME#v}" --notes "")
+            flags=(--draft --verify-tag --title "${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md")
             if [ "${{ steps.check.outputs.prerelease }}" = true ]; then flags+=(--prerelease); fi
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
           fi

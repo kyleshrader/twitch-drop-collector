@@ -1,0 +1,1057 @@
+/* The design's shared parts (its prototype/app.css and component markup). */
+
+/* Text by its capitals and digits: the font leaves more room above them than below, which puts
+   centered text off center. For short text that isn't cut off. */
+.caps {
+  text-box: trim-both cap alphabetic;
+}
+
+/* Platform marks: each platform's logo in one flat color. */
+.mark {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  color: var(--twitch);
+}
+.mark.kick {
+  color: var(--kick);
+}
+.mark > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* On a game's artwork, which is dark in both themes. */
+.mark.onDark {
+  color: #a07bf2;
+}
+.mark.kick.onDark {
+  color: #4fd663;
+}
+/* Off: white at half strength with a line through it. */
+.mark.off,
+.mark.faint {
+  color: currentColor;
+}
+.mark.off > svg {
+  opacity: 0.5;
+}
+.mark.off::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 1.5px;
+  margin-left: -0.75px;
+  background: currentColor;
+  transform: rotate(-45deg);
+}
+/* Never seen on this platform. */
+.mark.faint {
+  opacity: 0.38;
+}
+
+/* Campaign counts. Solid means something is running now. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  flex: none;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.badge.twitch {
+  color: var(--twitch-text);
+  box-shadow: inset 0 0 0 1.5px var(--twitch);
+}
+.badge.twitch.running {
+  background: var(--twitch-solid);
+  color: #fff;
+  box-shadow: none;
+}
+.badge.kick {
+  color: var(--kick-text);
+  box-shadow: inset 0 0 0 1.5px var(--kick);
+}
+.badge.kick.running {
+  background: var(--kick-solid);
+  color: #08240e;
+  box-shadow: none;
+}
+.onArt {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 6px;
+  background: var(--on-cover);
+  gap: 3px;
+}
+.onArt .badge.twitch:not(.running) {
+  color: #b99bf7;
+  box-shadow: inset 0 0 0 1.5px #a07bf2;
+}
+.onArt .badge.kick:not(.running) {
+  color: #6fe080;
+  box-shadow: inset 0 0 0 1.5px #4fd663;
+}
+
+/* Buttons. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--control);
+  color: var(--text-strong);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background 0.12s;
+  flex: none;
+}
+.btn:hover,
+.btn[aria-expanded='true'] {
+  background: var(--control-hover);
+}
+.btn.ghost {
+  background: none;
+}
+.btn.ghost:hover {
+  background: var(--control);
+}
+.btn.onArtwork {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+.btn.onArtwork:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.btn.go {
+  background: var(--go);
+  color: #fff;
+}
+.btn.go:hover {
+  background: #58a332;
+}
+.btn.fix {
+  background: var(--fix);
+  color: #241a06;
+  font-weight: 600;
+}
+.btn.fix:hover {
+  background: #f6c474;
+}
+.btn.primary {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-muted);
+  flex: none;
+}
+.iconButton:hover,
+.iconButton[aria-pressed='true'] {
+  background: var(--control-hover);
+  color: var(--text-strong);
+}
+
+/* Popovers and menus. */
+.anchor {
+  position: relative;
+  display: inline-flex;
+}
+.pop {
+  position: absolute;
+  z-index: 40;
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  box-shadow: var(--shadow);
+  animation: rise 0.14s ease-out;
+  color: var(--text);
+  text-align: left;
+  text-shadow: none;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.menu {
+  padding: 5px;
+  font-size: 13.5px;
+  min-width: 180px;
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 32px;
+  flex: none;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  text-decoration: none;
+  text-align: left;
+  font-size: 13.5px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.item:hover {
+  background: var(--control-hover);
+}
+.item:disabled {
+  opacity: 0.45;
+  cursor: default;
+  background: none;
+}
+.item > svg {
+  color: var(--text-muted);
+}
+.item > svg.menuTick {
+  color: var(--accent-text);
+}
+.rule {
+  height: 1px;
+  margin: 5px 0;
+  border: 0;
+  background: var(--line);
+}
+.label {
+  padding: 5px 9px 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.cut {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.muted {
+  color: var(--text-muted);
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Covers. */
+.cover {
+  display: block;
+  object-fit: cover;
+  object-position: 50% 0;
+  border-radius: 3px;
+  background: var(--control);
+  flex: none;
+}
+.letter {
+  display: flex;
+  align-items: flex-start;
+  border-radius: 3px;
+  color: rgba(255, 255, 255, 0.4);
+  font-weight: 800;
+  line-height: 1;
+  overflow: hidden;
+  flex: none;
+}
+
+/* Drop pictures. */
+.drop {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 1px solid var(--tile-line);
+  border-radius: 5px;
+  background: var(--tile);
+  flex: none;
+  transition:
+    transform 0.14s,
+    border-color 0.14s;
+  color: var(--text);
+  text-align: left;
+}
+button.drop {
+  cursor: default;
+}
+button.drop:hover,
+button.drop:focus-visible {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  z-index: 20;
+}
+.art {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 4px;
+}
+.stillArt {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: inherit;
+}
+/* A turning item: the clip's background is nearly black, and lighten lets the tile's own color
+   through it, so there is no black square. The tile stays dark in the light theme too. */
+.drop:has(> .art > .motion:not(.covered)),
+.drop.rust {
+  background: var(--rust-tile);
+  isolation: isolate;
+}
+/* The same behind a small turning item wherever it is; the large ones lighten their stage. */
+.art.rustArt {
+  background: var(--rust-tile);
+  isolation: isolate;
+}
+/* Turning items: a sheet of frames or the clip, over the still picture once it has loaded. */
+.covered {
+  visibility: hidden;
+}
+.motion {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+.motion {
+  mix-blend-mode: lighten;
+}
+.motion video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.turnable {
+  cursor: grab;
+  touch-action: pan-y;
+}
+.turnable:active {
+  cursor: grabbing;
+}
+/* A square frame stepping through the sheet: along a row, and down the rows. Background
+   position, as the design has it: sliding a scaled image in its own layer clipped frames. */
+.cell {
+  display: block;
+  width: min(100cqw, 100cqh);
+  height: min(100cqw, 100cqh);
+}
+.sheet-tile,
+.sheet-card {
+  background-size: 1000% 900%;
+  animation:
+    sheet-row steps(10, jump-none) infinite,
+    sheet-rows steps(9, jump-none) infinite;
+}
+.sheet-card {
+  background-size: 1000% 600%;
+  animation-timing-function: steps(10, jump-none), steps(6, jump-none);
+}
+[data-still] :is(.sheet-tile, .sheet-card) {
+  animation-play-state: paused;
+}
+/* Claimed items stand still on Drops, so what is left to earn is what moves. */
+.drop.still :is(.sheet-tile, .sheet-card) {
+  animation: none;
+}
+@keyframes sheet-row {
+  from {
+    background-position-x: 0%;
+  }
+  to {
+    background-position-x: 100%;
+  }
+}
+@keyframes sheet-rows {
+  from {
+    background-position-y: 0%;
+  }
+  to {
+    background-position-y: 100%;
+  }
+}
+.drop.claimed > .art {
+  opacity: 0.5;
+}
+/* Fading makes a layer of its own, so it has to lighten the tile too. */
+.drop.claimed.rust > .art {
+  mix-blend-mode: lighten;
+}
+.drop.current {
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 14px 1px rgba(var(--glow), 0.6);
+}
+.drop.current > .art {
+  border-radius: 3px;
+}
+.drop.current::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 6px;
+  box-shadow: 0 0 24px 4px rgba(var(--glow), 0.6);
+  animation: glow 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes glow {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.tick {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--go);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 2px var(--card);
+}
+.dropPop {
+  top: calc(100% + 8px);
+  left: 50%;
+  margin-left: -106px;
+  width: 212px;
+  padding: 6px;
+  overflow: visible;
+  display: block;
+}
+.stage {
+  position: relative;
+  display: block;
+  height: 200px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: radial-gradient(circle at 50% 42%, #2f3945, #1d232b 78%);
+  isolation: isolate;
+}
+.stage .art {
+  border-radius: 0;
+}
+/* A still picture whose clip is on its way: lightened like the clip, as the design draws it. */
+.waitingArt .stillArt {
+  mix-blend-mode: lighten;
+}
+/* Said on the large ones. */
+.getting {
+  position: absolute;
+  left: 10px;
+  bottom: 9px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #c4ced8;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: normal;
+}
+/* Finished, waiting for a link: full strength, amber, with a link where the tick would be. */
+.drop.owedLink {
+  border-color: #f1b65a;
+}
+.tick.linkBadge {
+  background: #f1b65a;
+  color: #241a06;
+}
+/* Several at one time. */
+.more {
+  position: absolute;
+  right: -5px;
+  top: -6px;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 4px;
+  align-content: center;
+  border-radius: 8px;
+  background: #10151b;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28);
+  text-box: trim-both cap alphabetic;
+}
+/* No picture, or it didn't load. */
+.noPicture {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #a9b5c2;
+}
+.noPicture > svg {
+  width: 46%;
+  height: 46%;
+}
+.popRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 2px;
+}
+.popRow .dropName {
+  padding: 0;
+  font-size: 13px;
+}
+.popRow .dropMeta {
+  padding: 0;
+  line-height: 16px;
+}
+.dropName {
+  display: block;
+  padding: 7px 4px 0;
+  font-size: 13.5px;
+  line-height: 17px;
+  font-weight: 600;
+  color: var(--text-strong);
+  white-space: normal;
+}
+.dropMeta {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 4px 3px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Group pill. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: 100%;
+  flex: none;
+}
+.pill.later {
+  background: var(--control);
+  color: var(--accent-text);
+}
+.pill.unranked {
+  background: var(--control);
+  color: var(--text-muted);
+}
+
+.capsCut {
+  min-width: 0;
+  overflow-x: clip;
+  text-overflow: ellipsis;
+}
+
+/* Tags: 20 high, 12 px. */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  flex: none;
+  border: 0;
+  border-radius: 4px;
+  background: var(--control);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.tag.dashed {
+  padding: 0 6px;
+  border: 1px dashed var(--line-strong);
+  background: none;
+}
+button.tag.dashed:hover {
+  border-color: var(--accent);
+  color: var(--text-strong);
+}
+.tag.iconOnly {
+  width: 22px;
+  padding: 0;
+}
+.tag-now {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.tag-next {
+  color: var(--accent-text);
+}
+.tag-ok {
+  background: rgba(95, 184, 58, 0.16);
+  color: var(--success-text);
+}
+.tag-error {
+  background: rgba(255, 125, 110, 0.16);
+  color: var(--error-text);
+}
+.tag-warning {
+  background: rgba(241, 182, 90, 0.18);
+  color: var(--warning-text);
+}
+.tag-plain {
+  background: var(--control);
+}
+
+/* Waiting and loading. */
+.spin {
+  display: inline-block;
+  flex: none;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: rot 0.9s linear infinite;
+}
+@keyframes rot {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.placeholder {
+  display: block;
+  flex: none;
+  border-radius: 4px;
+  background: var(--placeholder);
+  animation: breathe 1.8s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Switches. */
+.switch {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  flex: none;
+  border: 0;
+  border-radius: 10px;
+  background: var(--control-hover);
+  transition: background 0.15s;
+}
+.switch::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: left 0.15s;
+}
+.switch[aria-checked='true'] {
+  background: var(--accent);
+}
+.switch[aria-checked='true']::after {
+  left: 19px;
+}
+.switch.small {
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+}
+.switch.small::after {
+  left: 2px;
+  top: 2px;
+  width: 12px;
+  height: 12px;
+}
+.switch.small[aria-checked='true']::after {
+  left: 14px;
+}
+.switch:disabled,
+.knobSwitch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* A platform's switch: the knob is its logo. */
+.knobSwitch {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  padding: 0;
+  flex: none;
+  border: 0;
+  border-radius: 11px;
+  background: rgba(15, 19, 24, 0.92);
+  box-shadow: inset 0 0 0 1.5px #a9b5c2;
+}
+.knob {
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  width: 12px;
+  height: 12px;
+  display: block;
+  transition: left 0.12s;
+}
+/* Beats the mark’s own color: an off switch’s logo is pale on either platform. */
+.knobSwitch .knob > span {
+  display: block;
+  color: #dfe5ec;
+}
+.knobSwitch[aria-checked='true'] {
+  background: #7d54d1;
+  box-shadow: none;
+}
+.knobSwitch.kick[aria-checked='true'] {
+  background: #2f9e44;
+}
+.knobSwitch[aria-checked='true'] .knob {
+  left: 21px;
+}
+.knobSwitch[aria-checked='true'] .knob > span {
+  color: #fff;
+}
+.knobSwitch:hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+
+/* The small question over the window. */
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(9, 12, 16, 0.66);
+}
+.dialog {
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  overflow: hidden auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  text-align: left;
+  animation: rise 0.16s ease-out;
+}
+.dialogText {
+  padding: 18px 20px 4px;
+}
+.dialogText h2 {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+.dialogText p {
+  margin-top: 6px;
+  line-height: 20px;
+}
+.dialogButtons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px 20px 18px;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 12px;
+  cursor: pointer;
+}
+.check input {
+  /* The design’s box is the light one on both themes. */
+  color-scheme: light;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+
+/* The one message bar. */
+.note {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  z-index: 65;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  min-height: 42px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  color: var(--text-strong);
+  font-weight: 500;
+  animation: appear 0.14s ease-out;
+}
+/* Above the bottom bar. */
+.note.noteUp {
+  bottom: 90px;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The channel list: 270 wide with the menu around it. */
+.channels {
+  width: 258px;
+  text-shadow: none;
+}
+.pop:not(.menu) .channels {
+  padding: 5px;
+  width: 268px;
+}
+.channelRows {
+  max-height: 256px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.channels .item[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+  background: none;
+}
+.looking {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 9px;
+  color: var(--text-muted);
+}
+.noChannel {
+  padding: 4px 9px 8px;
+}
+.noChannel p:first-child {
+  color: var(--text-strong);
+  font-weight: 500;
+}
+.noChannel p + p {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* A game's menu, at the pointer. */
+.gameMenu {
+  position: fixed;
+  z-index: 60;
+  width: 244px;
+  max-height: calc(100% - 16px);
+}
+
+/* Quiet links that open the browser. */
+.lookLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12.5px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+button.lookLink {
+  color: var(--accent-text);
+}
+.lookLink:hover {
+  text-decoration: underline;
+}
+
+/* Warning line. */
+.warnLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 5px;
+  background: rgba(241, 182, 90, 0.13);
+  box-shadow: inset 0 0 0 1px rgba(241, 182, 90, 0.42);
+  color: var(--warning-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Section heading. */
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+.heading h2 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-strong);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.count {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--control);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.fold {
+  display: inline-flex;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  padding: 4px;
+  margin-left: -4px;
+  transition: transform 0.16s;
+}
+.fold.shut {
+  transform: rotate(-90deg);
+}
+
+/* Segmented control. */
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--card);
+  overflow: hidden;
+  flex: none;
+}
+.seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: none;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.seg button:first-child {
+  border-left: 0;
+}
+.seg button:hover {
+  background: var(--control);
+}
+.seg button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.seg button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Progress bar. */
+.progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--track);
+  overflow: hidden;
+}
+.progress b {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: width 0.6s ease;
+}
+
+/* "Change" channel. */
+.change {
+  gap: 5px;
+  font-size: 12.5px;
+  padding: 0 8px;
+}

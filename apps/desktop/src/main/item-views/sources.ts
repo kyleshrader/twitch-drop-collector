@@ -11,8 +11,8 @@ export interface ListedItem {
 export interface ItemViewSource {
   /** The game's name on Twitch. */
   game: string
-  /** The site's page of current drops. */
-  page: string
+  /** The site's pages of current drops: one per platform. */
+  pages: readonly string[]
   /** The only host its videos are downloaded from. */
   videoHost: string
   /** Items the page no longer lists but whose videos are still up, by their names on Twitch. */

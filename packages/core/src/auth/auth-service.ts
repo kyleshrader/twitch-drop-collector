@@ -1,9 +1,9 @@
 // Sign-in, session restore, sign-out, and the headers every authenticated request needs.
 // Tokens never leave this service except as request headers.
 //
-// A session belongs to the Twitch client its token was issued to: the login window signs in as
-// the Android app, the device-code flow as the Android TV app (the Android app's client ID no
-// longer gets device codes). Every request for that session presents as the same client.
+// A session belongs to the Twitch client its token was issued to, and every request for it
+// presents as that client. The login window signs in as the Android app; a session saved by an
+// earlier version's code sign-in belongs to the Android TV app and is still restored as it.
 import {
   pickUserAgent,
   type ClientProfile,
@@ -11,7 +11,7 @@ import {
   type IdentityClient,
   type TokenInfo
 } from '@tdc/api'
-import { AbortError, createEmitter, type Clock, type Logger, type Scheduler } from '@tdc/kernel'
+import { AbortError, createEmitter, type Logger } from '@tdc/kernel'
 
 /** What's kept between launches (encrypted by the SessionStore implementation). */
 export interface StoredSession {
@@ -38,7 +38,7 @@ export interface LoginWindow {
   forget(): Promise<void>
 }
 
-export type SignInMethod = 'loginWindow' | 'deviceCode'
+export type SignInMethod = 'loginWindow'
 
 export interface TwitchUser {
   id: string
@@ -47,13 +47,31 @@ export interface TwitchUser {
 
 export type AuthState =
   | { status: 'restoring' }
-  | { status: 'signedOut'; message?: string }
   | {
-      status: 'signingIn'
-      method: SignInMethod
-      deviceCode?: { userCode: string; verificationUri: string; expiresAt: string }
+      status: 'signedOut'
+      message?: string
+      /** expired: the site refused the saved session. closed: the user closed the sign-in window. */
+      reason?: 'expired' | 'closed' | 'failed' | 'unreachable'
+      /** With expired: whose session it was. */
+      user?: TwitchUser
     }
+  | { status: 'signingIn'; method: SignInMethod }
   | { status: 'signedIn'; user: TwitchUser; verified: boolean }
+
+/** The sign-in page couldn't be loaded. */
+export class SiteUnreachableError extends Error {
+  constructor(site: string) {
+    super(`Can’t reach ${site}`)
+    this.name = 'SiteUnreachableError'
+  }
+}
+
+/** Why a sign-in didn't happen, when it wasn't the app that called it off. */
+export function signInFailure(error: unknown): 'closed' | 'failed' | 'unreachable' {
+  if (error instanceof AbortError) return 'closed'
+  const unreachable = ['SiteUnreachableError', 'RequestFailedError', 'TimeoutError']
+  return error instanceof Error && unreachable.includes(error.name) ? 'unreachable' : 'failed'
+}
 
 export class NotSignedInError extends Error {
   constructor() {
@@ -79,20 +97,6 @@ export interface AuthService {
   deviceId(): string
 }
 
-/**
- * The activation page with the code already filled in. Twitch's verification_uri sometimes has
- * ?device-code=… and sometimes not (the Android TV client's doesn't), so add it when missing.
- */
-export function activationUrl(verificationUri: string, userCode: string): string {
-  try {
-    const url = new URL(verificationUri)
-    if (!url.searchParams.has('device-code')) url.searchParams.set('device-code', userCode)
-    return url.toString()
-  } catch {
-    return verificationUri
-  }
-}
-
 const hex = (length: number, random: () => number): string =>
   Array.from({ length }, () => Math.floor(random() * 16).toString(16)).join('')
 
@@ -100,18 +104,18 @@ const RESTORE_TIMEOUT_MS = 30_000
 const EXPIRED_MESSAGE = 'Your Twitch session expired. Sign in again.'
 
 export function createAuthService(deps: {
-  /** Identity calls as `profile`, carrying this service's device ID. */
-  identity: (profile: ClientProfile, deviceId: () => string) => IdentityClient
+  identity: IdentityClient
   store: SessionStore
   loginWindow: LoginWindow
-  /** Which Twitch client each sign-in method presents as. */
-  profiles: Record<SignInMethod, ClientProfile>
-  clock: Clock
-  scheduler: Scheduler
+  /** The Twitch client the login window signs in as. */
+  profile: ClientProfile
+  /** Clients a saved session may still belong to, though nothing signs in as them now. */
+  earlierProfiles?: readonly ClientProfile[]
   logger: Logger
   random?: () => number
 }): AuthService {
-  const { store, loginWindow, profiles, clock, scheduler, logger, random = Math.random } = deps
+  const { identity, store, loginWindow, logger, random = Math.random } = deps
+  const profiles = [deps.profile, ...(deps.earlierProfiles ?? [])]
   const events = createEmitter<{ change: AuthState }>({
     onListenerError: (error) => logger.error('Auth listener failed', { error })
   })
@@ -122,13 +126,7 @@ export function createAuthService(deps: {
   const sessionId = hex(16, random)
   let signingIn: AbortController | undefined
 
-  // One identity client and one user agent per Twitch client, for the whole run.
-  const identities = new Map<string, IdentityClient>()
-  const identityFor = (profile: ClientProfile): IdentityClient => {
-    let client = identities.get(profile.clientId)
-    if (!client) identities.set(profile.clientId, (client = deps.identity(profile, () => deviceId)))
-    return client
-  }
+  // One user agent per Twitch client, for the whole run.
   const userAgents = new Map<string, string>()
   const userAgentFor = (profile: ClientProfile): string => {
     let agent = userAgents.get(profile.clientId)
@@ -136,7 +134,7 @@ export function createAuthService(deps: {
     return agent
   }
   const profileFor = (clientId: string): ClientProfile | undefined =>
-    Object.values(profiles).find((p) => p.clientId === clientId)
+    profiles.find((p) => p.clientId === clientId)
 
   const setState = (next: AuthState): void => {
     state = next
@@ -148,41 +146,29 @@ export function createAuthService(deps: {
     return session
   }
 
+  /** With a message the site refused the session: say whose it was. */
   const forgetSession = async (message?: string): Promise<void> => {
-    session = undefined
-    await store.clear()
-    setState(message ? { status: 'signedOut', message } : { status: 'signedOut' })
-  }
-
-  /** Polls the device-code flow until Twitch grants a token, renewing expired codes. */
-  const deviceCodeToken = async (
-    identity: IdentityClient,
-    signal: AbortSignal
-  ): Promise<string> => {
-    for (;;) {
-      const code = await identity.requestDeviceCode(signal)
-      const expiresAt = clock.now().getTime() + code.expires_in * 1000
-      setState({
-        status: 'signingIn',
-        method: 'deviceCode',
-        deviceCode: {
-          userCode: code.user_code,
-          verificationUri: activationUrl(code.verification_uri, code.user_code),
-          expiresAt: new Date(expiresAt).toISOString()
-        }
-      })
-      let intervalMs = code.interval * 1000
-      while (clock.now().getTime() < expiresAt) {
-        await scheduler.sleep(intervalMs, signal)
-        const poll = await identity.pollDeviceCode(code.device_code, signal)
-        if (poll.status === 'granted') return poll.accessToken
-        if (poll.status === 'slowDown') intervalMs += 5000
-        if (poll.status === 'expired') break
-        if (poll.status === 'denied')
-          throw new Error(`Twitch refused the sign-in (${poll.message})`)
-      }
-      logger.info('Device code expired; requesting a new one')
+    const stored = session?.stored
+    if (message === undefined) {
+      // Signing out: a session that can't be cleared stays signed in.
+      await store.clear()
+      session = undefined
+    } else {
+      session = undefined
+      await store
+        .clear()
+        .catch((error: unknown) => logger.warn('Could not clear the saved session', { error }))
     }
+    setState(
+      message
+        ? {
+            status: 'signedOut',
+            message,
+            reason: 'expired',
+            ...(stored ? { user: { id: stored.userId, login: stored.login } } : {})
+          }
+        : { status: 'signedOut' }
+    )
   }
 
   return {
@@ -211,10 +197,7 @@ export function createAuthService(deps: {
       session = { stored, profile }
       let info: TokenInfo | undefined
       try {
-        info = await identityFor(profile).validate(
-          stored.accessToken,
-          AbortSignal.timeout(RESTORE_TIMEOUT_MS)
-        )
+        info = await identity.validate(stored.accessToken, AbortSignal.timeout(RESTORE_TIMEOUT_MS))
       } catch (error) {
         // Offline or Twitch unreachable: keep the session and re-validate later.
         logger.warn('Could not validate the saved session; continuing offline', {
@@ -243,14 +226,11 @@ export function createAuthService(deps: {
       signingIn?.abort()
       const controller = new AbortController()
       signingIn = controller
-      const profile = profiles[method]
-      const identity = identityFor(profile)
+      const before = state
+      const { profile } = deps
       setState({ status: 'signingIn', method })
       try {
-        const accessToken =
-          method === 'loginWindow'
-            ? await loginWindow.obtainToken(controller.signal)
-            : await deviceCodeToken(identity, controller.signal)
+        const accessToken = await loginWindow.obtainToken(controller.signal)
         const info = await identity.validate(accessToken, controller.signal)
         if (info?.client_id !== profile.clientId) {
           throw new Error('Twitch did not accept the new sign-in')
@@ -278,14 +258,21 @@ export function createAuthService(deps: {
         if (signingIn !== controller) return // superseded by a newer sign-in
         const cancelled = controller.signal.aborted || error instanceof AbortError
         if (!cancelled) logger.warn('Sign-in failed', { error })
-        setState(
-          cancelled
-            ? { status: 'signedOut' }
-            : {
-                status: 'signedOut',
-                message: error instanceof Error ? error.message : 'Sign-in failed'
-              }
-        )
+        // An expired session stays expired when signing in again is given up.
+        const stillExpired = before.status === 'signedOut' && before.reason === 'expired'
+        if (controller.signal.aborted) {
+          setState(stillExpired ? before : { status: 'signedOut' })
+        } else if (stillExpired) {
+          setState(before)
+        } else if (cancelled) {
+          setState({ status: 'signedOut', reason: 'closed' })
+        } else {
+          setState({
+            status: 'signedOut',
+            reason: signInFailure(error),
+            message: error instanceof Error ? error.message : 'Sign-in failed'
+          })
+        }
       } finally {
         if (signingIn === controller) signingIn = undefined
       }
@@ -297,8 +284,8 @@ export function createAuthService(deps: {
 
     async signOut() {
       signingIn?.abort()
-      await forgetSession()
       await loginWindow.forget()
+      await forgetSession()
       logger.info('Signed out of Twitch')
     },
 

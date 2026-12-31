@@ -19,7 +19,11 @@ export function registerAppSchemes(): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
     { scheme: IMAGE_SCHEME, privileges: { standard: true, secure: true } },
-    { scheme: VIDEO_SCHEME, privileges: { standard: true, secure: true, stream: true } }
+    // corsEnabled: the app reads a clip's frames into a canvas, to make its sheets.
+    {
+      scheme: VIDEO_SCHEME,
+      privileges: { standard: true, secure: true, stream: true, corsEnabled: true }
+    }
   ])
 }
 
@@ -42,8 +46,11 @@ export function serveImages(cache: ImageCache): void {
   })
 }
 
-/** Serves the saved videos of claimed items from tdc-video://items/<file>. */
-export function serveItemViews(views: ItemViews): void {
+/** Serves the saved item videos and sheets from tdc-video://items/<file>. */
+export function serveItemViews(views: ItemViews, rendererOrigin: string): void {
+  // Only the app's own pages may read them.
+  const origin = new URL(rendererOrigin)
+  const allowed = `${origin.protocol}//${origin.host}`
   protocol.handle(VIDEO_SCHEME, async (request) => {
     const file = isSameOrigin(request.url, VIDEO_ORIGIN)
       ? new URL(request.url).pathname.slice(1)
@@ -51,16 +58,25 @@ export function serveItemViews(views: ItemViews): void {
     const body = request.method === 'GET' ? await views.read(file) : undefined
     if (!body) return new Response(null, { status: 404 })
     const headers = {
-      'content-type': 'video/mp4',
+      'content-type': file.endsWith('.webp') ? 'image/webp' : 'video/mp4',
       'accept-ranges': 'bytes',
+      'access-control-allow-origin': allowed,
       'x-content-type-options': 'nosniff'
     }
     // A video element asks for parts, to go back to the start when it loops.
     const range = byteRange(request.headers.get('range'), body.length)
-    if (!range) return new Response(new Uint8Array(body), { headers })
+    if (!range) {
+      return new Response(new Uint8Array(body), {
+        headers: { ...headers, 'content-length': String(body.length) }
+      })
+    }
     return new Response(new Uint8Array(body.subarray(range.start, range.end + 1)), {
       status: 206,
-      headers: { ...headers, 'content-range': `bytes ${range.start}-${range.end}/${body.length}` }
+      headers: {
+        ...headers,
+        'content-length': String(range.end - range.start + 1),
+        'content-range': `bytes ${range.start}-${range.end}/${body.length}`
+      }
     })
   })
 }

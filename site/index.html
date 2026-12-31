@@ -3,495 +3,385 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Twitch Drop Collector</title>
+    <title>Stream Drop Collector: Twitch and Kick Drops Bot</title>
     <meta
       name="description"
-      content="A free desktop app that watches Twitch and Kick for you and claims your drops: a queue you control, a library of every game, and a full history, all on your own computer."
+      content="Get Twitch and Kick drops without watching. A free bot that lurks in streams, idles for you, claims rewards automatically and tracks what you’ve earned."
     />
-    <meta property="og:title" content="Twitch Drop Collector" />
+    <link rel="canonical" href="https://kyleshrader.github.io/stream-drop-collector/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Stream Drop Collector" />
+    <meta property="og:title" content="Stream Drop Collector: Twitch and Kick Drops Bot" />
     <meta
       property="og:description"
-      content="Your Twitch and Kick drops, collected while you get on with your day. Free and open source for Windows, macOS and Linux."
+      content="Get Twitch and Kick drops without watching. A free bot that lurks in streams, idles for you, claims rewards automatically and tracks what you’ve earned."
     />
-    <meta property="og:image" content="media/trailer-poster.jpg" />
-    <meta name="theme-color" content="#0a0d11" />
+    <meta property="og:url" content="https://kyleshrader.github.io/stream-drop-collector/" />
+    <meta
+      property="og:image"
+      content="https://kyleshrader.github.io/stream-drop-collector/media/social.png"
+    />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta
+      property="og:image:alt"
+      content="Stream Drop Collector: collect Twitch and Kick drops automatically, without watching the streams"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#17181e" />
     <link rel="icon" href="media/icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="styles.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Stream Drop Collector",
+        "url": "https://kyleshrader.github.io/stream-drop-collector/",
+        "description": "Get Twitch and Kick drops without watching. A free bot that lurks in streams, idles for you, claims rewards automatically and tracks what you’ve earned.",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Windows 10, Windows 11, macOS, Linux",
+        "softwareVersion": "1.0.0",
+        "downloadUrl": "https://github.com/kyleshrader/stream-drop-collector/releases/latest",
+        "image": "https://kyleshrader.github.io/stream-drop-collector/media/social.png",
+        "screenshot": "https://kyleshrader.github.io/stream-drop-collector/media/shots/drops.webp",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How do I get Twitch drops without watching?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Install the app and sign in. The bot lurks in a stream that counts, idles until the reward unlocks and claims it. Kick drops work the same way."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does it claim drops automatically?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. It claims each drop as soon as it unlocks. If a game needs a linked account, the app shows you where to link it, and you can claim the drop after that."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can it collect Twitch and Kick drops at the same time?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Each platform has its own player, so you can earn on both at once. You can also use just one."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Do I need to keep a stream or browser open?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. The app earns watch time without playing video, and it keeps running in the tray after you close the window. There’s a small mini player if you want to keep an eye on it."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which games does it work with?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Any game with an active drops campaign that your Twitch or Kick account can earn. The Library shows what’s available."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is my account safe?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "You sign in on Twitch’s and Kick’s own pages, so the app never sees your password. Your sessions are stored encrypted on your computer."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Do Twitch and Kick allow drops bots?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Neither one endorses this app, and their terms may restrict automated viewing. Read them and decide whether it’s right for your account."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does it cost anything?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. It’s free and open source, under the MIT license."
+            }
+          }
+        ]
+      }
+    </script>
   </head>
-  <body>
-    <header class="nav">
-      <a class="brand" href="#top"
-        ><img src="media/icon.svg" alt="" width="28" height="28" />Twitch Drop Collector</a
-      >
-      <nav aria-label="Sections">
-        <a href="#features">Features</a>
-        <a href="#download">Download</a>
-        <a href="#how">How it works</a>
-        <a href="#faq">FAQ</a>
-        <a class="button small" href="https://github.com/kyleshrader/twitch-drop-collector"
-          >GitHub</a
+  <body class="home">
+    <div class="page" id="top">
+      <header class="wrap nav">
+        <a class="brand" href="#top"
+          ><img src="media/icon.svg" alt="" width="30" height="30" />Stream Drop Collector</a
         >
-      </nav>
-    </header>
-
-    <main id="top">
-      <section class="hero">
-        <div class="hero-text">
-          <p class="eyebrow">Free and open source · Windows, macOS and Linux</p>
-          <h1>Your Twitch and Kick drops, collected while you get on with your day.</h1>
-          <p class="lead">
-            Twitch Drop Collector watches the right streams in the background, earns the drops you
-            care about and claims them for you. You decide what comes first, and you can see
-            everything it did.
+        <nav aria-label="Pages">
+          <a href="#features">Features</a>
+          <a href="guide">User guide</a>
+          <a href="#faq">FAQ</a>
+          <a href="https://github.com/kyleshrader/stream-drop-collector">GitHub</a>
+          <a href="#download">Download</a>
+        </nav>
+      </header>
+      <main>
+        <section class="wrap hero">
+          <h1>Collect Twitch and Kick drops automatically, without watching the streams</h1>
+          <p>
+            Stream Drop Collector is a free drops bot for your computer. It lurks in the right
+            streams, idles until each reward unlocks, then claims it for you.
           </p>
           <div class="actions">
-            <a class="button primary" href="#download" data-download>Download</a>
-            <a class="button" href="#trailer">Watch the trailer</a>
+            <a class="button" href="#download" data-download>Download for free</a
+            ><a class="button outline" href="guide">Read the user guide</a
+            ><a class="other" href="#download">All downloads</a>
           </div>
-          <p class="note">
-            <span data-download-note
-              >Currently in beta. No browser tab, no extension, nothing to keep open.</span
+        </section>
+        <section class="players" aria-label="Twitch and Kick at the same time">
+          <div class="player twitch">
+            <div>
+              <strong>Twitch</strong><span>Black Desert</span>
+              <p><b>AOS Day 9 (1 Hour)</b><b>1 h left</b></p>
+              <i><i style="width: 4%"></i></i>
+            </div>
+          </div>
+          <div class="player kick">
+            <div>
+              <strong>Kick</strong><span>Rust</span>
+              <p><b>Cookie Knife</b><b>50 min left</b></p>
+              <i><i style="width: 17%"></i></i>
+            </div>
+          </div>
+        </section>
+        <section id="features" class="deep">
+          <div class="wrap block">
+            <div class="section-head">
+              <h2>Twitch and Kick drops, at the same time</h2>
+              <p>
+                Sign in to one or both. Each platform has its own player, so drops are earned
+                simultaneously, and both share one queue, one library and one history.
+              </p>
+            </div>
+            <video
+              id="trailer"
+              class="shot"
+              controls
+              playsinline
+              preload="none"
+              width="1920"
+              height="1080"
+              poster="media/trailer-poster.jpg"
+              aria-label="Trailer: a one-minute tour of the app"
             >
-            <a href="#download">Other platforms and versions</a>
-          </p>
-        </div>
-        <figure class="trailer" id="trailer">
-          <video
-            controls
-            playsinline
-            preload="metadata"
-            poster="media/trailer-poster.jpg"
-            aria-label="Trailer: a one-minute tour of the app"
-          >
-            <source src="media/trailer.mp4" type="video/mp4" />
-          </video>
-          <figcaption>
-            A one-minute tour of an earlier version. Music:
-            <a
-              href="https://freemusicarchive.org/music/holiznacc0/spring-at-last-lofi-tape/april-showers/"
-              >April Showers</a
-            >
-            by HoliznaCC0 (CC0, from Free Music Archive).
-          </figcaption>
-        </figure>
-      </section>
-
-      <section class="strip" aria-label="At a glance">
-        <div><strong>Hands-off</strong><span>Picks a stream, watches, claims</span></div>
-        <div><strong>Your order</strong><span>A queue you sort and drag</span></div>
-        <div><strong>Every game</strong><span>One library with box art</span></div>
-        <div><strong>Private</strong><span>History stays on your computer</span></div>
-      </section>
-
-      <section id="features" class="features">
-        <h2 class="section-title">What it does</h2>
-
-        <article class="feature">
-          <div class="copy">
-            <span class="tag">Mining</span>
-            <h3>It watches for you</h3>
-            <p>
-              The app finds a live channel with drops enabled for your top campaign, watches it
-              quietly in the background (no video, just enough for it to count) and claims each
-              reward the moment it unlocks. Twitch and Kick run side by side, so you can earn on
-              both at once.
-            </p>
-            <ul>
-              <li>Shows the game, the channel, the drop and how long is left</li>
-              <li>Pick a different channel any time, or let it choose</li>
-              <li>Pauses itself when you go offline or the computer sleeps</li>
-              <li>A notification when something is claimed</li>
-            </ul>
+              <source src="media/trailer.mp4" type="video/mp4" />
+            </video>
           </div>
-          <img
-            src="media/shots/drops.png"
-            alt="Up next: games in order, one game’s drops and progress, and the Twitch and Kick players along the bottom"
-            loading="lazy"
-            width="1440"
-            height="810"
-          />
-        </article>
-
-        <article class="feature flip">
-          <div class="copy">
-            <span class="tag">Up next</span>
-            <h3>Your queue, your order</h3>
-            <p>
-              Every game it can earn drops for sits in one queue. Sort by priority, by what ends
-              soonest or by what's most at risk, or drag games into your own order.
-            </p>
-            <ul>
-              <li>Pick a game to see its campaigns, drops and channels</li>
-              <li>
-                Warns when a campaign won't finish in time, and whether moving it up would save it
-              </li>
-              <li>Show both platforms, or just one</li>
-            </ul>
+        </section>
+        <section class="light">
+          <div class="wrap block">
+            <h2>An automatic drops bot that lurks and idles for you</h2>
+            <div class="columns">
+              <div>
+                <h3>Finds a stream that counts</h3>
+                <p>
+                  It picks a live channel with drops enabled for your top game. If that channel goes
+                  offline, it moves to another.
+                </p>
+              </div>
+              <div>
+                <h3>Idles in the background</h3>
+                <p>
+                  There’s no video to play and no browser tab to keep open. Close the window and it
+                  carries on in the tray.
+                </p>
+              </div>
+              <div>
+                <h3>Claims your rewards</h3>
+                <p>
+                  It claims each drop as soon as it unlocks, so you don’t lose one by forgetting.
+                  You can get a notification each time.
+                </p>
+              </div>
+            </div>
           </div>
-          <img
-            src="media/shots/up-next-sort.png"
-            alt="Up next with the sort menu open: Priority, Ending soonest, Least time to spare and Custom, each explained"
-            loading="lazy"
-            width="1440"
-            height="810"
-          />
-        </article>
-
-        <article class="feature">
-          <div class="copy">
-            <span class="tag">Priority</span>
-            <h3>Groups, in your order</h3>
-            <p>
-              Put your games in groups, like "Must have" and "When there's time". Order the groups,
-              then the games inside them. Twitch and Kick share the same groups.
-            </p>
-            <ul>
-              <li>Tiles or a list</li>
-              <li>Drag games and groups to reorder them</li>
-              <li>Exclude the games you never want</li>
-            </ul>
-          </div>
-          <img
-            src="media/shots/priority.png"
-            alt="The Priority page: a group of games as numbered box art tiles"
-            loading="lazy"
-            width="1440"
-            height="810"
-          />
-        </article>
-
-        <article class="feature flip">
-          <div class="copy">
-            <span class="tag">Library</span>
-            <h3>Every game in one library</h3>
-            <p>
-              A library of every game with drops, plus any you want to rank or skip, with box art.
-              Search Twitch for games that don't have drops yet. A game's page lists its campaigns
-              and every drop, with progress.
-            </p>
-            <ul>
-              <li>A gallery of every drop you've claimed</li>
-              <li>Filters for active campaigns, recent claims and unclaimed rewards</li>
-              <li>Shows which games need your account linked, with the link</li>
-            </ul>
-          </div>
-          <img
-            src="media/shots/library.png"
-            alt="The Library: box art for every game, with the platforms each has drops on"
-            loading="lazy"
-            width="1440"
-            height="810"
-          />
-        </article>
-
-        <article class="feature">
-          <div class="copy">
-            <span class="tag">History</span>
-            <h3>See everything it did</h3>
-            <p>
-              A timeline of what it watched, what it claimed, which campaigns turned up and how each
-              one ended: completed, part-done or missed. Totals for each platform, and filters for
-              any game, reward or channel.
-            </p>
-            <ul>
-              <li>Drops claimed, time watched, campaigns completed and missed</li>
-              <li>New games, list changes, linked accounts and app updates too</li>
-              <li>Kept on your computer, never uploaded anywhere</li>
-            </ul>
-          </div>
-          <img
-            src="media/shots/history.png"
-            alt="History: claimed drops by day, with totals for Twitch and Kick"
-            loading="lazy"
-            width="1440"
-            height="810"
-          />
-        </article>
-
-        <article class="feature flip">
-          <div class="copy">
-            <span class="tag">Reliability</span>
-            <h3>Ready when Twitch changes</h3>
-            <p>
-              Every response from Twitch is checked against what the app expects. If Twitch changes
-              something, you get one notification, the details (expected vs actual, with anything
-              personal removed) and a button that opens a ready-to-send bug report.
-            </p>
-            <ul>
-              <li>Its own log file, separate from the app's</li>
-              <li>Pause all activity with one click</li>
-              <li>Test the requests the app uses, one at a time</li>
-            </ul>
-          </div>
-          <img
-            src="media/shots/twitch-api.png"
-            alt="The Twitch API page: one difference, with the expected and actual values side by side"
-            loading="lazy"
-            width="1440"
-            height="810"
-          />
-        </article>
-
-        <article class="feature">
-          <div class="copy">
-            <span class="tag">Comfort</span>
-            <h3>Dark, light, or your system's</h3>
-            <p>
-              A calm, Steam-like dark theme by default, a clean light one, or whatever your computer
-              uses. It lives in the tray, can start with your computer and keeps itself up to date.
-            </p>
-            <ul>
-              <li>Full keyboard support, with shortcuts for every page</li>
-              <li>Badge and emote campaigns on or off</li>
-              <li>Never claims for game accounts you haven't linked</li>
-            </ul>
-          </div>
-          <div class="compare" data-compare>
+        </section>
+        <section>
+          <div class="wrap block">
+            <div class="section-head">
+              <h2>A fully featured reward center, with history</h2>
+              <p>
+                Track drops in progress, look back at every reward you’ve claimed and see what you
+                missed. Your history stays on your computer.
+              </p>
+            </div>
             <img
-              src="media/shots/drops.png"
-              alt="Up next in the dark theme"
-              loading="lazy"
+              class="shot"
+              src="media/shots/history.webp"
+              alt="History: claimed drops by day, with totals for Twitch and Kick"
               width="1440"
               height="810"
-            />
-            <img
-              class="top"
-              src="media/shots/drops-light.png"
-              alt="Up next in the light theme"
               loading="lazy"
-              width="1440"
-              height="810"
             />
-            <input
-              type="range"
-              min="0"
-              max="100"
-              value="50"
-              aria-label="Compare the dark and light themes"
-            />
+            <div class="pair">
+              <div>
+                <img
+                  class="shot"
+                  src="media/shots/library.webp"
+                  alt="Library: box art for every game, with the platforms each has drops on"
+                  width="1440"
+                  height="810"
+                  loading="lazy"
+                />
+                <h3>Every game in one library</h3>
+                <p>
+                  Find games with active drops, check your progress and open a gallery of everything
+                  you’ve claimed.
+                </p>
+              </div>
+              <div>
+                <img
+                  class="shot"
+                  src="media/shots/priority.webp"
+                  alt="Priority groups: games as numbered tiles"
+                  width="1440"
+                  height="810"
+                  loading="lazy"
+                />
+                <h3>Your games come first</h3>
+                <p>
+                  Every game is collected by default. Put your favorites in priority groups, and
+                  exclude the ones you don’t want. You can import your Steam games, too.
+                </p>
+              </div>
+            </div>
           </div>
-        </article>
-
-        <div class="cards" aria-label="More features">
-          <div class="card">
-            <h4>Two ways to sign in</h4>
-            <p>
-              Twitch's and Kick's own login pages, or a code on twitch.tv/activate. Your password
-              never touches the app.
-            </p>
+        </section>
+        <section id="download" class="download">
+          <div class="wrap block">
+            <div>
+              <h2>Download Stream Drop Collector</h2>
+              <p>
+                Free and open source, with no account to create. New here? The
+                <a href="guide#install">user guide</a> walks you through your first drop.
+              </p>
+            </div>
+            <div class="files">
+              <a
+                href="https://github.com/kyleshrader/stream-drop-collector/releases/download/v1.0.0/stream-drop-collector-1.0.0-setup.exe"
+                data-kind="win"
+                ><strong>Windows</strong><span>Windows 10 and 11, 64-bit</span
+                ><em>Installer (.exe)</em></a
+              >
+              <a
+                href="https://github.com/kyleshrader/stream-drop-collector/releases/download/v1.0.0/stream-drop-collector-1.0.0.dmg"
+                data-kind="mac"
+                ><strong>macOS</strong><span>Apple Silicon, M1 or later</span
+                ><em>Disk image (.dmg)</em></a
+              >
+              <a
+                href="https://github.com/kyleshrader/stream-drop-collector/releases/download/v1.0.0/stream-drop-collector-1.0.0.AppImage"
+                data-kind="appimage"
+                ><strong>Linux</strong><span>x64, any distribution</span><em>AppImage</em></a
+              >
+              <a
+                href="https://github.com/kyleshrader/stream-drop-collector/releases/download/v1.0.0/stream-drop-collector_1.0.0_amd64.deb"
+                data-kind="deb"
+                ><strong>Debian and Ubuntu</strong><span>x64</span><em>Package (.deb)</em></a
+              >
+            </div>
           </div>
-          <div class="card">
-            <h4>Secure by design</h4>
-            <p>
-              Your sessions are encrypted with your system's keychain. The app talks to Twitch and
-              Kick, to GitHub for updates, and to Facepunch for videos of claimed Rust items.
-            </p>
+        </section>
+        <section id="faq" class="light">
+          <div class="wrap block">
+            <h2>Frequently asked questions</h2>
+            <div class="columns wide">
+              <div>
+                <h3>How do I get Twitch drops without watching?</h3>
+                <p>
+                  Install the app and sign in. The bot lurks in a stream that counts, idles until
+                  the reward unlocks and claims it. Kick drops work the same way.
+                </p>
+              </div>
+              <div>
+                <h3>Does it claim drops automatically?</h3>
+                <p>
+                  Yes. It claims each drop as soon as it unlocks. If a game needs a linked account,
+                  the app shows you where to link it, and you can claim the drop after that.
+                </p>
+              </div>
+              <div>
+                <h3>Can it collect Twitch and Kick drops at the same time?</h3>
+                <p>
+                  Yes. Each platform has its own player, so you can earn on both at once. You can
+                  also use just one.
+                </p>
+              </div>
+              <div>
+                <h3>Do I need to keep a stream or browser open?</h3>
+                <p>
+                  No. The app earns watch time without playing video, and it keeps running in the
+                  tray after you close the window. There’s a small mini player if you want to keep
+                  an eye on it.
+                </p>
+              </div>
+              <div>
+                <h3>Which games does it work with?</h3>
+                <p>
+                  Any game with an active drops campaign that your Twitch or Kick account can earn.
+                  The Library shows what’s available.
+                </p>
+              </div>
+              <div>
+                <h3>Is my account safe?</h3>
+                <p>
+                  You sign in on Twitch’s and Kick’s own pages, so the app never sees your password.
+                  Your sessions are stored encrypted on your computer.
+                </p>
+              </div>
+              <div>
+                <h3>Do Twitch and Kick allow drops bots?</h3>
+                <p>
+                  Neither one endorses this app, and their terms may restrict automated viewing.
+                  Read them and decide whether it’s right for your account.
+                </p>
+              </div>
+              <div>
+                <h3>Does it cost anything?</h3>
+                <p>No. It’s free and open source, under the MIT license.</p>
+              </div>
+            </div>
+            <div><a class="button dark" href="#download" data-download>Download for free</a></div>
           </div>
-          <div class="card">
-            <h4>Runs in the tray</h4>
-            <p>Close the window and it keeps mining. Start it with your computer, minimised.</p>
-          </div>
-          <div class="card">
-            <h4>Proxy support</h4>
-            <p>HTTP or SOCKS, for networks that need one.</p>
-          </div>
-          <div class="card">
-            <h4>Automatic updates</h4>
-            <p>Updates download in the background, or check by hand. You pick.</p>
-          </div>
-          <div class="card">
-            <h4>Open source</h4>
-            <p>
-              Built in the open with TypeScript, Electron and React. Read it, build it, improve it.
-            </p>
-          </div>
+        </section>
+      </main>
+      <footer>
+        <div class="wrap foot">
+          <p>
+            Stream Drop Collector is a free, independent, open-source project. It isn’t affiliated
+            with or endorsed by Twitch, Kick or other apps with a similar name.
+          </p>
+          <nav aria-label="Project">
+            <a href="https://github.com/kyleshrader/stream-drop-collector">Source</a
+            ><a href="https://github.com/kyleshrader/stream-drop-collector/releases">All releases</a
+            ><a href="https://github.com/kyleshrader/stream-drop-collector/issues"
+              >Report a problem</a
+            >
+          </nav>
         </div>
-      </section>
-
-      <section id="download" class="download">
-        <h2 class="section-title">Download</h2>
-        <div class="version-row">
-          <label for="version">Version</label>
-          <select id="version" data-versions>
-            <option value="v0.1.0-beta.4">0.1.0-beta.4 (beta)</option>
-          </select>
-          <a
-            data-notes
-            href="https://github.com/kyleshrader/twitch-drop-collector/releases/tag/v0.1.0-beta.4"
-            >Release notes</a
-          >
-          <a href="https://github.com/kyleshrader/twitch-drop-collector/releases"
-            >All releases on GitHub</a
-          >
-        </div>
-        <ul class="platforms">
-          <li class="platform" data-kind="win">
-            <div class="platform-head">
-              <h3>Windows</h3>
-              <span class="yours" hidden>Your system</span>
-            </div>
-            <p>Windows 10 and 11, 64-bit. An installer that updates itself.</p>
-            <a
-              class="button"
-              href="https://github.com/kyleshrader/twitch-drop-collector/releases/download/v0.1.0-beta.4/twitch-drop-collector-0.1.0-beta.4-setup.exe"
-              data-file
-              >Download</a
-            >
-            <small data-size>.exe installer</small>
-          </li>
-          <li class="platform" data-kind="mac">
-            <div class="platform-head">
-              <h3>macOS</h3>
-              <span class="yours" hidden>Your system</span>
-            </div>
-            <p>Apple Silicon (M1 or later). Drag it to Applications.</p>
-            <a
-              class="button"
-              href="https://github.com/kyleshrader/twitch-drop-collector/releases/download/v0.1.0-beta.4/twitch-drop-collector-0.1.0-beta.4.dmg"
-              data-file
-              >Download</a
-            >
-            <small data-size>.dmg disk image</small>
-          </li>
-          <li class="platform" data-kind="appimage">
-            <div class="platform-head">
-              <h3>Linux</h3>
-              <span class="yours" hidden>Your system</span>
-            </div>
-            <p>Any distribution, x64. Make it executable and run it; it updates itself.</p>
-            <a
-              class="button"
-              href="https://github.com/kyleshrader/twitch-drop-collector/releases/download/v0.1.0-beta.4/twitch-drop-collector-0.1.0-beta.4.AppImage"
-              data-file
-              >Download</a
-            >
-            <small data-size>.AppImage</small>
-          </li>
-          <li class="platform" data-kind="deb">
-            <div class="platform-head">
-              <h3>Debian and Ubuntu</h3>
-              <span class="yours" hidden>Your system</span>
-            </div>
-            <p>x64. Install with <code>sudo apt install ./&lt;file&gt;.deb</code>.</p>
-            <a
-              class="button"
-              href="https://github.com/kyleshrader/twitch-drop-collector/releases/download/v0.1.0-beta.4/twitch-drop-collector_0.1.0-beta.4_amd64.deb"
-              data-file
-              >Download</a
-            >
-            <small data-size>.deb package</small>
-          </li>
-        </ul>
-        <p class="unsigned">
-          <strong>The beta isn't code-signed yet.</strong> On Windows, if SmartScreen says "Windows
-          protected your PC", choose <em>More info</em>, then <em>Run anyway</em>. On macOS, the
-          first time, right-click the app in Applications and choose <em>Open</em>. An unsigned Mac
-          app can't update itself, so come back here for new versions.
-        </p>
-      </section>
-
-      <section id="how" class="how">
-        <h2 class="section-title">How it works</h2>
-        <ol class="steps">
-          <li>
-            <span>1</span>
-            <h3>Download and install</h3>
-            <p>
-              Get the installer for Windows, macOS or Linux from the
-              <a href="#download">download section</a>.
-            </p>
-          </li>
-          <li>
-            <span>2</span>
-            <h3>Sign in with Twitch</h3>
-            <p>
-              Use Twitch's own login page or a device code. Link your game accounts on Twitch as
-              usual.
-            </p>
-          </li>
-          <li>
-            <span>3</span>
-            <h3>Pick your games and let it run</h3>
-            <p>
-              Put games on Priority, sort Up next the way you like, and check History whenever
-              you're curious.
-            </p>
-          </li>
-        </ol>
-      </section>
-
-      <section id="faq" class="faq">
-        <h2 class="section-title">Questions</h2>
-        <details>
-          <summary>Does it need a browser or the Twitch site open?</summary>
-          <p>
-            No. It talks to Twitch and Kick directly and "watches" the way they count watch time,
-            without playing any video. You can close the window too: it keeps going in the tray.
-          </p>
-        </details>
-        <details>
-          <summary>Is my account safe?</summary>
-          <p>
-            You sign in on Twitch's and Kick's own pages (or on Twitch with a code at
-            twitch.tv/activate), so the app never sees your password. The sessions it gets are
-            stored encrypted with your system's keychain. Apart from Twitch and Kick, it connects to
-            GitHub, to check for updates, and to Facepunch's site if you've claimed Rust items, to
-            show videos of them.
-          </p>
-        </details>
-        <details>
-          <summary>Which drops can it get?</summary>
-          <p>
-            Any campaign your account can earn: ones for games you've linked on Twitch or Kick, and,
-            if you turn them on, badge and emote campaigns that need no linked account. It tells you
-            when a game needs linking and never claims for one that isn't linked.
-          </p>
-        </details>
-        <details>
-          <summary>What does History keep, and where?</summary>
-          <p>
-            What was claimed and when, what was watched and for how long, and how each campaign
-            ended. It's a local database on your computer. Nothing is uploaded.
-          </p>
-        </details>
-        <details>
-          <summary>How much does it cost?</summary>
-          <p>
-            Nothing. It's free and open source. Bug reports and pull requests are welcome on GitHub.
-          </p>
-        </details>
-      </section>
-
-      <section class="cta">
-        <img src="media/icon.svg" alt="" width="72" height="72" />
-        <h2>Stop babysitting streams for drops.</h2>
-        <div class="actions">
-          <a class="button primary" href="#download" data-download>Download</a>
-          <a class="button" href="https://github.com/kyleshrader/twitch-drop-collector"
-            >View on GitHub</a
-          >
-        </div>
-      </section>
-    </main>
-
-    <footer class="footer">
-      <p>
-        <a href="https://github.com/kyleshrader/twitch-drop-collector">Source</a> ·
-        <a href="https://github.com/kyleshrader/twitch-drop-collector/releases">Releases</a> ·
-        <a href="https://github.com/kyleshrader/twitch-drop-collector/issues">Report a problem</a> ·
-        <a href="https://github.com/kyleshrader/twitch-drop-collector/blob/main/docs/DEVELOPMENT.md"
-          >Developer guide</a
-        >
-      </p>
-      <p class="small">
-        An independent project, not affiliated with or endorsed by Twitch or Kick. Trailer music:
-        <a
-          href="https://freemusicarchive.org/music/holiznacc0/spring-at-last-lofi-tape/april-showers/"
-          >April Showers</a
-        >
-        by HoliznaCC0 (CC0, from Free Music Archive).
-      </p>
-    </footer>
+      </footer>
+    </div>
     <script src="site.js" defer></script>
   </body>
 </html>

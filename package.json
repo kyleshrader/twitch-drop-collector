@@ -1,10 +1,12 @@
 {
-  "name": "twitch-drop-collector",
+  "name": "stream-drop-collector",
   "private": true,
+  "license": "MIT",
   "packageManager": "yarn@4.18.1",
   "workspaces": [
     "apps/*",
     "packages/*",
+    "services/*",
     "tooling",
     "e2e"
   ],
@@ -35,6 +37,8 @@
     "prettier": "^3.9.10",
     "turbo": "^2.11.10",
     "typescript": "catalog:",
-    "typescript-eslint": "^8.72.1"
+    "typescript-eslint": "^8.72.1",
+    "vite": "catalog:",
+    "vitest": "catalog:"
   }
 }

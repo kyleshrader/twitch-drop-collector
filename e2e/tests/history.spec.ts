@@ -3,7 +3,7 @@
 import { expect, test } from '@playwright/test'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { launchApp, newUserDataDir, pageLink, player, signIn, twitchEndpoints } from './app'
+import { launchApp, newUserDataDir, lane, pageLink, signIn, twitchEndpoints } from './app'
 import { MINING_GAME, startMockTwitch, type MockTwitch } from './mock-twitch'
 
 let twitch: MockTwitch
@@ -31,7 +31,7 @@ test('History lists claims, watching and ended campaigns, and filters them', asy
   const ui = page.getByTestId('next-ui')
   try {
     await signIn(page)
-    const current = player(page)
+    const current = lane(page)
     await expect(current).toContainText(MINING_GAME.displayName, { timeout: 20_000 })
 
     // Pausing and resuming, and a list change, are recorded as they happen.
@@ -56,96 +56,92 @@ test('History lists claims, watching and ended campaigns, and filters them', asy
     // From the top bar (also Alt+3). It reads the history each time it opens.
     const historyLink = pageLink(page, 'History')
     await expect(historyLink).toHaveAttribute('aria-keyshortcuts', 'Alt+3')
-    const entries = ui.getByTestId('history-entry')
+    const history = ui.getByTestId('history-page')
+    const entries = history.getByTestId('history-entry')
+    const show = history.getByRole('group', { name: 'Show' })
+    const view = async (name: string): Promise<void> => {
+      const button = show.getByRole('button', { name, exact: true })
+      await button.click()
+      await expect(button).toHaveAttribute('aria-pressed', 'true')
+    }
     await expect
       .poll(
         async () => {
-          await pageLink(page, 'Up next').click()
+          await pageLink(page, 'Drops').click()
           await historyLink.click()
-          await expect(entries.first()).toBeVisible()
-          return entries.filter({ hasText: /Watched for/ }).count()
+          await view('Watching')
+          return entries.filter({ hasText: `Started ${MINING_GAME.displayName}` }).count()
         },
         { timeout: 15_000 }
       )
       .toBeGreaterThan(0)
-    await expect(ui.getByRole('heading', { name: 'History', level: 1 })).toBeVisible()
-    const watched = entries.filter({ hasText: /Watched for/ }).first()
-    await expect(watched).toContainText(MINING_GAME.displayName)
+    const watched = entries.filter({ hasText: `Started ${MINING_GAME.displayName}` }).first()
 
-    // Claims from Twitch's inventory say whose time it is.
-    const claims = entries.and(page.locator('[data-kind="claim"]'))
-    await expect(claims.first()).toBeVisible()
-    await expect(claims.filter({ hasText: 'Time from Twitch' }).first()).toBeVisible()
-
-    // New, Claimed, Missed and Completed each list only their own, or say there's none.
-    const show = ui.getByRole('group', { name: 'Show' })
-    for (const [name, own, none] of [
-      ['New', '[data-kind="new"], [data-kind="newGame"]', 'No new campaigns in this range.'],
-      ['Claimed', '[data-kind="claim"]', 'No drops claimed in this range.'],
-      ['Missed', '[data-outcome="missed"]', 'No missed campaigns in this range.'],
-      ['Completed', '[data-outcome="completed"]', 'No completed campaigns in this range.']
+    // New, Claimed, Missed and Completed each list only their own, or nothing.
+    // (Text content: entries out of sight aren't rendered, so they have no inner text.)
+    const titles = (): Promise<string[]> => entries.locator('div[title]').allTextContents()
+    const other = /^(Started|Completed|Missed|Ended|New|Moved|Paused|Resumed|Updated) /
+    for (const [name, own] of [
+      ['New', /^New (campaign|campaigns|game), | started$/],
+      ['Claimed', undefined],
+      ['Missed', /^Missed /],
+      ['Completed', /^Completed /]
     ] as const) {
-      const view = show.getByRole('button', { name, exact: true })
-      await view.click()
-      await expect(view).toHaveAttribute('aria-pressed', 'true')
-      await expect(entries.and(page.locator(`:not(:is(${own}))`))).toHaveCount(0)
-      if ((await entries.count()) === 0) await expect(ui.getByText(none)).toBeVisible()
+      await view(name)
+      for (const title of await titles()) {
+        if (own) expect(title).toMatch(own)
+        else expect(title).not.toMatch(other)
+      }
+      if ((await entries.count()) === 0) {
+        await expect(history.getByText('Nothing found')).toBeVisible()
+      }
     }
-    await show.getByRole('button', { name: 'Everything' }).click()
-    await expect(watched).toBeVisible()
+    await view('Claimed')
+    await expect(entries.first()).toBeVisible()
+    const claimed = await entries.count()
+    const [firstReward = ''] = await titles()
+
+    // The totals count the same claims.
+    const totals = history.getByRole('region', { name: '30 days' })
+    await expect(totals.getByText('Drops claimed').locator('..')).toHaveText(
+      `Drops claimed${claimed}`
+    )
+    // Twitch is the only platform with a history, so there's no platform filter.
+    await expect(history.getByRole('group', { name: 'Platform' })).toHaveCount(0)
 
     // The search finds by reward, game, campaign or channel.
-    const title = (await claims.first().innerText())
-      .split('\n')
-      .find((l) => l.startsWith('Claimed '))!
-    const firstReward = title.replace('Claimed ', '')
-    const search = ui.getByRole('searchbox', { name: 'Search games, rewards and channels' })
+    await view('Everything')
+    await expect(watched).toBeVisible()
+    const search = history.getByRole('searchbox', { name: 'Search history' })
     await search.fill(firstReward)
     await expect(entries.first()).toContainText(firstReward)
     await search.fill('no such thing anywhere')
-    await expect(ui.getByText('Nothing matches these filters.')).toBeVisible()
-    await ui.getByRole('button', { name: 'Clear filters' }).click()
-    await expect(search).toHaveValue('')
-
-    // The totals: claims by platform. (Nothing was watched for a whole minute, so no games.)
-    const totals = ui.getByRole('complementary', { name: 'Totals' })
-    const counted = String(await claims.count())
-    await expect(totals.getByRole('row', { name: /^Drops claimed/ }).getByRole('cell')).toHaveText([
-      counted,
-      '0',
-      counted
-    ])
-    // Kick has nothing of it.
-    const platforms = ui.getByRole('group', { name: 'Platform' })
-    await platforms.getByRole('button', { name: 'Kick' }).click()
-    await expect(claims).toHaveCount(0)
-    await platforms.getByRole('button', { name: 'Both' }).click()
+    await expect(history.getByText('Nothing found')).toBeVisible()
     await search.fill(MINING_GAME.displayName)
-    for (const text of await entries.allInnerTexts()) {
+    await expect(watched).toBeVisible()
+    for (const text of await entries.allTextContents()) {
       expect(text).toContain(MINING_GAME.displayName)
     }
     await search.fill('')
-    await expect(claims.first()).toBeVisible()
 
     // Library & app: the list change, and the pause and resume, newest first.
-    await ui
-      .getByRole('group', { name: 'Show' })
-      .getByRole('button', { name: 'Library & app' })
-      .click()
-    await expect(entries.first()).toContainText('Rocket League excluded')
-    await expect(entries.filter({ hasText: 'Paused all activity' })).toHaveCount(1)
-    await expect(entries.filter({ hasText: 'Resumed mining' })).toHaveCount(1)
-    await ui
-      .getByRole('group', { name: 'Show' })
-      .getByRole('button', { name: 'Everything' })
-      .click()
+    await view('Library & app')
+    await expect(entries.first()).toContainText('Moved Rocket League to Excluded')
+    await expect(entries.filter({ hasText: 'Paused collecting' })).toHaveCount(1)
+    await expect(entries.filter({ hasText: 'Resumed collecting' })).toHaveCount(1)
+
+    // The range picker changes what the totals cover.
+    const allTime = history
+      .getByRole('group', { name: 'Range' })
+      .getByRole('button', { name: 'All time' })
+    await allTime.click()
+    await expect(allTime).toHaveAttribute('aria-pressed', 'true')
+    await expect(history.getByRole('region', { name: 'All time' })).toBeVisible()
 
     // The range is remembered on this device.
-    const range = totals.getByRole('combobox', { name: 'Time range' })
-    await range.selectOption({ label: 'All time' })
-    await pageLink(page, 'Up next').click()
-    await historyLink.click()
-    await expect(range).toHaveValue('all')
+    await pageLink(page, 'Drops').click()
+    await pageLink(page, 'History').click()
+    await expect(allTime).toHaveAttribute('aria-pressed', 'true')
   } finally {
     await app.close()
   }

@@ -1,6 +1,6 @@
 // Reading the settings file: migrate old versions, then keep every valid value and fall back to
 // the default for anything missing or invalid, so one bad field never wipes the user's settings.
-import { listsFromVersion1, withLists } from './lists'
+import { listsFromVersion1, listsFromVersion2, withLists } from './lists'
 import { DEFAULT_SETTINGS, SETTINGS_VERSION, Settings, type SettingsSection } from './schema'
 
 export interface SettingsFile {
@@ -10,14 +10,31 @@ export interface SettingsFile {
 
 type Migration = (settings: Record<string, unknown>) => Record<string, unknown>
 
-/** MIGRATIONS[n] upgrades a version-n file to version n + 1. */
-const MIGRATIONS: Record<number, Migration> = {
-  1: (settings) => ({ ...settings, lists: listsFromVersion1(settings) })
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
+
+/** Up next by campaign, once: every older file has 'games', chosen or not. */
+const byCampaign = (queue: unknown): unknown =>
+  isRecord(queue) && queue['layout'] === 'games' ? { ...queue, layout: 'campaigns' } : queue
+
+/** MIGRATIONS[n] upgrades a version-n file to version n + 1. */
+const MIGRATIONS: Record<number, Migration> = {
+  1: (settings) => ({ ...settings, lists: listsFromVersion1(settings) }),
+  2: (settings) => {
+    const { lists, queue, kickQueue } = settings
+    return {
+      ...settings,
+      lists: isRecord(lists) ? listsFromVersion2(lists) : lists,
+      queue: byCampaign(queue),
+      kickQueue: byCampaign(kickQueue)
+    }
+  }
+}
+
+/** Only version 2 files have `onlyOn`, and read as any other they'd lose it. */
+const looksLikeVersion2 = (settings: unknown): boolean =>
+  isRecord(settings) && isRecord(settings['lists']) && settings['lists']['onlyOn'] !== undefined
 
 export function migrate(
   raw: unknown,
@@ -31,6 +48,9 @@ export function migrate(
   let version = targetVersion
   if (typeof rawVersion === 'number' && Number.isInteger(rawVersion) && rawVersion >= 1) {
     version = rawVersion
+  } else if (targetVersion > 2 && looksLikeVersion2(settings)) {
+    version = 2
+    problems.push(`unknown settings version ${JSON.stringify(rawVersion)}; reading as version 2`)
   } else {
     problems.push(`unknown settings version ${JSON.stringify(rawVersion)}; reading as current`)
   }

@@ -10,7 +10,8 @@ import {
   priorityOnlyDir,
   openGame,
   pageLink,
-  player,
+  lane,
+  signOut,
   setPlace,
   signIn,
   twitchEndpoints
@@ -31,27 +32,31 @@ const env = (): Record<string, string> => ({
   TDC_E2E_KICK_CHECK_MS: '500'
 })
 
-test('shows Kick’s public campaigns signed out, and nothing else is asked of Kick', async () => {
-  const { app, window: page } = await launchApp(newUserDataDir(), env())
+test('shows Kick’s public campaigns, and asks nothing else of Kick without a Kick sign-in', async () => {
+  const twitch = await startMockTwitch()
+  const { app, window: page } = await launchApp(newUserDataDir(), {
+    ...env(),
+    TDC_TWITCH_ENDPOINTS: JSON.stringify(twitchEndpoints(twitch.url))
+  })
   const ui = page.getByTestId('next-ui')
+  const asked = (): Set<string> => new Set(kick.requests)
   try {
-    await expect(
-      ui.getByRole('heading', { name: 'Sign in to start collecting drops' })
-    ).toBeVisible()
-    await expect(player(page, 'Twitch')).toContainText('Not signed in')
-    await expect(player(page, 'Kick')).toContainText('Not signed in')
+    // Signed out, the sign-in page is all there is, and only the public list is requested.
+    await expect(ui.getByRole('heading', { name: 'Sign in', level: 1 })).toBeVisible()
+    await expect(ui.getByRole('button', { name: 'Sign in with Kick' })).toBeVisible()
+    await expect.poll(asked).toEqual(new Set(['/api/v1/drops/campaigns']))
 
-    // The Library has the current campaign's game, not the one Kick still lists after it ended.
+    // With Twitch alone, the Library has Kick's current campaign, not the one it still lists
+    // after it ended.
+    await signIn(page, 'Twitch')
     await openGame(page, 'Rust')
-    await expect(ui.getByRole('region', { name: 'Kick', exact: true }).first()).toContainText(
-      'Rustmas on Kick'
-    )
-    await expect(ui.getByRole('button', { name: 'View on Kick' })).toBeVisible()
-    await ui.getByRole('link', { name: 'Library' }).last().click()
+    await expect(ui.getByRole('article', { name: 'Rustmas on Kick' })).toBeVisible()
+    await pageLink(page, 'Library').click()
     await expect(ui.getByRole('main')).not.toContainText('Some Ended Game')
-    expect(new Set(kick.requests)).toEqual(new Set(['/api/v1/drops/campaigns']))
+    expect(asked()).toEqual(new Set(['/api/v1/drops/campaigns']))
   } finally {
     await app.close()
+    await twitch.close()
   }
 })
 
@@ -59,10 +64,10 @@ test('signs in to Kick, watches and claims, without Twitch', async () => {
   const userDataDir = priorityOnlyDir()
   const { app, window: page } = await launchApp(userDataDir, env())
   const ui = page.getByTestId('next-ui')
-  const current = player(page, 'Kick')
+  const current = lane(page, 'Kick')
   try {
     await signIn(page, 'Kick')
-    await expect(current).toContainText('No campaigns to mine right now', { timeout: 15_000 })
+    await expect(current).toContainText('Nothing to collect on Kick', { timeout: 15_000 })
     await setPlace(page, 'Rust', 'Priority')
 
     await expect(current).toContainText('Cookie Knife', { timeout: 15_000 })
@@ -79,19 +84,20 @@ test('signs in to Kick, watches and claims, without Twitch', async () => {
     await expect(ui.getByRole('region', { name: 'Completed' })).toContainText('Cookie Knife')
     await expect(current).toContainText('Gift Bed')
     expect(kick.claims).toEqual([{ campaign_id: 'KRUST', reward_id: 'KNIFE' }])
-    await expect.poll(logOf(userDataDir)).toContain('Kick drop claimed: Rust')
+    await expect.poll(logOf(userDataDir)).toContain('Claimed a Kick drop')
     await pageLink(page, 'History').click()
-    await expect(ui.getByTestId('history-entry').first()).toBeVisible()
-    await expect(ui.getByRole('main')).toContainText('Claimed Cookie Knife')
+    await expect(
+      ui.getByTestId('history-entry').filter({ hasText: 'Cookie Knife' }).first()
+    ).toBeVisible()
 
     // The token is nowhere in plain text.
     expect(logOf(userDataDir)()).not.toContain(KICK_TOKEN)
     const session = join(userDataDir, 'kick-session.bin')
     if (existsSync(session)) expect(readFileSync(session, 'latin1')).not.toContain(KICK_TOKEN)
 
-    await ui.getByRole('button', { name: 'Accounts' }).click()
-    await ui.getByRole('button', { name: 'Sign out of Kick' }).click()
-    await expect(current.getByRole('button', { name: 'Sign in with Kick' })).toBeVisible()
+    // The only account: signing out goes back to the sign-in page.
+    await signOut(page, 'Kick')
+    await expect(ui.getByRole('button', { name: 'Sign in with Kick' })).toBeVisible()
     expect(existsSync(session)).toBe(false)
   } finally {
     await app.close()
@@ -110,42 +116,41 @@ test('collects on both at once, from the same priority groups', async () => {
     JSON.parse(readFileSync(join(userDataDir, 'settings.json'), 'utf8')).settings
   try {
     await signIn(page, 'Twitch')
-    await expect(player(page, 'Twitch')).toContainText('No campaigns to mine right now', {
+    await expect(lane(page, 'Twitch')).toContainText('Nothing to collect on Twitch', {
       timeout: 15_000
     })
     await signIn(page, 'Kick')
-    await expect(player(page, 'Kick')).toContainText('No campaigns to mine right now', {
+    await pageLink(page, 'Drops').click()
+    await expect(lane(page, 'Kick')).toContainText('Nothing to collect on Kick', {
       timeout: 15_000
     })
     await setPlace(page, MINING_GAME.displayName, 'Priority')
     await setPlace(page, 'Rust', 'Priority')
-    await expect(player(page, 'Twitch')).toContainText(`${MINING_GAME.displayName}, watching`, {
+    const twitchLane = lane(page, 'Twitch')
+    const kickLane = lane(page, 'Kick')
+    await expect(twitchLane.getByRole('heading', { name: MINING_GAME.displayName })).toBeVisible({
       timeout: 15_000
     })
-    await expect(player(page, 'Kick')).toContainText('Rust, watching RustyKick', {
-      timeout: 15_000
-    })
+    await expect(twitchLane).toContainText('Watching')
+    await expect(kickLane.getByRole('heading', { name: 'Rust' })).toBeVisible({ timeout: 15_000 })
+    await expect(kickLane.getByRole('link', { name: 'RustyKick' })).toBeVisible()
     await expect.poll(() => settings()['mining']?.priority).toEqual(['Black Desert', 'Rust'])
     expect(settings()['kickMining']?.priority).toEqual(['Black Desert', 'Rust'])
 
     // Pausing one leaves the other going.
-    await player(page, 'Kick').getByRole('button', { name: 'Pause Kick' }).click()
-    await expect(player(page, 'Kick')).toContainText('Paused')
-    await expect(player(page, 'Twitch')).toContainText('watching')
-    await player(page, 'Kick').getByRole('button', { name: 'Resume Kick' }).click()
-    await expect(player(page, 'Kick')).toContainText('watching', { timeout: 15_000 })
+    await kickLane.getByRole('button', { name: 'Pause Kick' }).click()
+    await expect(kickLane).toContainText('Paused')
+    await expect(twitchLane).toContainText('Watching')
+    await kickLane.getByRole('button', { name: 'Resume Kick' }).click()
+    await expect(kickLane).toContainText('Watching', { timeout: 15_000 })
 
     // Collected only on Twitch: Kick stops, and its list no longer has the game.
     await openGame(page, 'Rust')
-    await ui
-      .getByRole('group', { name: 'Collect on' })
-      .getByRole('button', { name: 'Twitch' })
-      .click()
-    await expect(player(page, 'Kick')).toContainText('No campaigns to mine right now', {
-      timeout: 15_000
-    })
+    await ui.getByRole('switch', { name: 'Collect Rust on Kick' }).click()
     await expect.poll(() => settings()['kickMining']?.priority).toEqual(['Black Desert'])
     expect(settings()['mining']?.priority).toEqual(['Black Desert', 'Rust'])
+    await pageLink(page, 'Drops').click()
+    await expect(kickLane).toContainText('Nothing to collect on Kick', { timeout: 15_000 })
   } finally {
     await app.close()
     await twitch.close()

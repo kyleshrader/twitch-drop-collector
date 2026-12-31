@@ -30,3 +30,15 @@ e2e/playwright-report
 
 # Vitest job summaries from CI
 test-reports
+
+coverage
+*.tsbuildinfo
+
+# Local secrets
+.env
+.env.*
+!.env.example
+!.env.testapp
+
+# Working notes
+docs/rebrand-plan.md

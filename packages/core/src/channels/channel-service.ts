@@ -16,6 +16,8 @@ export interface ChannelService {
     input: { campaigns: readonly Campaign[]; wanted: readonly Game[]; ctx: EarnContext },
     signal?: AbortSignal
   ): Promise<readonly Channel[]>
+  /** The channels for one campaign, without changing what's tracked. */
+  lookUp(campaign: Campaign, signal?: AbortSignal): Promise<readonly Channel[]>
   /** Re-fetches one channel's stream. Returns the stream before and after. */
   updateStream(
     channelId: string,
@@ -79,6 +81,73 @@ export function createChannelService(deps: { gql: GqlClient; logger: Logger }): 
     }
   }
 
+  /** The channels of these campaigns: allow-listed ones live or not, and live ones found. */
+  const discover = async (
+    relevant: readonly Campaign[],
+    signal?: AbortSignal
+  ): Promise<{ allowed: Channel[]; directory: Channel[] }> => {
+    // Channels on allow-lists: check which are live, in bulk.
+    const acl = new Map<string, Channel>()
+    for (const c of relevant) {
+      for (const a of c.allowedChannels) {
+        acl.set(a.id, {
+          id: a.id,
+          login: a.login,
+          ...(a.displayName ? { displayName: a.displayName } : {}),
+          aclBased: true
+        })
+      }
+    }
+    const aclList = [...acl.values()]
+    const infos = await client.batch(
+      gql.StreamInfo,
+      aclList.map((c) => ({ login: c.login })),
+      signal
+    )
+    const checked = aclList.map((channel, i) => {
+      const user = infos[i]?.user
+      const stream = user ? toStream(user) : undefined
+      return {
+        ...channel,
+        ...(user?.displayName && !channel.displayName ? { displayName: user.displayName } : {}),
+        ...(stream ? { stream } : {})
+      }
+    })
+    const aclChannels = [...checked.filter((c) => c.stream), ...checked.filter((c) => !c.stream)]
+
+    // Games without allow-lists: live, drops-enabled channels from the directory.
+    const directoryGames = new Map<string, Game>()
+    for (const c of relevant) {
+      if (c.allowedChannels.length === 0) directoryGames.set(c.game.id, c.game)
+    }
+    const directory: Channel[] = []
+    for (const game of directoryGames.values()) {
+      const result = await client.request(
+        gql.GameDirectory,
+        { slug: gameSlug(game), limit: DIRECTORY_LIMIT, dropsEnabledOnly: true },
+        signal
+      )
+      for (const edge of result.game?.streams?.edges ?? []) {
+        const { node } = edge
+        if (!node.broadcaster || acl.has(node.broadcaster.id)) continue
+        directory.push({
+          id: node.broadcaster.id,
+          login: node.broadcaster.login,
+          ...(node.broadcaster.displayName ? { displayName: node.broadcaster.displayName } : {}),
+          aclBased: false,
+          stream: {
+            id: node.id,
+            ...(node.game ? { game: toGame(node.game) } : { game }),
+            viewers: node.viewersCount,
+            title: node.title ?? '',
+            dropsEnabled: true
+          }
+        })
+      }
+    }
+    return { allowed: aclChannels, directory }
+  }
+
   return {
     channels: () => channels,
     get,
@@ -88,77 +157,22 @@ export function createChannelService(deps: { gql: GqlClient; logger: Logger }): 
       const relevant = campaigns.filter(
         (c) => wanted.some((g) => g.id === c.game.id) && canEarnCampaignWithin(c, ctx, cutoff)
       )
-
-      // Channels on allow-lists: check which are live, in bulk.
-      const acl = new Map<string, Channel>()
-      for (const c of relevant) {
-        for (const a of c.allowedChannels) {
-          acl.set(a.id, {
-            id: a.id,
-            login: a.login,
-            ...(a.displayName ? { displayName: a.displayName } : {}),
-            aclBased: true
-          })
-        }
-      }
-      const aclList = [...acl.values()]
-      const infos = await client.batch(
-        gql.StreamInfo,
-        aclList.map((c) => ({ login: c.login })),
-        signal
-      )
-      const checked = aclList.map((channel, i) => {
-        const user = infos[i]?.user
-        const stream = user ? toStream(user) : undefined
-        return {
-          ...channel,
-          ...(user?.displayName && !channel.displayName ? { displayName: user.displayName } : {}),
-          ...(stream ? { stream } : {})
-        }
-      })
-      const aclChannels = [...checked.filter((c) => c.stream), ...checked.filter((c) => !c.stream)]
-
-      // Games without allow-lists: live, drops-enabled channels from the directory.
-      const directoryGames = new Map<string, Game>()
-      for (const c of relevant) {
-        if (c.allowedChannels.length === 0) directoryGames.set(c.game.id, c.game)
-      }
-      const directory: Channel[] = []
-      for (const game of directoryGames.values()) {
-        const result = await client.request(
-          gql.GameDirectory,
-          { slug: gameSlug(game), limit: DIRECTORY_LIMIT, dropsEnabledOnly: true },
-          signal
-        )
-        for (const edge of result.game?.streams?.edges ?? []) {
-          const { node } = edge
-          if (!node.broadcaster || acl.has(node.broadcaster.id)) continue
-          directory.push({
-            id: node.broadcaster.id,
-            login: node.broadcaster.login,
-            ...(node.broadcaster.displayName ? { displayName: node.broadcaster.displayName } : {}),
-            aclBased: false,
-            stream: {
-              id: node.id,
-              ...(node.game ? { game: toGame(node.game) } : { game }),
-              viewers: node.viewersCount,
-              title: node.title ?? '',
-              dropsEnabled: true
-            }
-          })
-        }
-      }
-
+      const { allowed, directory } = await discover(relevant, signal)
       const unique = new Map<string, Channel>()
-      for (const c of [...aclChannels, ...directory]) if (!unique.has(c.id)) unique.set(c.id, c)
+      for (const c of [...allowed, ...directory]) if (!unique.has(c.id)) unique.set(c.id, c)
       const ranked = capChannels(rankChannels([...unique.values()], wanted))
       logger.info('Channels refreshed', {
-        allowListed: aclChannels.length,
+        allowListed: allowed.length,
         fromDirectory: directory.length,
         tracked: ranked.length
       })
       publish(ranked)
       return ranked
+    },
+
+    async lookUp(campaign, signal) {
+      const { allowed, directory } = await discover([campaign], signal)
+      return [...allowed, ...directory]
     },
 
     async updateStream(channelId, signal) {

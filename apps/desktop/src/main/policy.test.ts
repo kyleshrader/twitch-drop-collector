@@ -113,7 +113,8 @@ describe('remoteImageUrl', () => {
     'https://static-cdn.jtvnw.net/ttv-boxart/2009321156_IGDB.jpg',
     'https://static-cdn.jtvnw.net/twitch-quests-assets/REWARD/a.png',
     'https://files.kick.com/images/subcategories/13/banner/a.jpg',
-    'https://ext.cdn.kick.com/drops/reward-image/a.png'
+    'https://ext.cdn.kick.com/drops/reward-image/a.png',
+    'https://shared.steamstatic.com/store_item_assets/steam/apps/440/library_600x900.jpg'
   ])('serves %s', (remote) => {
     expect(remoteImageUrl(ask(remote), origin)).toBe(remote)
   })
@@ -126,6 +127,9 @@ describe('remoteImageUrl', () => {
     'https://evil-jtvnw.net/a.png',
     'https://kick.com/api/v1/user',
     'https://files.kick.com.evil.com/a.png',
+    'https://steamstatic.com/a.png',
+    'https://evil.shared.steamstatic.com/a.png',
+    'https://shared.steamstatic.com.evil.com/a.png',
     'https://localhost/a.png',
     'file:///C:/Windows/win.ini',
     'not a url'

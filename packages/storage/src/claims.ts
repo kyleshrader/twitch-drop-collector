@@ -19,6 +19,8 @@ export interface ClaimHistory {
   /** Records a claim. Returns false if this drop was already recorded. */
   record(claim: ClaimRecord): boolean
   has(dropId: string): boolean
+  /** How many drops were claimed at or after `from`. */
+  countSince(from: Date): number
   /** Most recent first. */
   recent(limit: number): ClaimRecord[]
   /** When each recorded drop was claimed, by drop ID. */
@@ -61,6 +63,10 @@ export function createClaimHistory(deps: { db: Database }): ClaimHistory {
     },
     has(dropId): boolean {
       return db.get('SELECT 1 AS found FROM claims WHERE drop_id = ?', dropId) !== undefined
+    },
+    countSince(from): number {
+      const row = db.get('SELECT COUNT(*) AS n FROM claims WHERE claimed_at >= ?', from.getTime())
+      return Number(row?.['n'] ?? 0)
     },
     claimTimes(): Map<string, Date> {
       return new Map(

@@ -76,11 +76,12 @@ describe('login item', () => {
       },
       platform: 'win32',
       argv: ['app.exe'],
-      execPath: 'C:\\Program Files\\Twitch Drop Collector\\app.exe',
+      execPath: 'C:\\Program Files\\Stream Drop Collector\\app.exe',
       env: {},
       homedir: '/home/kyle',
-      desktopFileName: 'twitch-drop-collector.desktop',
-      productName: 'Twitch Drop Collector',
+      desktopFileName: 'stream-drop-collector.desktop',
+      former: { id: 'old.id', desktopFileName: 'twitch-drop-collector.desktop' },
+      productName: 'Stream Drop Collector',
       fs: {
         mkdir: async () => undefined,
         writeFile: async (path, data) => {
@@ -101,7 +102,9 @@ describe('login item', () => {
     await item.setEnabled(true)
     await item.setEnabled(false)
     expect(setLoginItemSettings.mock.calls).toEqual([
+      [{ openAtLogin: false, name: 'old.id' }],
       [{ openAtLogin: true, args: [AUTOSTART_ARG] }],
+      [{ openAtLogin: false, name: 'old.id' }],
       [{ openAtLogin: false, args: [AUTOSTART_ARG] }]
     ])
   })
@@ -115,14 +118,17 @@ describe('login item', () => {
   it('writes and removes an XDG autostart entry on Linux', async () => {
     const { item, files, deps } = setup({
       platform: 'linux',
-      execPath: '/opt/Twitch Drop Collector/twitch-drop-collector'
+      execPath: '/opt/Stream Drop Collector/stream-drop-collector'
     })
     const path = linuxAutostartFile(deps)
-    expect(path).toBe(join('/home/kyle', '.config', 'autostart', 'twitch-drop-collector.desktop'))
+    expect(path).toBe(join('/home/kyle', '.config', 'autostart', 'stream-drop-collector.desktop'))
 
+    const old = join('/home/kyle', '.config', 'autostart', 'twitch-drop-collector.desktop')
+    files.set(old, 'from before the rename')
     await item.setEnabled(true)
+    expect(files.has(old)).toBe(false)
     expect(files.get(path)).toContain(
-      `Exec="/opt/Twitch Drop Collector/twitch-drop-collector" ${AUTOSTART_ARG}`
+      `Exec="/opt/Stream Drop Collector/stream-drop-collector" ${AUTOSTART_ARG}`
     )
     await item.setEnabled(false)
     expect(files.has(path)).toBe(false)
@@ -134,7 +140,7 @@ describe('login item', () => {
       homedir: '/home/kyle',
       desktopFileName: 'tdc.desktop',
       execPath: '/tmp/.mount_TDC/tdc',
-      productName: 'Twitch Drop Collector'
+      productName: 'Stream Drop Collector'
     }
     expect(linuxAutostartFile(deps)).toBe(join('/cfg', 'autostart', 'tdc.desktop'))
     expect(linuxDesktopEntry(deps)).toContain('Exec="/home/kyle/Apps/TDC.AppImage" --autostart')

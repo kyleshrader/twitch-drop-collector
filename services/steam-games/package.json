@@ -1,0 +1,13 @@
+{
+  "name": "@tdc/steam-games",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "typecheck": "run -T tsc --noEmit",
+    "test": "run -T vitest run --config ../../tooling/vitest.config.mjs"
+  }
+}
