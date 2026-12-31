@@ -1,4 +1,9 @@
-import { MAX_SHEET_BYTES, type CampaignView, type CollectedDropView } from '@tdc/ipc-contract'
+import {
+  MAX_SHEET_BYTES,
+  type CampaignView,
+  type CollectedDropView,
+  type ItemView
+} from '@tdc/ipc-contract'
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -247,7 +252,7 @@ describe('item views', () => {
     const drops = [open('a', 'Polar Bear Hammer')]
     const views = create()
     await views.refresh(drops)
-    const file = views.lookup(drops)[0]!.videoUrl.split('/').at(-1)!
+    const file = views.lookup(drops)[0]!.videoUrl!.split('/').at(-1)!
     const webp = new Uint8Array(Buffer.from('RIFF\0\0\0\0WEBPVP8 '))
     const sheet = { file, kind: 'tile' as const, seconds: 5, data: webp }
     const big = new Uint8Array(MAX_SHEET_BYTES + 1)
@@ -273,6 +278,24 @@ describe('item views', () => {
     })
     expect(view!.cardUrl).toBeUndefined()
     expect(await again.read(view!.tileUrl!.split('/').at(-1)!)).toEqual(Buffer.from(webp))
+  })
+
+  it.each([
+    ['is saved', new Response(new Uint8Array(VIDEO)), 'videoUrl'],
+    ['can’t be had', new Response('', { status: 404 }), undefined]
+  ])('says a clip is downloading until it %s', async (_what, answer, then) => {
+    const drops = [{ ...drop('d1', 'Polar Bear Hammer'), imageUrl: 'https://pic/hammer.png' }]
+    const views = create()
+    const seen: ItemView[][] = []
+    views.onChange(() => seen.push(views.lookup(drops)))
+    fetch.mockImplementation(async (url) =>
+      url === PAGE ? new Response(box('Polar Bear Hammer', HAMMER)) : answer
+    )
+    await views.refresh(drops)
+    expect(seen[0]).toEqual([{ imageUrl: 'https://pic/hammer.png', downloading: true }])
+    expect(seen).toHaveLength(2)
+    const [after] = views.lookup(drops)
+    expect(after && Object.keys(after).includes('videoUrl') ? 'videoUrl' : after).toBe(then)
   })
 
   it('reads only its own files', async () => {

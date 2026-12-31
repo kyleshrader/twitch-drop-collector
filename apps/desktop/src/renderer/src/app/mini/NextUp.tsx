@@ -3,9 +3,18 @@ import type { SettingsView } from '@tdc/ipc-contract'
 import type { ReactNode } from 'react'
 import { useNow } from '../data'
 import { boxArtOf } from '../drops/art'
-import { endsIn, groupByGame, layoutOf, rowsOf, type Row, type Side } from '../drops/model'
+import {
+  endsIn,
+  groupByGame,
+  layoutOf,
+  rowsOf,
+  stoppedOf,
+  type Row,
+  type Side
+} from '../drops/model'
 import { wontFinishText } from '../drops/text'
-import { strings } from '../strings'
+import { barStrings } from '../bar-strings'
+import { NONE } from '../format'
 import { Cover } from '../ui/Cover'
 import { DropPicture } from '../ui/DropPicture'
 import { Icon } from '../ui/Icon'
@@ -13,7 +22,7 @@ import { PlatformMark } from '../ui/PlatformMark'
 import styles from './Mini.module.css'
 import { isFarOff, startClock } from './model'
 
-const t = strings.mini
+const t = barStrings.mini
 const ROWS = 6
 const PICTURES = 4
 
@@ -21,17 +30,21 @@ function NextRow(props: { row: Row; side: Side; now: number; wide: boolean }): R
   const { row, side, now, wide } = props
   const { campaign, entry, platform } = row
   const left = row.drops.filter((d) => !d.drop.claimed)
-  const warning = entry.warning
-    ? wontFinishText(entry.needMinutes, endsIn(campaign, now), row.start)
-    : undefined
+  // Stopped, the times are unknown: paused says so, anything else shows a dash.
+  const stopped = stoppedOf(side)
+  const running = stopped === undefined || stopped === 'paused'
+  const warning =
+    entry.warning && running
+      ? wontFinishText(entry.needMinutes, endsIn(campaign, now), row.start)
+      : undefined
   const claimed = row.drops.length - left.length
   return (
     <div
       className={styles['nextRow']}
-      title={warning ?? `${campaign.name}, ${strings.drops.tally(claimed, row.drops.length)}`}
+      title={warning ?? `${campaign.name}, ${claimed} of ${row.drops.length}`}
     >
       <span className={`${styles['start']} ${wide ? styles['wide'] : ''}`}>
-        {row.paused ? strings.now.paused : startClock(row.start, now)}
+        {stopped === 'paused' ? barStrings.bar.paused : stopped ? NONE : startClock(row.start, now)}
       </span>
       <PlatformMark platform={platform} />
       <Cover
@@ -84,13 +97,8 @@ export function NextUp(props: {
     ) === 'games'
   const rows = grouped ? groupByGame(inOrder) : inOrder
   const first = rows[0]
-  if (!first) {
-    return (
-      <div className={styles['next']}>
-        <span className={styles['muted']}>{t.nothingNext}</span>
-      </div>
-    )
-  }
+  if (!first) return null
+  const firstStopped = stoppedOf(sides.find((s) => s.platform === first.platform)!)
   const shown = rows.slice(0, ROWS)
   const wide = shown.some((r) => !r.paused && isFarOff(r.start))
   return (
@@ -102,7 +110,7 @@ export function NextUp(props: {
         onClick={() => props.onOpen(!open)}
       >
         {open ? (
-          <span className={styles['nextTitle']}>{strings.drops.upNext}</span>
+          <span className={styles['nextTitle']}>{t.upNext}</span>
         ) : (
           <>
             <span className={styles['muted']}>{t.next}</span>
@@ -110,8 +118,9 @@ export function NextUp(props: {
             <span className={`${styles['nextGame']} ${styles['cut']}`} title={first.campaign.game}>
               {first.campaign.game}
             </span>
+            {/* Left out while its platform is stopped. */}
             <span className={styles['nextTime']}>
-              {first.paused ? strings.now.paused : startClock(first.start, now)}
+              {firstStopped ? '' : startClock(first.start, now)}
             </span>
           </>
         )}

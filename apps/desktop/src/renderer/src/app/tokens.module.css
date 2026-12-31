@@ -1,5 +1,5 @@
 /* The design's colors (its tokens.css), on the shell's root: dark by default, light or the
-   system's by data-theme. The old pages set their own variables on their wrapper inside it. */
+   system's by data-theme. */
 @font-face {
   font-family: 'Inter';
   font-style: normal;
@@ -43,6 +43,9 @@
   --go: #4c8f2a;
   --fix: #f1b65a;
   --app-mark: #5f78e8;
+  --rust-tile: #232a33;
+  --placeholder: #343e4b;
+  --on-cover: rgba(15, 19, 24, 0.88);
   --shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
   /* Drop pictures. */
   --tile: #323d4a;
@@ -78,6 +81,9 @@
   --kick: #1f9e3c;
   --kick-text: #147a2c;
   --track: rgba(20, 30, 45, 0.13);
+  --placeholder: #cfd7e1;
+  --rust-tile: #2b3440;
+  --stopped-lane: #39424d;
   --shadow: 0 14px 36px rgba(20, 30, 45, 0.22);
   --tile: #3b4756;
   --tile-line: rgba(20, 30, 45, 0.18);
@@ -113,6 +119,9 @@
     --kick: #1f9e3c;
     --kick-text: #147a2c;
     --track: rgba(20, 30, 45, 0.13);
+    --placeholder: #cfd7e1;
+    --rust-tile: #2b3440;
+    --stopped-lane: #39424d;
     --shadow: 0 14px 36px rgba(20, 30, 45, 0.22);
     --tile: #3b4756;
     --tile-line: rgba(20, 30, 45, 0.18);

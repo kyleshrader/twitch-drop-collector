@@ -1,5 +1,5 @@
 // The user's campaigns: fetched from Twitch, kept up to date with progress, and claimed.
-import { gql, GqlError, type GqlClient } from '@tdc/api'
+import { gql, GQL_BATCH_SIZE, GqlError, type GqlClient } from '@tdc/api'
 import { createEmitter, type Clock, type Logger } from '@tdc/kernel'
 import type { ClaimHistory } from '@tdc/storage'
 import {
@@ -9,9 +9,10 @@ import {
   isUpcoming,
   markClaimed,
   setClaimId,
+  stillOwed,
   type EarnContext
 } from '../domain/rules'
-import type { Campaign, Channel, Drop } from '../domain/types'
+import type { Campaign, Channel, ClaimFailure, Drop, StalledStore } from '../domain/types'
 import { buildCampaigns } from './mapping'
 
 /** Twitch's answers to a claim that mean "it's yours". */
@@ -21,8 +22,23 @@ const ALREADY_CLAIMED = 'DROP_INSTANCE_ALREADY_CLAIMED'
 export interface InventoryService {
   campaigns(): readonly Campaign[]
   find(dropId: string): { campaign: Campaign; drop: Drop } | undefined
-  /** Fetches inventory, the campaign list and details, and rebuilds the campaigns. */
-  refresh(signal?: AbortSignal): Promise<readonly Campaign[]>
+  /**
+   * Fetches inventory, the campaign list and details, and rebuilds the campaigns. `onProgress`
+   * is told how many of the current campaigns are in.
+   */
+  refresh(
+    signal?: AbortSignal,
+    onProgress?: (loaded: number, total: number) => void
+  ): Promise<readonly Campaign[]>
+  /**
+   * Asks Twitch (one request) whether the account is now connected for this game. True marks the
+   * game's campaigns linked; refresh then to get the claim IDs.
+   */
+  checkLink(game: string, signal?: AbortSignal): Promise<boolean>
+  /** Tries a finished drop's claim again, as the user asked. */
+  retryClaim(dropId: string, signal?: AbortSignal): Promise<{ claimed: boolean; reason?: string }>
+  /** A drop whose claim keeps failing isn't watched for any more; it can still be claimed. */
+  stopWaitingForClaim(dropId: string): void
   /** Twitch reported progress for a drop. Returns the updated campaign. */
   updateDropMinutes(dropId: string, minutes: number): Campaign | undefined
   /** One estimated minute on the active campaign while Twitch isn't reporting progress. */
@@ -45,6 +61,15 @@ export interface InventoryService {
   onChange(listener: (campaigns: readonly Campaign[]) => void): () => void
 }
 
+const withoutFailure =
+  (dropId: string) =>
+  (d: Drop): Drop => {
+    if (d.id !== dropId || !d.claimFailed) return d
+    const { claimFailed, ...rest } = d
+    void claimFailed
+    return rest
+  }
+
 export function createInventoryService(deps: {
   gql: GqlClient
   /** The signed-in user's ID; campaign details are keyed by it. */
@@ -52,6 +77,7 @@ export function createInventoryService(deps: {
   claims: Pick<ClaimHistory, 'record'>
   clock: Clock
   logger: Logger
+  stalled?: StalledStore
 }): InventoryService {
   const { gql: client, userId, claims, clock, logger } = deps
   const events = createEmitter<{ change: readonly Campaign[] }>({
@@ -66,13 +92,45 @@ export function createInventoryService(deps: {
    */
   const linkRequired = new Set<string>()
   /** Unlinked campaigns that watching didn't progress; forgotten once linked. */
-  const stalled = new Set<string>()
+  const stalled = new Set<string>(deps.stalled?.load())
+  const failures = new Map<string, ClaimFailure>()
+  let builtFor = ''
+  const forgetStalled = (id: string): void => {
+    if (stalled.delete(id)) deps.stalled?.save([...stalled])
+  }
   const withLinkOverrides = (list: readonly Campaign[]): Campaign[] =>
     list.map((raw) => {
       const c = linkRequired.has(raw.id) ? { ...raw, linked: false } : raw
-      if (c.linked) stalled.delete(c.id)
-      return stalled.has(c.id) ? { ...c, stalled: true } : c
+      if (c.linked) forgetStalled(c.id)
+      const drops = c.drops.map((d) => {
+        const failed = failures.get(d.id)
+        if (d.claimed) failures.delete(d.id)
+        if (failed && !d.claimed) return { ...d, claimFailed: failed }
+        if (!d.claimFailed) return d
+        const { claimFailed, ...rest } = d
+        void claimFailed
+        return rest
+      })
+      const { stalled: _, ...own } = c
+      void _
+      return { ...own, drops, ...(stalled.has(c.id) ? { stalled: true } : {}) }
     })
+
+  /**
+   * Campaigns Twitch stopped listing that still have a finished drop to claim: kept until a day
+   * after their end. One link covers a game's campaigns, so a linked sibling links them.
+   */
+  const retained = (built: readonly Campaign[]): Campaign[] => {
+    const now = clock.now()
+    const listed = new Set(built.map((c) => c.id))
+    return campaigns
+      .filter((c) => !listed.has(c.id) && stillOwed(c, now))
+      .map((c) => ({
+        ...c,
+        status: 'EXPIRED' as const,
+        linked: c.linked || built.some((b) => b.game.id === c.game.id && b.linked)
+      }))
+  }
 
   const publish = (next: readonly Campaign[]): void => {
     campaigns = next
@@ -87,6 +145,12 @@ export function createInventoryService(deps: {
       if (drop) return { campaign, drop }
     }
     return undefined
+  }
+
+  const failed = (dropId: string, reason: string): void => {
+    const final = failures.get(dropId)?.final
+    failures.set(dropId, { at: clock.now(), reason, ...(final ? { final } : {}) })
+    publish(withLinkOverrides(campaigns))
   }
 
   const claim = async (dropId: string, signal?: AbortSignal): Promise<boolean> => {
@@ -112,7 +176,6 @@ export function createInventoryService(deps: {
         answer?.error?.code === 'ACCOUNT_LINK_REQUIRED' ||
         answer?.isUserAccountConnected === false
       ) {
-        answered.add(claimId)
         linkRequired.add(campaign.id)
         replace({ ...campaign, linked: false })
         logger.info('Claim needs a linked game account', {
@@ -124,19 +187,24 @@ export function createInventoryService(deps: {
       if (answer?.error) {
         answered.add(claimId)
         logger.warn('Twitch refused a claim', { dropId, status, error: answer.error.code })
+        failed(dropId, 'Twitch refused the claim')
         return false
       }
       if (!status || !CLAIM_OK.has(status)) {
         logger.warn('Twitch did not confirm a claim', { dropId, status })
+        failed(dropId, 'Twitch didn’t confirm the claim')
         return false
       }
     } catch (error) {
+      if (signal?.aborted) throw error
+      failed(dropId, 'The claim request didn’t get through')
       if (!(error instanceof GqlError)) throw error
       logger.warn('Claim failed', { dropId, error: error.message })
       return false
     }
     answered.add(claimId)
-    replace(markClaimed(campaign, dropId))
+    failures.delete(dropId)
+    replace(markClaimed({ ...campaign, drops: campaign.drops.map(withoutFailure(dropId)) }, dropId))
     if (status === ALREADY_CLAIMED) {
       logger.info('Drop was already claimed', { game: campaign.game.name, drop: drop.name })
       return false
@@ -158,7 +226,7 @@ export function createInventoryService(deps: {
     campaigns: () => campaigns,
     find,
 
-    async refresh(signal) {
+    async refresh(signal, onProgress) {
       const inventory = (await client.request(gql.Inventory, undefined, signal)).currentUser
         .inventory
       const list = (await client.request(gql.Campaigns, undefined, signal)).currentUser
@@ -168,11 +236,24 @@ export function createInventoryService(deps: {
         logger.warn('Twitch returned no campaign list; only in-progress campaigns are known')
       }
       const current = (list ?? []).filter((c) => c.status === 'ACTIVE' || c.status === 'UPCOMING')
-      const details = await client.batch(
-        gql.CampaignDetailsQuery,
-        current.map((c) => ({ campaignId: c.id, userId: userId() })),
-        signal
-      )
+      const wanted = current.map((c) => ({ campaignId: c.id, userId: userId() }))
+      // In the client's own batch size, so the requests are the same and can be counted.
+      const chunks: (typeof wanted)[] = []
+      for (let i = 0; i < wanted.length; i += GQL_BATCH_SIZE) {
+        chunks.push(wanted.slice(i, i + GQL_BATCH_SIZE))
+      }
+      let loaded = 0
+      onProgress?.(loaded, wanted.length)
+      const details = (
+        await Promise.all(
+          chunks.map(async (chunk) => {
+            const answers = await client.batch(gql.CampaignDetailsQuery, chunk, signal)
+            loaded += chunk.length
+            onProgress?.(loaded, wanted.length)
+            return answers
+          })
+        )
+      ).flat()
       const { campaigns: built, problems } = buildCampaigns({
         inProgress: inventory.dropCampaignsInProgress ?? [],
         claimedRewards: inventory.gameEventDrops ?? [],
@@ -182,7 +263,10 @@ export function createInventoryService(deps: {
           .filter((c): c is NonNullable<typeof c> => c !== null && c !== undefined)
       })
       for (const problem of problems) logger.warn('Skipped a campaign', { problem })
-      const next = withLinkOverrides(built)
+      // Another account's campaigns aren't carried over.
+      const kept = userId() === builtFor ? retained(built) : []
+      builtFor = userId()
+      const next = withLinkOverrides([...built, ...kept])
       publish(next)
       return next
     },
@@ -210,6 +294,55 @@ export function createInventoryService(deps: {
 
     markStalled(campaignId) {
       stalled.add(campaignId)
+      deps.stalled?.save([...stalled])
+      publish(withLinkOverrides(campaigns))
+    },
+
+    async checkLink(game, signal) {
+      const list = (await client.request(gql.Campaigns, undefined, signal)).currentUser
+        .dropCampaigns
+      const connected = new Set(
+        (list ?? []).flatMap((entry) =>
+          (entry as { self?: { isAccountConnected?: unknown } }).self?.isAccountConnected === true
+            ? [entry.id]
+            : []
+        )
+      )
+      const own = campaigns.filter((c) => c.game.name === game)
+      if (!own.some((c) => connected.has(c.id))) return false
+      for (const c of own) linkRequired.delete(c.id)
+      publish(
+        withLinkOverrides(campaigns.map((c) => (c.game.name === game ? { ...c, linked: true } : c)))
+      )
+      return true
+    },
+
+    async retryClaim(dropId, signal) {
+      const found = find(dropId)
+      if (!found) return { claimed: false, reason: 'That drop isn’t there any more' }
+      if (found.drop.claimed) return { claimed: true }
+      if (found.drop.claimId) answered.delete(found.drop.claimId)
+      if (!canClaimDrop(found.drop, found.campaign, clock.now())) {
+        return {
+          claimed: false,
+          reason: found.campaign.linked
+            ? 'It can’t be claimed any more'
+            : 'Link your game account first'
+        }
+      }
+      await claim(dropId, signal).catch((error: unknown) =>
+        logger.warn('Claim failed', { dropId, error: String(error) })
+      )
+      const after = find(dropId)?.drop
+      if (after?.claimed) return { claimed: true }
+      const reason = failures.get(dropId)?.reason
+      return { claimed: false, ...(reason ? { reason } : {}) }
+    },
+
+    stopWaitingForClaim(dropId) {
+      const failure = failures.get(dropId)
+      if (!failure) return
+      failures.set(dropId, { ...failure, final: true })
       publish(withLinkOverrides(campaigns))
     },
 

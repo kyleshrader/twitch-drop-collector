@@ -1,10 +1,29 @@
 import { describe, expect, it } from 'vitest'
-import { ago, dateBucket, dateRange, duration, hoursMinutes, timeWatched } from './format'
+import {
+  ago,
+  dateBucket,
+  dateRange,
+  dropLeft,
+  duration,
+  hoursMinutes,
+  progressText,
+  timeWatched
+} from './format'
 
 // Local times, so the test holds in any time zone. Wednesday 18 November 2026, 15:00.
 const NOW = new Date(2026, 10, 18, 15, 0).getTime()
 const at = (month: number, day: number, hour = 12): string =>
   new Date(2026, month, day, hour).toISOString()
+
+describe('a drop’s progress', () => {
+  it('is in minutes, and in whole hours from 10', () => {
+    expect(progressText(38.7, 60)).toBe('38 / 60 min')
+    expect(progressText(90, 599)).toBe('90 / 599 min')
+    expect(progressText(119, 15_000)).toBe('1 / 250 h')
+    expect(dropLeft(14_881)).toBe('248 h')
+    expect(dropLeft(185)).toBe('3 h 5 m')
+  })
+})
 
 describe('date headings', () => {
   it('sorts times into today, yesterday, this and last week, this and last month, older', () => {
@@ -34,8 +53,10 @@ describe('durations', () => {
     expect(hoursMinutes(3000)).toBe('50 h')
   })
 
-  it('counts an ending in whole days from 48 hours', () => {
-    expect(duration(2879)).toBe('47 h 59 m')
+  it('counts an ending in whole hours from 10 hours and whole days from 48', () => {
+    expect(duration(599)).toBe('9 h 59 m')
+    expect(duration(26 * 60 + 50)).toBe('26 h')
+    expect(duration(3 * 1440 - 1)).toBe('2 d')
     expect(duration(9 * 1440)).toBe('9 d')
   })
 

@@ -31,14 +31,14 @@ The priority order is the games of each group, in order, group after group (`set
 
 ## Grouping (`queue.layout`)
 
-> The Kick branch's UI has no Group by control: Up next shows games, and always uses `games`.
+> The default is now `campaigns`; a narrow window hides the Group by control.
 
 How the Drops page groups the queue into cards, shown as "Group by: Game | Campaign" above Up next. Both use the same order underneath, so switching never loses a custom order.
 
-| Group by          | A card is                          | Good for                                                                 |
-| ----------------- | ---------------------------------- | ------------------------------------------------------------------------ |
-| `games` (default) | a run of the same game's campaigns | the mockup's design: one card per game, split by dragging a campaign out |
-| `campaigns`       | one campaign                       | full control: every campaign is its own card, ordered freely             |
+| Group by              | A card is                          | Good for                                                                 |
+| --------------------- | ---------------------------------- | ------------------------------------------------------------------------ |
+| `games`               | a run of the same game's campaigns | the mockup's design: one card per game, split by dragging a campaign out |
+| `campaigns` (default) | one campaign                       | full control: every campaign is its own card, ordered freely             |
 
 Every card says which channels count. When all of a card's campaigns accept the same channels, the card's header says so once ("Any channel", or "Only on a, b, c and 2 more"); otherwise each campaign says its own. A third grouping, one card per game and channel list, was dropped on 2026-11-10: with the channel lists always shown, it only repeated what the split rule already does.
 

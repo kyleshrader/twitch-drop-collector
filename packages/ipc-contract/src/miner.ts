@@ -28,7 +28,9 @@ export const DropView = z.object({
   startsAt: z.string(),
   endsAt: z.string(),
   /** When it was claimed: by this app, or as Twitch reports the award. Absent when unknown. */
-  claimedAt: z.string().optional()
+  claimedAt: z.string().optional(),
+  /** The last try at claiming it failed, with the site's reason. */
+  claimFailed: z.object({ at: z.string(), reason: z.string() }).optional()
 })
 export type DropView = z.infer<typeof DropView>
 
@@ -64,6 +66,8 @@ export const CampaignView = z.object({
   linkUrl: z.string().optional(),
   startsAt: z.string(),
   endsAt: z.string(),
+  /** The last moment to link the game account and claim: a day after the end. */
+  claimUntil: z.string().optional(),
   allowListed: z.boolean(),
   /** The only channels that count, by name; empty when any channel streaming the game does. */
   allowedChannels: z.array(z.string()),
@@ -93,6 +97,8 @@ export const QueueEntryView = z.object({
   warning: z
     .object({
       savedAtTop: z.boolean(),
+      /** How many of the unclaimed drops can still finish if it goes first. */
+      dropsIfFirst: z.number().int().optional(),
       /** The closest place higher where it finishes in time: above this campaign. */
       moveAbove: z.object({ campaignId: z.string(), game: z.string() }).optional()
     })
@@ -100,7 +106,23 @@ export const QueueEntryView = z.object({
   /** New in a custom order since the user last changed it. */
   isNew: z.boolean(),
   mined: z.boolean(),
-  notMined: z.enum(['notLinked', 'badgesOff', 'priorityOnly', 'noProgress']).optional(),
+  notMined: z
+    .enum([
+      /** Collecting unlinked games is off. */
+      'notLinked',
+      'badgesOff',
+      /** Collecting Not set games is off. */
+      'priorityOnly',
+      /** No drop can finish before it ends, and collecting those is off. */
+      'cantFinish',
+      /** 15 minutes of watching didn't count; tried again once it's linked. */
+      'noProgress',
+      'skipped',
+      'neverLink',
+      /** The platform is switched off for this game. */
+      'platformOff'
+    ])
+    .optional(),
   /** Campaigns whose watching also progresses this one (campaignProgress "together"). */
   progressesWith: z.array(z.string())
 })
@@ -133,10 +155,28 @@ export const KnownGameView = z.object({
 })
 export type KnownGameView = z.infer<typeof KnownGameView>
 
+/** Looking for a link after "Link account": every 30 seconds for 3 minutes, and on focus. */
+export const LinkCheckView = z.object({
+  game: z.string(),
+  state: z.enum(['checking', 'linked', 'notYet']),
+  startedAt: z.string(),
+  /** The last look. */
+  checkedAt: z.string().optional(),
+  /** With 'linked': drops being claimed, then claimed, because of it. */
+  claiming: z.number().int().optional(),
+  claimed: z.number().int().optional()
+})
+export type LinkCheckView = z.infer<typeof LinkCheckView>
+
 export const MinerView = z.object({
   /** `paused`: offline or the computer is asleep; mining resumes by itself. */
   status: z.enum(['stopped', 'loading', 'idle', 'watching', 'error', 'paused']),
   message: z.string().optional(),
+  /** While loading: how many campaigns are in so far. */
+  loading: z.object({ loaded: z.number().int(), total: z.number().int() }).optional(),
+  /** Three tries in a row failed while there is a connection; tried again every minute. */
+  problem: z.object({ since: z.string(), message: z.string().optional() }).optional(),
+  linkChecks: z.array(LinkCheckView).optional(),
   watching: ChannelView.optional(),
   active: z
     .object({
@@ -176,4 +216,14 @@ export const MinerView = z.object({
 })
 export type MinerView = z.infer<typeof MinerView>
 
-export const SelectChannelInput = z.object({ channelId: z.string().optional() })
+/** `campaignId`: also makes that campaign go first until it's done (Collect now on a channel). */
+export const SelectChannelInput = z.object({
+  channelId: z.string().optional(),
+  campaignId: z.string().min(1).max(100).optional()
+})
+
+/** Every channel known for one campaign, for "Watch a channel" on the game page. */
+export const CampaignChannelsInput = z.object({ campaignId: z.string().min(1).max(100) })
+export const CheckLinkInput = z.object({ game: z.string().min(1).max(200) })
+export const RetryClaimInput = z.object({ dropId: z.string().min(1).max(200) })
+export const RetryClaimResult = z.object({ claimed: z.boolean(), reason: z.string().optional() })

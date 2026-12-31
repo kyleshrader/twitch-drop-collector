@@ -444,3 +444,17 @@ export function createKickClient(deps: {
     }
   }
 }
+
+/** What the client reads from each request, for Kick checks to compare answers with. */
+export const KICK_SHAPES = {
+  /** One entry of the lists under `data`. */
+  campaign: KickCampaign,
+  progressEntry: KickProgress,
+  livestreams: LivestreamPage,
+  channel: ChannelSchema,
+  settings: WatchSettings,
+  user: UserSchema,
+  search: z.object({ categories: z.array(z.unknown()).nullish() }),
+  category: z.object({ name: z.string() }),
+  viewerToken: z.object({ data: z.object({ token: z.string().min(1) }) })
+}

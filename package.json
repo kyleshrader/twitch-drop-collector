@@ -1,6 +1,7 @@
 {
   "name": "stream-drop-collector",
   "private": true,
+  "license": "MIT",
   "packageManager": "yarn@4.18.1",
   "workspaces": [
     "apps/*",

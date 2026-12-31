@@ -34,28 +34,30 @@ test('a claimed Rust item shows its video, saved from the drops page', async () 
   try {
     const db = new DatabaseSync(join(userDataDir, 'tdc.db'))
     db.prepare(
-      `INSERT INTO claims (drop_id, campaign_id, game_name, drop_name, rewards, claimed_at)
-       VALUES ('rust-hammer', 'rustmas', 'Rust', 'Polar Bear Hammer', '["Polar Bear Hammer"]', ?)`
+      `INSERT INTO claims (drop_id, campaign_id, game_name, drop_name, rewards, claimed_at, image_url)
+       VALUES ('rust-hammer', 'rustmas', 'Rust', 'Polar Bear Hammer', '["Polar Bear Hammer"]', ?,
+       'https://images.invalid/hammer.png')`
     ).run(Date.now())
     db.close()
     await signIn(page)
     const ui = page.getByTestId('next-ui')
-    await ui.getByRole('link', { name: 'Library' }).waitFor()
 
     // Opening the view saves the video; it's there the next time the view loads.
     const open = (hash: string): Promise<void> =>
       page.evaluate((h) => void (location.hash = h), hash)
     await open('#/library/drops')
-    const tile = ui.getByTestId('gallery-item').filter({ hasText: 'Polar Bear Hammer' })
+    const tile = ui.getByRole('button', { name: /Polar Bear Hammer/ })
     await expect(tile).toBeVisible({ timeout: 15_000 })
-    await expect.poll(() => requests).toEqual(['/', '/round/hammer.mp4'])
+    // One drops page for each platform, then the video.
+    await expect.poll(() => requests).toEqual(['/', '/', '/round/hammer.mp4'])
     await page.reload()
     await open('#/library/drops')
-    await expect(tile.getByRole('img', { name: 'Has a video' })).toBeVisible({ timeout: 15_000 })
+    // The tile turns: a sheet of frames made from the clip, over the still picture.
+    await expect(tile.locator('[style*="background-image"]')).toBeAttached({ timeout: 15_000 })
 
     // It plays, and starts over at the end.
     await tile.click()
-    const video = ui.getByRole('dialog').locator('video')
+    const video = ui.getByRole('dialog', { name: 'Polar Bear Hammer' }).locator('video')
     await expect(video).toHaveAttribute('src', /^tdc-video:\/\/items\//)
     const wentBack = await video.evaluate(
       (el: HTMLVideoElement) =>
@@ -69,7 +71,7 @@ test('a claimed Rust item shows its video, saved from the drops page', async () 
         })
     )
     expect(wentBack).toBe(true)
-    expect(requests).toHaveLength(2)
+    expect(requests).toHaveLength(3)
   } finally {
     await app.close()
     await twitch.close()

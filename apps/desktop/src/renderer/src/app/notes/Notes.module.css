@@ -8,10 +8,6 @@
 }
 
 /* ---- the notes ---- */
-.intro {
-  padding: 10px 0;
-  line-height: 20px;
-}
 .highlight {
   display: flex;
   align-items: flex-start;
@@ -30,17 +26,6 @@
   overflow: hidden;
   border-radius: 5px;
   background: radial-gradient(circle at 50% 42%, #424f5f, #212831 80%);
-}
-.twitch,
-.kick {
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-  background: #a07bf2;
-}
-.kick {
-  border-radius: 50%;
-  background: #4fd663;
 }
 .cover {
   margin: 0 -2px;
@@ -149,18 +134,48 @@
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }
-.older {
-  margin-top: 14px;
+.since {
+  margin-top: 20px;
   padding-top: 14px;
   border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--text-muted);
 }
-.older > h2 {
+.older {
+  margin-top: 12px;
+}
+.older h3 {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  font-size: 15px;
-  font-weight: 700;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+.older h3 .date {
+  font-size: 12.5px;
+}
+.older ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.older li {
+  position: relative;
+  padding: 3px 0 3px 18px;
+  line-height: 20px;
+}
+.older li::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 11px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-muted);
 }
 .dialogFoot {
   display: flex;
@@ -292,6 +307,86 @@
   background: var(--accent-soft);
   color: var(--accent-text);
 }
+.isNew {
+  composes: installed;
+  background: var(--control);
+}
+.none {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  color: var(--text-muted);
+}
+
+/* ---- the app update ---- */
+.update {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 62px;
+  margin-bottom: 18px;
+  padding: 9px 14px 9px 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  transition: border-color 0.12s;
+}
+.update:hover {
+  border-color: var(--line-strong);
+}
+.updateTitle {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--text-strong);
+}
+.updateDetail {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.updateButtons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.load {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.bar {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--track);
+}
+.bar b {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: width 0.6s ease;
+}
+.good {
+  color: var(--success-text);
+}
+.accent {
+  color: var(--accent-text);
+}
+.error {
+  color: var(--error);
+}
+
 .card {
   padding: 8px 18px 18px;
   background: var(--card);
@@ -301,4 +396,13 @@
 }
 .card:hover {
   border-color: var(--line-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog {
+    animation: none;
+  }
+  .bar b {
+    transition: none;
+  }
 }

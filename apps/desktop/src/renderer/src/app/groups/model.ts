@@ -1,17 +1,7 @@
 // What the Priority groups page shows and how a move changes the lists. Pure, so it's
 // unit-tested apart from the page.
 import { gameKey, type GameSearchResult, type KnownGameView } from '@tdc/ipc-contract'
-import {
-  EXCLUDED,
-  NOT_SET,
-  placeOf,
-  putGame,
-  putGroup,
-  stepGame,
-  type Direction,
-  type Lists,
-  type Place
-} from '../lists'
+import { EXCLUDED, NOT_SET, placeOf, putGame, putGroup, type Lists, type Place } from '../lists'
 import { PLATFORMS, type Platform, type PlatformCampaign } from '../platform'
 
 /** How many games Not set and Excluded show before "+N". */
@@ -136,33 +126,53 @@ export function sectionsOf(lists: Lists, games: ReadonlyMap<string, Game>): Sect
 export const beforeAt = (section: Section, index: number): string | undefined =>
   section.games[index]?.name
 
-/** A dragged game dropped at `index` of a section. */
+/** A dragged game dropped at `index` of a section. Excluded takes it at its start. */
 export const dropGame = (lists: Lists, game: string, section: Section, index: number): Lists =>
-  putGame(lists, game, section.id, beforeAt(section, index))
+  putGame(lists, game, section.id, beforeAt(section, section.id === EXCLUDED ? 0 : index))
 
-/** A dragged group dropped on another: after one below it, before one above. */
-export function dropGroup(lists: Lists, dragged: string, target: string): Lists {
-  const ids = lists.groups.map((g) => g.id)
-  const to = ids.indexOf(target)
-  if (dragged === target || to < 0) return lists
-  return putGroup(lists, dragged, ids.indexOf(dragged) < to ? ids[to + 1] : target)
-}
+/** A dragged group put before `before`, or after the last one. */
+export const dropGroup = (lists: Lists, dragged: string, before: string | undefined): Lists =>
+  putGroup(lists, dragged, before)
 
 /**
- * The keyboard's drag: one place earlier or later, on through the groups, then Not set and
- * Excluded. Undefined when there's nowhere to go.
+ * A picked-up game moved by an arrow key. With tiles, left and right move within a group and up
+ * and down go to the next one; in the list, up and down do both. Undefined when there's nowhere
+ * to go.
  */
-export function nudge(lists: Lists, game: string, direction: Direction): Lists | undefined {
-  const place = placeOf(lists, game)
-  const last = lists.groups.at(-1)
-  if (place === EXCLUDED) return direction < 0 ? putGame(lists, game, NOT_SET) : undefined
-  if (place === NOT_SET) {
-    if (direction > 0) return putGame(lists, game, EXCLUDED)
-    return last ? putGame(lists, game, last.id) : undefined
+export function keyMove(
+  lists: Lists,
+  sections: readonly Section[],
+  key: string,
+  arrow: string,
+  list: boolean
+): Lists | undefined {
+  const at = sections.findIndex((s) => s.games.some((g) => g.key === key))
+  const section = sections[at]
+  if (!section) return undefined
+  const i = section.games.findIndex((g) => g.key === key)
+  const name = section.games[i]!.name
+  const last = section.games.length - 1
+  let way = arrow
+  if (list && arrow === 'ArrowUp' && i > 0 && !section.fixed) way = 'ArrowLeft'
+  if (list && arrow === 'ArrowDown' && i < last && !section.fixed) way = 'ArrowRight'
+  if (way === 'ArrowLeft' || way === 'ArrowRight') {
+    if (section.fixed) return undefined
+    if (way === 'ArrowLeft') {
+      return i > 0 ? putGame(lists, name, section.id, section.games[i - 1]!.name) : undefined
+    }
+    return i < last ? putGame(lists, name, section.id, section.games[i + 2]?.name) : undefined
   }
-  return (
-    stepGame(lists, game, direction) ?? (direction > 0 ? putGame(lists, game, NOT_SET) : undefined)
-  )
+  if (way !== 'ArrowUp' && way !== 'ArrowDown') return undefined
+  const next = sections[at + (way === 'ArrowUp' ? -1 : 1)]
+  if (!next) return undefined
+  const atStart = next.id === EXCLUDED || way === 'ArrowDown'
+  return putGame(lists, name, next.id, atStart ? next.games[0]?.name : undefined)
+}
+
+/** "1st", "2nd", "3rd", "4th", … */
+export function ordinal(n: number): string {
+  const teen = n % 100 > 10 && n % 100 < 14
+  return `${n}${teen ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`
 }
 
 export interface Pick {

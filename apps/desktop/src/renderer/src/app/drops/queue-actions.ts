@@ -1,26 +1,33 @@
-// Changes to a platform's queue from its rows: Collect now, Move above, the one-place steps and
-// dragging. Main builds the queue again from what's saved.
-import type { MinerView, SettingsView } from '@tdc/ipc-contract'
+// Changes to a platform's queue from its rows: Collect now, the moves (the menu, Alt+arrows,
+// Move above and dragging), Skip and Include again. Main builds the queue again from what's saved.
+import type { MinerView, SettingsPatchInput, SettingsView } from '@tdc/ipc-contract'
 import { customOrderPatch, queueOf, queuePatch, useSettingsPatch } from '../data'
 import type { Platform } from '../platform'
-import { useMoveAbove } from '../queue-moves'
+import { listStrings as t } from './lists-strings'
 import type { Row } from './model'
-import { dropOn, movePiece, toTop, type Direction, type PieceIds } from './queue-ops'
+import { addMove, dropAt, stepTarget, type Direction } from './queue-ops'
 
-/**
- * What moves as one: each campaign, or in the games layout a game's run of them. Only the rows
- * on the page, one platform's.
- */
-export function unitsOf(rows: readonly Row[], platform: Platform, miner: MinerView): PieceIds[] {
-  const shown = new Set(rows.filter((r) => r.platform === platform).map((r) => r.campaign.id))
-  return (miner.queue?.pieces ?? []).flatMap((piece) => {
-    const ids = piece.entries.map((e) => e.campaignId).filter((id) => shown.has(id))
-    return ids.length > 0 ? [{ key: ids[0]!, ids }] : []
+export const skipPatch = (
+  settings: SettingsView,
+  platform: Platform,
+  campaignId: string
+): SettingsPatchInput => {
+  const { skipped = [], moves } = queueOf(settings, platform)
+  return queuePatch(platform, {
+    skipped: [...skipped.filter((id) => id !== campaignId), campaignId],
+    // A move counts only while both campaigns are in the queue.
+    moves: moves.filter((m) => m.id !== campaignId)
   })
 }
 
-export const unitOf = (units: readonly PieceIds[], campaignId: string): PieceIds | undefined =>
-  units.find((u) => u.ids.includes(campaignId))
+export const includePatch = (
+  settings: SettingsView,
+  platform: Platform,
+  campaignId: string
+): SettingsPatchInput =>
+  queuePatch(platform, {
+    skipped: (queueOf(settings, platform).skipped ?? []).filter((id) => id !== campaignId)
+  })
 
 export function useQueueActions(
   settings: SettingsView,
@@ -29,46 +36,65 @@ export function useQueueActions(
 ): {
   collect: (row: Row) => void
   moveAbove: (row: Row, above: string) => void
+  putBack: (row: Row) => void
+  skip: (row: Row) => void
   canStep: (row: Row, direction: Direction) => boolean
   step: (row: Row, direction: Direction) => void
-  /** Drops a dragged row before or after another of the same platform. */
-  place: (moving: Row, on: Row, where: 'before' | 'after') => void
+  /** Drops a dragged row at a place among its platform's other rows. */
+  place: (moving: Row, at: number) => void
 } {
   const { save } = useSettingsPatch()
-  const { move } = useMoveAbove()
-  const unitsFor = (platform: Platform): PieceIds[] => {
-    const miner = miners.get(platform)
-    return miner ? unitsOf(rows, platform, miner) : []
-  }
-  const order = (platform: Platform): readonly string[] => miners.get(platform)?.queue?.order ?? []
-  const stepped = (row: Row, direction: Direction): string[] | undefined => {
-    const units = unitsFor(row.platform)
-    const unit = unitOf(units, row.campaign.id)
-    return unit && movePiece(order(row.platform), units, unit.key, direction)
+  // One platform's rows in the order they start, which is what a move goes by.
+  const idsOf = (platform: Platform): string[] =>
+    rows
+      .filter((r) => r.platform === platform)
+      .sort((a, b) => a.start - b.start)
+      .map((r) => r.campaign.id)
+  const orderOf = (platform: Platform): readonly string[] =>
+    miners.get(platform)?.queue?.order ?? idsOf(platform)
+  const move = (row: Row, target: { above: string; after: boolean }): void => {
+    const { sort, moves } = queueOf(settings, row.platform)
+    const id = row.campaign.id
+    save(
+      sort === 'custom'
+        ? customOrderPatch(
+            settings,
+            row.platform,
+            dropAt(orderOf(row.platform), id, target.above, target.after)
+          )
+        : queuePatch(row.platform, {
+            moves: addMove(moves, { id, above: target.above, after: target.after })
+          })
+    )
   }
   return {
     collect: ({ platform, campaign }) =>
+      save(queuePatch(platform, { focus: campaign.id }), t.couldntStart(campaign.name)),
+    moveAbove: (row, above) => move(row, { above, after: false }),
+    putBack: ({ platform, campaign }) =>
       save(
-        queuePatch(
-          platform,
-          queueOf(settings, platform).sort === 'custom'
-            ? { order: toTop(order(platform), campaign.id), focus: '' }
-            : { focus: campaign.id }
-        )
+        queuePatch(platform, {
+          moves: queueOf(settings, platform).moves.filter((m) => m.id !== campaign.id)
+        })
       ),
-    moveAbove: (row, above) => move(row.platform, row.campaign.id, above),
-    canStep: (row, direction) => stepped(row, direction) !== undefined,
+    skip: ({ platform, campaign }) => save(skipPatch(settings, platform, campaign.id)),
+    canStep: (row, direction) =>
+      stepTarget(idsOf(row.platform), row.campaign.id, direction) !== undefined,
     step: (row, direction) => {
-      const next = stepped(row, direction)
-      if (next) save(customOrderPatch(settings, row.platform, next))
+      const target = stepTarget(idsOf(row.platform), row.campaign.id, direction)
+      if (target) move(row, target)
     },
-    place: (moving, on, where) => {
-      if (moving.platform !== on.platform) return
-      const units = unitsFor(moving.platform)
-      const unit = unitOf(units, moving.campaign.id)
-      const target = unitOf(units, on.campaign.id)
-      if (!unit || !target || unit === target) return
-      const next = dropOn(order(moving.platform), units, unit.ids, { key: target.key, where })
+    // Dropping makes the platform's order custom.
+    place: (moving, at) => {
+      const ids = idsOf(moving.platform).filter((id) => id !== moving.campaign.id)
+      const before = ids[at]
+      const id = moving.campaign.id
+      const next = dropAt(
+        orderOf(moving.platform),
+        id,
+        before ?? ids.at(-1) ?? id,
+        before === undefined
+      )
       save(customOrderPatch(settings, moving.platform, next))
     }
   }

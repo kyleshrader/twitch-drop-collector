@@ -1,8 +1,8 @@
 // A game's priority group, with a menu of all the groups. The first group has the accent fill,
 // the other groups the control fill, Not set and Excluded are muted.
 import type { ReactNode } from 'react'
-import { useLists } from '../data'
-import { EXCLUDED, NOT_SET, placeOf, putGame } from '../lists'
+import { useLists, usePutGame } from '../data'
+import { EXCLUDED, NOT_SET, placeOf } from '../lists'
 import { strings } from '../strings'
 import { groupOptions } from './group-options'
 import { Icon } from './Icon'
@@ -15,9 +15,12 @@ export function GroupPill(props: {
   height?: number
   maxWidth?: number
   align?: 'start' | 'end'
+  /** Chooses in the page's own way; without it the game is just moved. */
+  onPick?: (place: string) => void
 }): ReactNode {
   const { game, height, maxWidth, align } = props
-  const { lists, setLists } = useLists()
+  const { lists } = useLists()
+  const put = usePutGame()
   const place = placeOf(lists, game)
   const options = groupOptions(lists)
   const name = options.find((o) => o.id === place)?.name ?? strings.groups.notSet
@@ -35,7 +38,7 @@ export function GroupPill(props: {
       {...(align ? { align } : {})}
       button={
         <>
-          <span className={styles['cut']}>{name}</span>
+          <span className={`${styles['caps']} ${styles['capsCut']}`}>{name}</span>
           <Icon name="down" size={11} />
         </>
       }
@@ -47,7 +50,9 @@ export function GroupPill(props: {
             checked={o.id === place}
             onClick={() => {
               close()
-              if (o.id !== place) setLists(putGame(lists, game, o.id))
+              if (o.id === place) return
+              if (props.onPick) props.onPick(o.id)
+              else put(game, o.id)
             }}
           >
             {o.name}

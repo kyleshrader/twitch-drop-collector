@@ -113,10 +113,16 @@ button.bar {
 }
 .up > .fill {
   border-radius: 3px 3px 0 0;
-  background: var(--twitch-bar);
 }
 .down > .fill {
   border-radius: 0 0 3px 3px;
+}
+.fill.twitch,
+.solo > .twitch {
+  background: var(--twitch-bar);
+}
+.fill.kick,
+.solo > .kick {
   background: var(--kick-bar);
 }
 .zero {
@@ -267,6 +273,58 @@ button.bar {
   text-align: center;
   color: var(--text-muted);
 }
+.foot {
+  justify-content: center;
+  gap: 9px;
+  height: 40px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+/* A quiet line in a dashed box: nothing there yet, or it couldn't be read. */
+.note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  color: var(--text-muted);
+}
+.failed {
+  gap: 10px;
+  color: var(--text);
+}
+.chartNote {
+  flex: 999 1 560px;
+  min-width: 0;
+  min-height: 180px;
+  justify-content: center;
+  padding: 12px 18px;
+}
+.boneTip {
+  height: 12px;
+  margin-top: 5px;
+}
+.boneBars {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  height: 122px;
+  margin-top: 9px;
+}
+.boneBars > span {
+  flex: 1;
+}
+.boneHead {
+  margin: 6px 0 10px;
+  height: 13px;
+}
+.boneLines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 
 .games {
   flex: 1 1 350px;
@@ -337,7 +395,32 @@ button.bar {
 .track:first-child > span {
   background: var(--twitch-bar);
 }
-.noGames {
-  padding: 12px 0 8px;
+.soloTop {
+  gap: 10px;
+  font-size: 13px;
+}
+.soloName {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.soloTime {
+  white-space: nowrap;
   color: var(--text-muted);
+}
+.solo {
+  height: 7px;
+  margin-top: 5px;
+  border-radius: 4px;
+  background: var(--track);
+  overflow: hidden;
+}
+.solo > span {
+  display: block;
+  height: 100%;
+  transition: width 0.25s;
+}
+.moreGames {
+  margin: 4px 0 0 -11px;
 }

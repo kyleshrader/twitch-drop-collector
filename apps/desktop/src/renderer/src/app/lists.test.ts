@@ -10,6 +10,8 @@ import {
   putGroup,
   ranksOf,
   removeGroup,
+  restoreGames,
+  restoreGroup,
   setCollectedOn,
   stepGame,
   stepGroup,
@@ -24,7 +26,9 @@ const lists: Lists = {
   ],
   exclude: ['Palia'],
   added: [],
-  skipOn: []
+  skipOn: [],
+  neverLink: [],
+  sorted: []
 }
 const games = (l: Lists | undefined): string[][] | undefined => l?.groups.map((g) => g.games)
 
@@ -100,7 +104,7 @@ describe('games without a group', () => {
 
   it('include a removed group’s games', () => {
     const removed = removeGroup({ ...lists, added: ['Hunt'] }, 'a')
-    expect(removed.added).toEqual(['Hunt', 'Rust', 'Apex', 'Dota 2'])
+    expect(removed.added).toEqual(['Rust', 'Apex', 'Dota 2', 'Hunt'])
   })
 })
 
@@ -143,5 +147,33 @@ describe('many games at once', () => {
     const full = { ...lists, added: many(LIST_LIMIT, 'Old') }
     expect(putGames(full, ['Rust'], NOT_SET)).toBe(full)
     expect(putGames(full, ['Old 1', 'Rust'], NOT_SET).added).toEqual(full.added)
+  })
+})
+
+describe('choosing a place', () => {
+  const at = '2026-12-30T12:00:00.000Z'
+
+  it('marks the game sorted, also when it’s left in Not set', () => {
+    expect(putGame(lists, 'Albion', NOT_SET, undefined, at).sorted).toEqual([
+      { game: 'Albion', at }
+    ])
+    const twice = putGames(putGame(lists, 'Rust', 'b', undefined, at), ['rust'], 'c', '', at)
+    expect(twice.sorted).toEqual([{ game: 'rust', at }])
+  })
+
+  it('can be undone without undoing what changed since', () => {
+    const moved = putGame(lists, 'Apex', EXCLUDED, undefined, at)
+    const meanwhile = putGame(moved, 'Hunt', 'c', undefined, at)
+    const undone = restoreGames(meanwhile, lists, ['Apex'])
+    expect(games(undone)).toEqual([['Rust', 'Apex', 'Dota 2'], [], ['Hunt']])
+    expect(undone.exclude).toEqual(['Palia'])
+    expect(undone.sorted).toEqual([{ game: 'Hunt', at }])
+  })
+
+  it('puts a deleted group back with its games in order', () => {
+    const before = { ...lists, added: ['Albion'] }
+    const removed = removeGroup(before, 'a')
+    expect(removed.added).toEqual(['Rust', 'Apex', 'Dota 2', 'Albion'])
+    expect(restoreGroup(removed, before, 'a')).toEqual(before)
   })
 })

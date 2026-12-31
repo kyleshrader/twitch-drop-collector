@@ -1,62 +1,25 @@
 // The new UI's text, in one place. Curly apostrophes, US spelling, "collecting".
-import { hoursMinutes } from './format'
+import type { Platform } from './platform'
+
+/** How often main looks for a live channel (Kick is asked less often, on purpose). */
+export const checkingEvery = (platform: Platform): string =>
+  platform === 'kick' ? 'Checking every 5 minutes' : 'Checking every minute'
 
 export const strings = {
   brand: 'Stream Drop Collector',
 
   nav: { label: 'Main', library: 'Library', drops: 'Drops', history: 'History' },
 
-  menu: {
-    open: 'Accounts and app menu',
-    signedOut: 'Signed out',
-    dropsPage: 'Drops page',
-    inventory: 'Inventory',
-    signOut: 'Sign out',
-    signOutOfPlatform: (platform: string): string => `Sign out of ${platform}`,
-    signIn: (platform: string): string => `Sign in to ${platform}`,
-    platformDropsPage: (platform: string): string => `${platform} drops page`,
-    platformInventory: (platform: string): string => `${platform} inventory`,
-    settings: 'Settings',
-    groups: 'Priority groups',
-    notes: 'What’s new',
-    quit: 'Quit'
-  },
-
-  account: {
-    button: (platform: string, name: string): string => `${platform} account, ${name}`,
-    watching: 'Watching',
-    session: 'Session',
-    valid: 'Valid',
-    unverified: 'Not checked',
-    lastSync: 'Last sync',
-    drops: 'Drops this month'
-  },
-
   notices: {
-    title: 'Notifications',
-    button: (n: number): string => (n === 0 ? 'Notifications' : `Notifications, ${n} new`),
-    clearAll: 'Clear all',
-    wontFinish: (game: string): string => `${game} won’t finish in time`,
-    wontFinishDetail: (need: number, endsAfterStart: number): string =>
-      `Needs ${hoursMinutes(need)}, ends ${hoursMinutes(endsAfterStart)} after it starts`,
-    moveAbove: (game: string): string => `Move above ${game}`,
-    claimFailed: (drop: string): string => `Couldn’t claim ${drop}`,
-    tryAgain: 'Try again',
-    newGame: (game: string): string => `New game, ${game}`,
-    starts: (campaign: string, when: string): string => `${campaign} starts ${when}`,
-    addToGroup: 'Add to a group',
-    exclude: 'Exclude'
+    moveAbove: (game: string): string => `Move above ${game}`
   },
 
   now: {
-    label: 'Collecting now',
     watching: 'Watching',
     lastWatched: 'Last watched',
     viewers: (n: string): string => `${n} viewers`,
-    paused: 'Paused',
     pause: (platform: string): string => `Pause ${platform}`,
     resume: (platform: string): string => `Resume ${platform}`,
-    loading: 'Loading your campaigns…',
     nothing: (platform: string): string => `Nothing to collect on ${platform}`
   },
 
@@ -65,7 +28,17 @@ export const strings = {
     changeFor: (platform: string): string => `Change ${platform} channel`,
     heading: 'Change channel',
     letAppChoose: 'Let the app choose',
-    watchOn: (platform: string): string => `Watch on ${platform}`
+    watchOn: (platform: string): string => `Watch on ${platform}`,
+    away: 'Don’t count right now',
+    offline: 'Offline',
+    dropsOff: 'Drops are off',
+    playing: (game: string): string => `Playing ${game}`,
+    nothingToEarn: 'Nothing to earn',
+    none: 'No channel that counts is live',
+    checking: checkingEvery,
+    checkNow: 'Check now',
+    looking: 'Looking for channels…',
+    failed: (channel: string): string => `Couldn’t change the channel to ${channel}`
   },
 
   drops: {
@@ -76,7 +49,7 @@ export const strings = {
     claimed: 'Claimed',
     left: (time: string): string => `${time} left`,
     due: (when: string): string => `Due ${when}`,
-    campaignEnds: (campaign: string, time: string): string => `${campaign}, ends in ${time}`,
+    campaignEnds: (time: string): string => `· ends in ${time}`,
     blockTitle: (game: string, campaign: string, from: string, to: string): string =>
       `${game}, ${campaign}, ${from} to ${to}`,
     wontFinish: 'won’t finish',
@@ -87,28 +60,20 @@ export const strings = {
     week: 'Week',
     miniPlayer: 'Mini player',
     nextIs: (next: string): string => `Next is ${next}`,
-    linkAccounts: (n: number): string => (n === 1 ? 'Link 1 account' : `Link ${n} accounts`),
     upNext: 'Up next',
-    notLinkedCount: (n: number): string => `${n} not linked`,
     platform: 'Platform',
     both: 'Both',
     groupBy: 'Group by',
     game: 'Game',
     campaign: 'Campaign',
-    sortLabel: 'Sort Up next',
     sort: 'Sort',
     sortBy: (sort: string): string => `Sort: ${sort}`,
-    sortMixed: 'Mixed',
     sorts: {
       priority: 'Priority',
       ending: 'Ending soonest',
       spare: 'Least time to spare',
       custom: 'Custom'
     },
-    reset: (sort: string): string => `Reset to ${sort}`,
-    linkedFirst: 'Linked games first',
-    newInCustom: 'New campaigns in a custom order',
-    newInCustomOptions: { byTimeRemaining: 'By time remaining', end: 'At the bottom' },
     editGroups: 'Edit priority groups',
     excludedToggle: (shown: boolean, n: number): string =>
       `${shown ? 'Hide' : 'Show'} excluded (${n})`,
@@ -129,44 +94,76 @@ export const strings = {
     moveDown: 'Move down',
     wontFinishInTime: (need: string, after: string): string =>
       `Won’t finish in time: needs ${need}, ends ${after} after it starts`,
+    wontFinishBeforeTurn: (need: string): string =>
+      `Won’t finish in time: needs ${need}, ends before its turn`,
     upcoming: 'Upcoming',
     dropsAndTime: (n: number, time: string): string =>
       `${n} ${n === 1 ? 'drop' : 'drops'}, ${time}`,
     days: (n: number): string => `${n} d`,
     startsIn: (time: string): string => `Starts in ${time}`,
-    notLinked: 'Not linked',
-    linkAccount: 'Link account',
-    linkAccountFor: (game: string, platform: string): string =>
-      `Link account for ${game} on ${platform}`,
     completed: 'Completed',
     clearAll: 'Clear all',
     clear: (drop: string): string => `Clear ${drop}`
   },
 
-  mini: {
-    drag: 'Drag to move',
-    keepOnTop: 'Keep on top',
-    smaller: 'Smaller',
-    larger: 'Larger',
-    openFull: 'Open full window',
-    close: 'Close',
-    changeTitle: 'Change channel',
-    changeFrom: (channel: string): string => `Change channel, ${channel}`,
-    back: 'Back',
-    next: 'Next',
-    nothingNext: 'Nothing up next',
-    signedOut: 'Signed out of Twitch and Kick'
-  },
-
   groups: {
     notSet: 'Not set',
     excluded: 'Excluded',
-    of: (game: string, group: string): string => `Priority group for ${game}: ${group}`
+    of: (game: string, group: string): string => `Priority group for ${game}: ${group}`,
+    wontBeCollected: (game: string): string => `${game} won’t be collected`
   },
 
   section: {
     collapse: (title: string): string => `Collapse ${title}`,
     expand: (title: string): string => `Expand ${title}`
+  },
+
+  message: {
+    undo: 'Undo',
+    tryAgain: 'Try again',
+    dismiss: 'Dismiss',
+    notSaved: 'Couldn’t save that change',
+    couldntSignOut: (platform: string): string => `Couldn’t sign out of ${platform}`
+  },
+
+  quit: {
+    title: 'Quit while collecting?',
+    body: (games: readonly string[]): string =>
+      `${new Intl.ListFormat('en-US').format(games)} ${games.length === 1 ? 'stops' : 'stop'} collecting. The minutes you have stay.`,
+    dontAsk: 'Don’t ask again',
+    keep: 'Keep running',
+    quit: 'Quit'
+  },
+
+  link: {
+    notLinked: 'Not linked',
+    tip: 'Not linked. You can claim the drops after you link your account',
+    tagName: (game: string): string => `Not linked. Link account for ${game}`,
+    menu: (platform: string): string => `Link ${platform} account`,
+    menuTip: 'Opens the game’s website in your browser',
+    never: (game: string, platform: string): string =>
+      `${game} won’t be collected on ${platform}. You won’t be asked again`
+  },
+
+  look: {
+    view: 'View on Steam',
+    find: 'Find on Steam',
+    trailers: 'Watch trailers',
+    viewTip: 'Opens its store page in your browser',
+    findTip: (game: string): string => `Opens a search for ${game} in your browser`,
+    trailersTip: (game: string): string => `Opens YouTube with a search for ${game} trailer`
+  },
+
+  gameMenu: {
+    label: (game: string): string => `${game} menu`,
+    openPage: 'Open its page',
+    group: 'Priority group'
+  },
+
+  picture: {
+    link: 'Link to claim',
+    getting: 'Getting the 3D view…',
+    more: (n: number): string => `+${n}`
   },
 
   badge: (n: number, platform: string, running: boolean): string =>

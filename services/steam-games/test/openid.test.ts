@@ -101,6 +101,18 @@ describe('return', () => {
     expect(target(await signInReturn(w)).searchParams.get('error')).toBe('failed')
   })
 
+  it('says so when Steam can’t be asked', async () => {
+    const w = world()
+    const real = w.deps.fetch
+    w.deps.fetch = async (input, init) => {
+      if (String(input instanceof Request ? input.url : input).includes('steamcommunity.com')) {
+        throw new Error('offline')
+      }
+      return real(input, init)
+    }
+    expect(target(await signInReturn(w)).searchParams.get('error')).toBe('unreachable')
+  })
+
   it('accepts a sign-in once, even if Steam were to accept it again', async () => {
     const w = world()
     const query = assertion(w)

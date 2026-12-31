@@ -2,6 +2,8 @@
 
 Oct 29, 2026 · @Kyle Shrader
 
+This is the spec the project started from, kept as written. For what was built and why, see [decisions.md](decisions.md); for how to work on it, [DEVELOPMENT.md](DEVELOPMENT.md).
+
 ## How to use this spec
 
 This spec sets goals, constraints, and acceptance criteria for a cross-platform Electron app in a Yarn monorepo. It leaves most library and configuration choices to you. Every decision falls into one of three tiers:

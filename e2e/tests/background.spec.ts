@@ -3,7 +3,7 @@
 import { expect, test } from '@playwright/test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launchApp, newUserDataDir, priorityOnlyDir, player, signIn, twitchEndpoints } from './app'
+import { launchApp, newUserDataDir, priorityOnlyDir, lane, signIn, twitchEndpoints } from './app'
 import { startMockTwitch } from './mock-twitch'
 
 const windowState = (app: Awaited<ReturnType<typeof launchApp>>['app']) =>
@@ -58,21 +58,30 @@ test('mining pauses while the computer sleeps and reloads on wake', async () => 
   const { app, window: page } = await launchApp(priorityOnlyDir(), {
     TDC_TWITCH_ENDPOINTS: JSON.stringify(twitchEndpoints(twitch.url))
   })
-  const status = player(page)
+  const status = lane(page)
+  const idle = 'Nothing to collect on Twitch'
+  /** What the miner says, as the page gets it. */
+  const message = (): Promise<unknown> =>
+    page.evaluate(async () => {
+      const api = (window as unknown as { api: { invoke: (c: string) => Promise<unknown> } }).api
+      const reply = (await api.invoke('miner:getState')) as { value?: { message?: string } }
+      return reply.value?.message
+    })
   try {
     await signIn(page)
-    await expect(status).toContainText('No campaigns to mine right now', { timeout: 15_000 })
+    await expect(status).toContainText(idle, { timeout: 15_000 })
 
     await app.evaluate(({ powerMonitor }) => powerMonitor.emit('suspend'))
-    await expect(status).toContainText('The computer is asleep')
+    await expect(status).toContainText('Offline')
+    await expect.poll(message).toBe('The computer is asleep')
 
     const inventoryLoads = twitch.gqlCalls.filter((op) => op === 'Inventory').length
     await app.evaluate(({ powerMonitor }) => powerMonitor.emit('resume'))
-    await expect(status).toContainText('No campaigns to mine right now', { timeout: 15_000 })
+    await expect(status).toContainText(idle, { timeout: 15_000 })
     // Waking re-checks the session and reloads everything rather than trusting stale state.
-    expect(twitch.gqlCalls.filter((op) => op === 'Inventory').length).toBeGreaterThan(
-      inventoryLoads
-    )
+    await expect
+      .poll(() => twitch.gqlCalls.filter((op) => op === 'Inventory').length)
+      .toBeGreaterThan(inventoryLoads)
   } finally {
     await app.close()
     await twitch.close()

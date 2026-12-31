@@ -1,138 +1,166 @@
-// The notifications, each with the action that solves it.
-import type { ReactNode } from 'react'
+// The list behind the bell (the design's App-Bell): each notification with what solves it.
+import { useState, type ReactNode } from 'react'
+import { barStrings } from './bar-strings'
 import { useLists } from './data'
-import { EXCLUDED, putGame } from './lists'
-import { startDay, type Notice } from './notices'
-import type { Platform } from './platform'
-import { useMoveAbove } from './queue-moves'
-import { strings } from './strings'
+import { navigate } from './router'
+import type { Notice, NoticeButton } from './notices'
+import { useAddToGroup, type Notices } from './use-notices'
 import styles from './TopBar.module.css'
 import { Button } from './ui/Button'
-import { buttonClass } from './ui/button-class'
-import { groupOptions } from './ui/group-options'
+import { Cover } from './ui/Cover'
 import { Icon } from './ui/Icon'
 import { MenuItem } from './ui/menu'
 import { PlatformMark } from './ui/PlatformMark'
-import { Popover } from './ui/Popover'
+import { ProgressBar } from './ui/ProgressBar'
+import { Spinner } from './ui/Spinner'
 
-const t = strings.notices
+const t = barStrings.notices
 
-const platformsOf = (n: Notice): readonly Platform[] =>
-  n.kind === 'claimFailed'
-    ? [n.failure.platform]
-    : n.kind === 'newGame'
-      ? n.platforms
-      : [n.platform]
-
-function Row(props: { notice: Notice; now: number }): ReactNode {
-  const { notice: n, now } = props
-  const { lists, setLists } = useLists()
-  const { move, saving } = useMoveAbove()
-  const title =
-    n.kind === 'wontFinish'
-      ? t.wontFinish(n.game)
-      : n.kind === 'claimFailed'
-        ? t.claimFailed(n.failure.drop)
-        : t.newGame(n.game)
-  const detail =
-    n.kind === 'wontFinish'
-      ? t.wontFinishDetail(n.needMinutes, n.endsAfterStart)
-      : n.kind === 'claimFailed'
-        ? `${n.failure.game}, ${new Date(n.failure.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
-        : n.starts
-          ? t.starts(n.campaign, startDay(n.starts, now))
-          : n.campaign
-  const icon =
-    n.kind === 'wontFinish' ? (
-      <Icon name="warn" style={{ color: 'var(--warning)' }} />
-    ) : n.kind === 'claimFailed' ? (
-      <Icon name="x" style={{ color: 'var(--error)' }} />
-    ) : (
-      <Icon name="spark" style={{ color: 'var(--accent-text)' }} />
-    )
-  const moveTo = n.kind === 'wontFinish' ? n.moveAbove : undefined
+function Row(props: { notice: Notice; notices: Notices; close: () => void }): ReactNode {
+  const { notice: n, notices, close } = props
+  const { lists } = useLists()
+  const addToGroup = useAddToGroup()
+  const [choosing, setChoosing] = useState(false)
+  const openNewGames = (): void => {
+    close()
+    navigate({ page: 'newGames' })
+  }
+  const press = (button: NoticeButton): void => {
+    if (button.busy) return
+    if (button.menu) {
+      setChoosing((was) => !was)
+      return
+    }
+    const { type } = button.action
+    // What leads elsewhere takes the list with it.
+    if (type === 'checks' || type === 'notes' || type === 'newGames' || type === 'signIn') close()
+    notices.act(button.action)
+  }
+  const first = n.buttons.find((b) => b.action.type === 'group')
+  const game = first?.action.type === 'group' ? first.action.game : undefined
   return (
-    <div className={styles['notice']} data-testid="notice">
-      {icon}
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div className={styles['noticeTitle']}>{title}</div>
-        <div className={styles['noticeDetail']}>
-          {platformsOf(n).map((platform) => (
-            <PlatformMark key={platform} platform={platform} />
-          ))}
-          {detail}
+    <div
+      className={`${styles['notice']} ${n.opensNewGames ? styles['noticeLink'] : ''}`}
+      data-testid="notice"
+    >
+      <Icon name={n.icon} style={{ color: n.color }} />
+      <div className={styles['noticeBody']}>
+        <div
+          className={`${styles['noticeTitle']} ${n.dismiss === undefined ? '' : styles['dismissRoom']}`}
+        >
+          {n.opensNewGames ? (
+            // The whole row is this link's.
+            <a
+              className={styles['wholeRow']}
+              href="#/library/new"
+              onClick={(event) => {
+                event.preventDefault()
+                openNewGames()
+              }}
+            >
+              {n.title}
+            </a>
+          ) : (
+            n.title
+          )}
         </div>
-        {n.kind === 'wontFinish' && moveTo && (
-          <div className={styles['actions']}>
-            <Button
-              variant="fix"
-              disabled={saving}
-              onClick={() => move(n.platform, n.campaignId, moveTo.campaignId)}
-            >
-              {t.moveAbove(moveTo.game)}
-            </Button>
+        {n.detail && (
+          <div className={styles['noticeDetail']}>
+            {n.marks.map((platform) => (
+              <PlatformMark key={platform} platform={platform} />
+            ))}
+            <span>{n.detail}</span>
           </div>
         )}
-        {n.kind === 'claimFailed' && (
-          <div className={styles['actions']}>
-            <Button onClick={n.failure.retry}>{t.tryAgain}</Button>
+        {n.progress !== undefined && (
+          <div className={styles['download']}>
+            <div className={styles['noticeBody']}>
+              <ProgressBar label={t.downloadBar} value={n.progress} />
+            </div>
+            <span>{n.progress}%</span>
           </div>
         )}
-        {n.kind === 'newGame' && (
+        {n.covers && (
+          <div className={styles['covers']} aria-hidden="true">
+            {n.covers.map((cover) => (
+              <Cover
+                key={cover.game}
+                game={cover.game}
+                url={cover.url}
+                width={27}
+                height={36}
+                letterSize={15}
+                letterPadding="3px 5px"
+              />
+            ))}
+            {n.more !== undefined && <span className={styles['moreCovers']}>+{n.more}</span>}
+          </div>
+        )}
+        {n.buttons.length > 0 && (
           <div className={styles['actions']}>
-            <Popover
-              label={t.addToGroup}
-              buttonClass={buttonClass()}
-              button={
-                <>
-                  {t.addToGroup}
-                  <Icon name="down" size={13} />
-                </>
-              }
-            >
-              {(close) =>
-                groupOptions(lists)
-                  .filter((o) => o.id !== 'notSet' && o.id !== EXCLUDED)
-                  .map((o) => (
-                    <MenuItem
-                      key={o.id}
-                      onClick={() => {
-                        close()
-                        setLists(putGame(lists, n.game, o.id))
-                      }}
-                    >
-                      {o.name}
-                    </MenuItem>
-                  ))
-              }
-            </Popover>
-            <Button variant="ghost" onClick={() => setLists(putGame(lists, n.game, EXCLUDED))}>
-              {t.exclude}
-            </Button>
+            {n.buttons.map((button) => (
+              <Button
+                key={button.label}
+                variant={button.tone ?? 'plain'}
+                aria-disabled={button.busy || undefined}
+                aria-expanded={button.menu ? choosing : undefined}
+                onClick={() => press(button)}
+              >
+                {button.busy && <Spinner size={12} />}
+                {button.label}
+                {button.menu && <Icon name="down" size={13} />}
+              </Button>
+            ))}
+            {choosing && game !== undefined && (
+              <div className={styles['groupMenu']} role="group" aria-label={t.addToGroup}>
+                {lists.groups.map((group) => (
+                  <MenuItem key={group.id} onClick={() => addToGroup(game, group.id)}>
+                    {group.name}
+                  </MenuItem>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
+      {n.dismiss !== undefined && (
+        <button
+          type="button"
+          className={styles['dismiss']}
+          aria-label={t.dismiss(n.title)}
+          title={t.dismissTip}
+          onClick={() => notices.dismiss(n)}
+        >
+          <Icon name="x" size={13} />
+        </button>
+      )}
     </div>
   )
 }
 
-export function NoticeList(props: {
-  notices: readonly Notice[]
-  now: number
-  onClear: () => void
-}): ReactNode {
-  const { notices, now, onClear } = props
+export function NoticeList(props: { notices: Notices; close: () => void }): ReactNode {
+  const { notices, close } = props
+  const list = notices.notices
   return (
     <>
       <div className={styles['noticesHead']}>
         <h2>{t.title}</h2>
-        <Button variant="ghost" onClick={onClear}>
-          {t.clearAll}
-        </Button>
+        {list.length > 0 && (
+          <Button
+            variant="ghost"
+            disabled={list.every((n) => n.dismiss === undefined)}
+            onClick={notices.clear}
+          >
+            {t.clearAll}
+          </Button>
+        )}
       </div>
-      {notices.map((n) => (
-        <Row key={n.key} notice={n} now={now} />
-      ))}
+      {list.length === 0 && <div className={styles['nothingNew']}>{t.empty}</div>}
+      <div className={styles['noticeRows']}>
+        {list.map((n) => (
+          <Row key={n.key} notice={n} notices={notices} close={close} />
+        ))}
+      </div>
     </>
   )
 }

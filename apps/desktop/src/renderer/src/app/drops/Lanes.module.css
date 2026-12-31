@@ -1,0 +1,928 @@
+/* Current: the lanes, their axis, and the cells of 24 hours and Week (the design's App-Drops and
+   App-Span). */
+.current {
+  position: relative;
+  background: var(--section);
+  border-bottom: 1px solid var(--line);
+}
+/* A lane's place: its height changes in 0.2 s when the state does, and is 0 when signed out. */
+.slot {
+  position: relative;
+  transition: height 0.2s;
+}
+.slot.changing {
+  overflow: hidden;
+}
+.lane {
+  position: relative;
+  border-bottom: 1px solid var(--window);
+}
+.inner {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--left) minmax(0, 1fr);
+  height: calc(var(--lane) - 1px);
+  max-width: 1920px;
+  margin: 0 auto;
+}
+
+.art {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(720px + max(0px, (100% - 1920px) / 2));
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 45%, transparent);
+  mask-image: linear-gradient(90deg, #000 45%, transparent);
+}
+.art img {
+  position: absolute;
+  left: -6%;
+  top: -90%;
+  width: 112%;
+  height: 280%;
+  object-fit: cover;
+  object-position: 50% 50%;
+  filter: blur(34px) saturate(1.15);
+}
+.art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(18, 22, 28, 0.58),
+    rgba(18, 22, 28, 0.5) 45%,
+    rgba(18, 22, 28, 0.72)
+  );
+}
+.art.off {
+  opacity: 0.4;
+}
+/* Light: the white text on a stopped lane keeps dark artwork behind it. */
+:global([data-theme='light']) .art.off {
+  opacity: 1;
+  background: #39424d !important;
+}
+:global([data-theme='light']) .art.off img {
+  opacity: 0.3;
+}
+@media (prefers-color-scheme: light) {
+  :global([data-theme='system']) .art.off {
+    opacity: 1;
+    background: #39424d !important;
+  }
+  :global([data-theme='system']) .art.off img {
+    opacity: 0.3;
+  }
+}
+
+/* What's being collected. */
+.left {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 0 18px 0 var(--px);
+  color: #ffffff;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.cut {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.cover {
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.title h1 {
+  margin: 0;
+  line-height: 32px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+}
+.title button.action {
+  width: 86px;
+  padding: 0;
+  text-shadow: none;
+}
+/* The campaign's line and the channel's: text on the left, notes at the right edge. */
+.info {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  margin-top: 2px;
+  font-size: 13px;
+  color: #e3e8ed;
+}
+.small .info {
+  height: 19px;
+  margin-top: 0;
+}
+.info a {
+  font-weight: 600;
+  color: #ffffff;
+}
+.ends {
+  flex: none;
+  white-space: pre;
+}
+.notes {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  padding-left: 12px;
+}
+/* On artwork in both themes. */
+.note {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #e3e8ed;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.linkNote u {
+  text-underline-offset: 2px;
+}
+.linkNote:hover {
+  color: #ffffff;
+}
+.lateNote {
+  color: #f6c981;
+  cursor: default;
+}
+/* Its x ends at the right edge, not its button. */
+.undoFirst {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin: 0 -4.5px 0 -1px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+}
+.undoFirst:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.changeIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: -2px 0 -2px 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: #ffffff;
+}
+.changeIcon:hover,
+.changeIcon[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.2);
+}
+.latePop {
+  top: 24px;
+  left: 0;
+  width: 296px;
+  padding: 11px 12px 12px;
+  white-space: normal;
+  cursor: default;
+}
+.latePop.endsHere {
+  right: 0;
+  left: auto;
+}
+.lateTitle,
+.lateSub {
+  display: block;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--text-muted);
+}
+.lateTitle {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.lateRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 13.5px;
+  color: var(--text-strong);
+}
+.lateSub + .lateRow {
+  margin-top: 10px;
+}
+.lateArt {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+.lateArt > * {
+  opacity: 0.6;
+}
+.lateBy {
+  flex: none;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.message {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  height: 44px;
+  padding-top: 2px;
+  font-size: 13px;
+  line-height: 19px;
+}
+.small .message {
+  height: 38px;
+  padding-top: 0;
+}
+.message svg {
+  margin-top: 2px;
+  color: #f6c981;
+}
+.message span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.dropLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  height: 18px;
+  font-size: 13px;
+}
+.dropLine > * {
+  white-space: nowrap;
+}
+.minutes {
+  color: #b9c3ce;
+}
+.strong {
+  font-weight: 600;
+}
+.channels {
+  width: 270px;
+}
+
+/* Waiting for the session or the campaigns. */
+.wait {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 0 18px 0 var(--px);
+}
+.waitTitle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text-strong);
+}
+.waitTitle > span.cut {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
+.waitTitle > :last-child {
+  color: var(--text-muted);
+}
+.count {
+  margin: 5px 0 -4px;
+  padding-left: 21px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* The 84 high line. */
+.idle {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 83px;
+  max-width: 1920px;
+  margin: 0 auto;
+  padding: 0 var(--px);
+}
+.idle h1 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+.warnIcon {
+  margin-right: -4px;
+  color: var(--warning-text);
+}
+:global([data-theme='light']) .idle button.quiet {
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+@media (prefers-color-scheme: light) {
+  :global([data-theme='system']) .idle button.quiet {
+    background: var(--card);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+}
+
+/* The track: claimed drops, the time now, and what's ahead. */
+.track {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+}
+.track.open {
+  overflow: visible;
+}
+.past {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 78px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  padding-right: 12px;
+}
+.zone {
+  position: absolute;
+  left: 78px;
+  right: 0;
+  top: 0;
+  bottom: 0;
+}
+.zone.wide {
+  left: 0;
+}
+.line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+}
+.line.twitch {
+  background: var(--twitch);
+}
+.line.kick {
+  background: var(--kick);
+}
+.marks {
+  position: absolute;
+  inset: 0 0 -1px;
+  pointer-events: none;
+}
+.nowLine {
+  position: absolute;
+  left: -1px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
+}
+.hourLine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--track);
+  opacity: 0.55;
+}
+.bone {
+  position: absolute;
+  top: 50%;
+  margin: -22px 0 0 -22px;
+}
+
+.block {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  border-radius: 5px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+}
+.block:hover,
+.block:focus-within {
+  z-index: 5;
+}
+.block.late {
+  border-color: var(--warning);
+}
+.blockHead {
+  position: absolute;
+  left: 7px;
+  right: 5px;
+  top: 5px;
+  height: 17px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  overflow: hidden;
+}
+.blockName {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.late .blockName {
+  color: var(--warning-text);
+}
+.blockHead svg {
+  color: var(--text-muted);
+}
+.blockSub {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.blockCover {
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  margin-top: -18px;
+}
+.pin {
+  position: absolute;
+  top: 50%;
+  width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.due {
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 15px;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+.due.now {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.hidden {
+  visibility: hidden;
+}
+.blockDue {
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 14px;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+/* A drop on the axis, and its popover. */
+.owed {
+  border-color: var(--warning);
+}
+.linkBadge {
+  background: var(--warning) !important;
+  color: #241a06 !important;
+}
+.more {
+  position: absolute;
+  right: -5px;
+  top: -6px;
+  box-sizing: border-box;
+  min-width: 18px;
+  padding: calc((16px - 1cap) / 2) 4px;
+  border-radius: 8px;
+  background: #10151b;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28);
+  font-variant-numeric: tabular-nums;
+}
+.setRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 2px;
+  text-align: left;
+}
+.setArt {
+  width: 36px;
+  height: 36px;
+}
+.setName {
+  display: block;
+  font-size: 13px;
+  line-height: 17px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.setStatus {
+  display: block;
+  font-size: 12.5px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+/* The row under the last lane that has a campaign: the ranges and the hours. */
+.axis {
+  position: relative;
+  background: var(--sunken);
+}
+.axisInner {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  max-width: 1920px;
+  margin: 0 auto;
+  font-size: 12px;
+}
+.ranges {
+  display: flex;
+  align-items: center;
+  flex: none;
+  width: var(--left);
+  padding-left: var(--px);
+  gap: 2px;
+}
+.rangeGroup {
+  display: flex;
+  gap: 2px;
+}
+.ranges button.range {
+  height: 20px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ranges button.range[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.ranges button.mini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 22px;
+  margin-right: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-muted);
+}
+.ranges button.mini:hover,
+.ranges button.mini[aria-pressed='true'] {
+  background: var(--control-hover);
+  color: var(--text-strong);
+}
+.ranges button.mini[aria-pressed='true'] svg {
+  color: var(--accent-text);
+}
+.times {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  overflow: hidden;
+}
+.times span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  line-height: 24px;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+.times .timeNow {
+  font-weight: 600;
+  color: var(--accent-text);
+}
+.labels {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+}
+
+/* 24 hours and Week. */
+.span {
+  display: grid;
+  gap: 6px;
+  height: 100%;
+  padding: 7px 10px 7px 8px;
+}
+.cellPlace {
+  position: relative;
+  min-width: 0;
+}
+.cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--sunken);
+  color: var(--text);
+  text-align: left;
+  transition:
+    border-color 0.12s,
+    background 0.12s;
+}
+button.cell:hover {
+  border-color: var(--line-strong);
+  background: var(--card);
+}
+button.cell[aria-expanded='true'] {
+  border-color: var(--accent);
+  background: var(--card);
+}
+.cell.free {
+  border-style: dashed;
+  background: none;
+}
+.week .cell {
+  padding: 7px 8px;
+}
+.stopped {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  border-style: dashed;
+  background: none;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.head {
+  display: flex;
+  align-items: center;
+  height: 15px;
+  width: 100%;
+}
+.head span {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.cell.free .head span {
+  color: var(--text-muted);
+}
+.one {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 7px;
+}
+.oneName {
+  display: block;
+  font-size: 13px;
+  line-height: 17px;
+  font-weight: 600;
+}
+.oneSub {
+  display: block;
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--text-muted);
+}
+.covers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px -4px -4px 0;
+  padding: 4px 4px 4px 0;
+  overflow: hidden;
+}
+.week .covers {
+  gap: 3px;
+  margin-top: 2px;
+  max-height: 70px;
+}
+.coverPlace {
+  position: relative;
+  flex: none;
+  display: block;
+}
+.coverPlace > :first-child {
+  display: block;
+  box-shadow: 0 0 0 1px var(--tile-line);
+}
+.coverCount {
+  top: auto;
+  right: -3px;
+  bottom: -3px;
+  min-width: 16px;
+}
+.rest {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.wont {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 14px;
+  margin-top: auto;
+  font-size: 12px;
+  line-height: 14px;
+  color: var(--text-muted);
+}
+.week .wont {
+  margin: auto -4px 0;
+}
+.wont svg,
+.hot {
+  color: var(--warning);
+}
+.list {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 5px);
+  width: 350px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  animation: appear 0.14s ease-out;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.listHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 6px 0 13px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.listHead button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-muted);
+}
+.listHead button:hover {
+  background: var(--control-hover);
+  color: var(--text-strong);
+}
+.listBody {
+  max-height: 316px;
+  overflow-y: auto;
+  padding: 5px;
+  scrollbar-width: thin;
+}
+.listBody button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 42px;
+  padding: 0 9px 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font-size: 13.5px;
+  text-align: left;
+}
+.listBody button:hover,
+.listBody button:focus-visible {
+  background: var(--control-hover);
+}
+.gameName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 17px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.gameSub {
+  display: block;
+  font-size: 12.5px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+.at {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.lateAt {
+  color: var(--text-muted);
+}
+.listLabel {
+  padding: 9px 9px 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.none {
+  padding: 6px 9px 9px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+@media (max-width: 1099.98px) {
+  .art {
+    width: 520px;
+    -webkit-mask-image: linear-gradient(90deg, #000 60%, transparent);
+    mask-image: linear-gradient(90deg, #000 60%, transparent);
+  }
+  .waitTitle > span.cut {
+    font-size: 15px;
+  }
+  .span {
+    gap: 4px;
+  }
+  .cell,
+  .week .cell {
+    padding: 6px;
+  }
+  .head span {
+    font-size: 12px;
+  }
+  .week .covers {
+    max-height: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot,
+  .cell {
+    transition: none;
+  }
+  .list {
+    animation: none;
+  }
+}

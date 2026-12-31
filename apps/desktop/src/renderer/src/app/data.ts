@@ -8,10 +8,10 @@ import {
   type SettingsPatchInput,
   type SettingsView
 } from '@tdc/ipc-contract'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { invoke } from '../ipc'
 import { SAVING_SETTINGS_KEY, SETTINGS_KEY, settingsSaved, useSettings } from '../live'
-import type { Lists } from './lists'
+import { EXCLUDED, placeOf, putGame, restoreGames, type Lists, type Place } from './lists'
 import {
   CALLS,
   onPlatform,
@@ -22,6 +22,7 @@ import {
 } from './platform'
 import type { PlatformState } from './sources'
 import { strings } from './strings'
+import { currentMessage, messages } from './ui/message-store'
 
 type Queue = SettingsView['queue']
 type Mining = SettingsView['mining']
@@ -38,13 +39,20 @@ export const miningPatch = (
   mining: Partial<Pick<Mining, 'priorityMode' | 'enableBadgesEmotes'>>
 ): SettingsPatchInput => (platform === 'kick' ? { kickMining: mining } : { mining })
 
-/** Saves a settings patch and puts what main saved in the cache. */
-export function useSettingsPatch(): {
-  save: (patch: SettingsPatchInput) => void
+/**
+ * Saves a settings patch and puts what main saved in the cache. A save that fails says so in the
+ * message bar, with Try again; `failText` where the page words it its own way.
+ */
+export function useSettingsPatch(options?: { failText?: string }): {
+  /** `failText` here words this one save's failure its own way. */
+  save: (patch: SettingsPatchInput, failText?: string) => void
   saving: boolean
   failed: boolean
 } {
   const queryClient = useQueryClient()
+  // The failure this one showed, to take down when a later try works.
+  const shown = useRef<number>(undefined)
+  const failWith = useRef<string>(undefined)
   const mutation = useMutation({
     mutationKey: SAVING_SETTINGS_KEY,
     mutationFn: (patch: SettingsPatchInput) => invoke('settings:update', patch),
@@ -56,11 +64,26 @@ export function useSettingsPatch(): {
         (was) => was && { ...was, lists: { ...was.lists, ...lists } }
       )
     },
-    onSuccess: (saved) => queryClient.setQueryData(SETTINGS_KEY, saved),
-    onError: () => queryClient.invalidateQueries({ queryKey: SETTINGS_KEY }),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(SETTINGS_KEY, saved)
+      if (shown.current !== undefined && currentMessage()?.id === shown.current) messages.close()
+      shown.current = undefined
+    },
+    onError: (_error, patch) => {
+      messages.failed(failWith.current ?? options?.failText ?? strings.message.notSaved, () =>
+        mutation.mutate(patch)
+      )
+      shown.current = currentMessage()?.id
+      // The control goes back to what is saved.
+      return queryClient.invalidateQueries({ queryKey: SETTINGS_KEY })
+    },
     onSettled: () => settingsSaved(queryClient)
   })
-  return { save: mutation.mutate, saving: mutation.isPending, failed: mutation.isError }
+  const save = (patch: SettingsPatchInput, failText?: string): void => {
+    failWith.current = failText
+    mutation.mutate(patch)
+  }
+  return { save, saving: mutation.isPending, failed: mutation.isError }
 }
 
 /** Pausing or resuming a platform. */
@@ -77,17 +100,44 @@ export function usePause(
   }
 }
 
-const NO_LISTS: Lists = { groups: [], exclude: [], added: [], skipOn: [] }
+const NO_LISTS: Lists = {
+  groups: [],
+  exclude: [],
+  added: [],
+  skipOn: [],
+  neverLink: [],
+  sorted: []
+}
+
+/** An edit of the lists as they are now, or the whole new lists. */
+export type ListsEdit = Lists | undefined | ((now: Lists) => Lists | undefined)
 
 /** The user's game lists, and saving an edit of them (lists.ts). */
-export function useLists(): { lists: Lists; setLists: (next: Lists | undefined) => void } {
+export function useLists(): { lists: Lists; setLists: (next: ListsEdit) => void } {
   const lists = useSettings()?.lists ?? NO_LISTS
+  const queryClient = useQueryClient()
   const { save } = useSettingsPatch()
   return {
     lists,
     setLists: (next) => {
-      if (next && next !== lists) save({ lists: next })
+      // An undo pressed later edits what is there then, not what was there when it was offered.
+      const now = queryClient.getQueryData<SettingsView>(SETTINGS_KEY)?.lists ?? lists
+      const value = typeof next === 'function' ? next(now) : next
+      if (value && value !== now) save({ lists: value })
     }
+  }
+}
+
+/** Puts a game in a group, Not set or Excluded. Into Excluded, it's said, with Undo. */
+export function usePutGame(): (game: string, place: Place) => void {
+  const { lists, setLists } = useLists()
+  return (game, place) => {
+    if (placeOf(lists, game) === place) return
+    setLists(putGame(lists, game, place))
+    if (place !== EXCLUDED) return
+    messages.undo(strings.groups.wontBeCollected(game), () =>
+      setLists((now) => restoreGames(now, lists, [game]))
+    )
   }
 }
 
@@ -124,6 +174,7 @@ export function useNow(everyMs = 30_000): number {
 export function useLocalSet(key: string): {
   has: (id: string) => boolean
   add: (ids: readonly string[]) => void
+  remove: (ids: readonly string[]) => void
   clear: () => void
   size: number
 } {
@@ -146,9 +197,35 @@ export function useLocalSet(key: string): {
   return {
     has: (id) => items.has(id),
     add: (ids) => store(new Set([...items, ...ids])),
+    remove: (ids) => store(new Set([...items].filter((id) => !ids.includes(id)))),
     clear: () => store(new Set()),
     size: items.size
   }
+}
+
+/** A choice kept on this computer; browser storage may be unavailable. */
+export function useStored<T extends string>(
+  key: string,
+  all: readonly T[],
+  fallback: T = all[0]!
+): [T, (value: T) => void] {
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const saved = window.localStorage.getItem(key)
+      return all.find((v) => v === saved) ?? fallback
+    } catch {
+      return fallback
+    }
+  })
+  const store = (next: T): void => {
+    setValue(next)
+    try {
+      window.localStorage.setItem(key, next)
+    } catch {
+      // Remembered until the window closes.
+    }
+  }
+  return [value, store]
 }
 
 /** A per-device on/off memory (a collapsed section): browser storage, which may be unavailable. */
@@ -160,15 +237,18 @@ export function useStoredFlag(key: string): [boolean, (on: boolean) => void] {
       return false
     }
   })
-  const store = (next: boolean): void => {
-    setOn(next)
-    try {
-      if (next) window.localStorage.setItem(key, '1')
-      else window.localStorage.removeItem(key)
-    } catch {
-      // Remembered until the window closes.
-    }
-  }
+  const store = useCallback(
+    (next: boolean): void => {
+      setOn(next)
+      try {
+        if (next) window.localStorage.setItem(key, '1')
+        else window.localStorage.removeItem(key)
+      } catch {
+        // Remembered until the window closes.
+      }
+    },
+    [key]
+  )
   return [on, store]
 }
 

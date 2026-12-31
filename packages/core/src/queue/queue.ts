@@ -8,12 +8,15 @@ import {
   hasBadgeOrEmote,
   isActive,
   isEligible,
+  skipsUnfinishable,
   isUnlinked,
+  leftOutByChoice,
   remainingMinutes,
   waitsForLink,
-  type EarnContext
+  type EarnContext,
+  type LeftOutByChoice
 } from '../domain/rules'
-import type { Campaign, Drop, Game, MiningPreferences } from '../domain/types'
+import type { Campaign, Channel, Drop, Game, MiningPreferences } from '../domain/types'
 
 /**
  * What Twitch does with watch time, which the estimates and the split rule follow. Twitch's Drops
@@ -44,12 +47,13 @@ export function queueOptions(settings: QueueSettings): QueueOptions {
 }
 
 export type ListState = 'priority' | 'notSet' | 'excluded'
-/** Why a campaign in the queue isn't mined. noProgress: watching it didn't count, linked or not. */
-export type NotMinedReason = 'notLinked' | 'badgesOff' | 'priorityOnly' | 'noProgress'
+/** Why a campaign in the queue isn't mined. noProgress: watching it didn't count, unlinked. */
+export type NotMinedReason =
+  'notLinked' | 'badgesOff' | 'priorityOnly' | 'cantFinish' | 'noProgress' | LeftOutByChoice
 
 export interface QueueEntry {
   campaign: Campaign
-  /** Minutes still needed, by the dropProgress rule. */
+  /** Minutes of watching it still needs, less what earlier campaigns give it (0: none). */
   needMinutes: number
   /** Estimated minutes from now until it starts progressing (mined campaigns only). */
   startsInMinutes?: number
@@ -59,7 +63,12 @@ export interface QueueEntry {
    * Won't finish before it ends, by the estimate; savedAtTop when first place would save it.
    * moveAbove is the closest place higher where it finishes in time (absent when none does).
    */
-  warning?: { savedAtTop: boolean; moveAbove?: { campaignId: string; game: string } }
+  warning?: {
+    savedAtTop: boolean
+    /** Unclaimed drops that can still finish if it goes first. */
+    dropsIfFirst: number
+    moveAbove?: { campaignId: string; game: string }
+  }
   /** In a custom order: not in the stored order yet. */
   isNew: boolean
   mined: boolean
@@ -86,6 +95,8 @@ export interface Queue {
   excluded: QueuePiece[]
   /** Every queued campaign in order, the current one included: what a custom order starts from. */
   order: string[]
+  /** `order` with the finished campaigns that moves still point at: see pruneMoves. */
+  positions: string[]
   /** Minutes the current campaign still needs (0 without one). */
   currentNeedMinutes: number
   /** Queue position of every mined campaign (lower is better): the miner's ranking. */
@@ -113,15 +124,35 @@ export const channelKey = (c: Campaign): string =>
     .sort()
     .join(',')
 
-/** Watching one channel could progress both (either accepts any channel, or they share one). */
-function shareChannel(a: Campaign, b: Campaign): boolean {
-  if (a.game.id !== b.game.id) return false
-  if (a.allowedChannels.length === 0 || b.allowedChannels.length === 0) return true
-  return a.allowedChannels.some((x) => b.allowedChannels.some((y) => y.id === x.id))
+/**
+ * Whether watching `from` is known to count for `to` as well: same game, and every channel `from`
+ * can be watched on is one `to` accepts. `on` is the channel being watched, when there is one.
+ */
+function counts(from: Campaign, to: Campaign, on?: Channel): boolean {
+  if (from.game.id !== to.game.id) return false
+  if (to.allowedChannels.length === 0) return true
+  const accepts = (id: string): boolean => to.allowedChannels.some((c) => c.id === id)
+  if (on) return accepts(on.id)
+  return from.allowedChannels.length > 0 && from.allowedChannels.every((c) => accepts(c.id))
+}
+
+/**
+ * The watching a campaign takes up from `at` minutes on, given `credit` minutes already counted:
+ * all it needs, or for one that won't finish only as far as its last drop that still can.
+ */
+function takes(m: Member, credit: number, at: number, now: Date): number {
+  const need = Math.max(0, m.need - credit)
+  if (at + need <= m.endsIn) return need
+  const reachable = openDrops(m.campaign, now)
+    .map((d) => remainingMinutes(d) - credit)
+    .filter((left) => left > 0 && at + left <= m.endsIn)
+  return Math.max(0, ...reachable)
 }
 
 function listOf(game: Game, preferences: MiningPreferences): ListState {
-  if (preferences.exclude.includes(game.name)) return 'excluded'
+  // A game switched off for this platform is in the platform's exclude list, but isn't excluded.
+  const off = preferences.platformOff?.includes(game.name) ?? false
+  if (!off && preferences.exclude.includes(game.name)) return 'excluded'
   return preferences.priority.includes(game.name) ? 'priority' : 'notSet'
 }
 
@@ -136,10 +167,14 @@ function notMinedReason(
   preferences: MiningPreferences,
   list: ListState
 ): NotMinedReason | undefined {
-  if (c.stalled) return 'noProgress'
-  if (!isEligible(c, ctx.preferences)) return hasBadgeOrEmote(c) ? 'badgesOff' : 'notLinked'
+  const chosen = leftOutByChoice(c, preferences)
+  if (chosen) return chosen
+  if (!isEligible({ ...c, stalled: false }, ctx.preferences)) {
+    return hasBadgeOrEmote(c) ? 'badgesOff' : 'notLinked'
+  }
   if (list === 'notSet' && preferences.priorityMode === 'priorityOnly') return 'priorityOnly'
-  return undefined
+  if (skipsUnfinishable(c, ctx)) return 'cantFinish'
+  return c.stalled ? 'noProgress' : undefined
 }
 
 /** What groups campaigns into one card under the layout. */
@@ -181,16 +216,20 @@ interface Member {
   need: number
   endsIn: number
   notMined?: NotMinedReason
+  /** Over (ended or claimed), and only here so a move that points at it keeps its place. */
+  ghost?: boolean
 }
 
 /**
- * A one-off move: `id` goes directly before `above`, and only ever up. What must stay together
- * moves as one, and nothing is put inside another such group, so the split rule can't undo it.
+ * A one-off move: `id` goes directly before `above` and only ever up, or with `after` directly
+ * after it and only ever down. What must stay together moves as one, and nothing is put inside
+ * another such group, so the split rule can't undo it.
  */
 function applyMove(order: Member[], move: QueueMove, split: QueueOptions['split']): Member[] {
+  const after = move.after === true
   const from = order.findIndex((m) => m.campaign.id === move.id)
   const to = order.findIndex((m) => m.campaign.id === move.above)
-  if (from < 0 || to < 0 || from <= to) return order
+  if (from < 0 || to < 0 || (after ? from >= to : from <= to)) return order
   const moved = order[from]!
   const bond = bondOf(moved.campaign, split)
   const target = bondOf(order[to]!.campaign, split)
@@ -199,12 +238,13 @@ function applyMove(order: Member[], move: QueueMove, split: QueueOptions['split'
     bond === undefined || bond === target
       ? [moved]
       : order.filter((m) => bondOf(m.campaign, split) === bond)
-  const before =
+  const group =
     target === undefined || bond === target
-      ? order[to]!
-      : order.find((m) => bondOf(m.campaign, split) === target)!
+      ? [order[to]!]
+      : order.filter((m) => bondOf(m.campaign, split) === target)
   const rest = order.filter((m) => !block.includes(m))
-  rest.splice(rest.indexOf(before), 0, ...block)
+  const at = after ? rest.indexOf(group.at(-1)!) + 1 : rest.indexOf(group[0]!)
+  rest.splice(at, 0, ...block)
   return rest
 }
 
@@ -218,24 +258,39 @@ function keepTogether(order: readonly Member[], split: QueueOptions['split']): M
 }
 
 /**
- * The moves worth keeping: those whose campaigns haven't ended or been fully claimed. `campaigns`
- * is a loaded list (an empty one prunes nothing); `knownEnds` covers campaigns no longer listed.
+ * The moves worth keeping: a move goes when its campaign ends, is fully claimed or is skipped.
+ * One whose target is no longer listed is pointed at what followed the target in `positions` (the
+ * queue as it was before), so it keeps its place. `campaigns` is a loaded list (an empty one
+ * prunes nothing); `knownEnds` covers campaigns no longer listed.
  */
 export function pruneMoves(
   moves: readonly QueueMove[],
   campaigns: readonly Campaign[],
   now: Date,
-  knownEnds: ReadonlyMap<string, Date> = new Map()
+  knownEnds: ReadonlyMap<string, Date> = new Map(),
+  also: { skipped?: readonly string[]; positions?: readonly string[] } = {}
 ): QueueMove[] {
   if (campaigns.length === 0) return [...moves]
   const listed = new Map(campaigns.map((c) => [c.id, c]))
+  const positions = also.positions ?? []
   const over = (id: string): boolean => {
     const c = listed.get(id)
     if (c) return c.endsAt <= now || (c.drops.length > 0 && c.drops.every((d) => d.claimed))
     const end = knownEnds.get(id)
     return end !== undefined && end <= now
   }
-  return moves.filter((m) => !over(m.id) && !over(m.above))
+  return moves.flatMap((move): QueueMove[] => {
+    if (over(move.id) || also.skipped?.includes(move.id)) return []
+    // A listed target still marks the place, finished or not (buildQueue).
+    if (listed.has(move.above)) return [move]
+    const at = positions.indexOf(move.above)
+    if (at < 0) return over(move.above) ? [] : [move]
+    const stands = (id: string): boolean => id !== move.id && listed.has(id)
+    const next = positions.slice(at + 1).find(stands)
+    if (next !== undefined) return [{ id: move.id, above: next }]
+    const previous = positions.slice(0, at).findLast(stands)
+    return previous === undefined ? [] : [{ id: move.id, above: previous, after: true }]
+  })
 }
 
 /** Collected, and both Not set and unlinked: after everything else. */
@@ -252,25 +307,21 @@ function autoOrder(
   const units = new Map<string, Member[]>()
   for (const m of [...members].sort(byEnd)) {
     // A game's last-of-all campaigns don't ride along with its others.
-    const key = pieceKeyOf(m.campaign, options.layout) + (isLast(m) ? '|last' : '')
+    const key =
+      pieceKeyOf(m.campaign, options.layout) + (m.notMined ? '|out' : isLast(m) ? '|last' : '')
     units.set(key, [...(units.get(key) ?? []), m])
   }
   const tier = (m: Member): number => {
+    // Left out: listed after everything that's collected.
+    if (m.notMined) return preferences.priority.length + 3
     if (isLast(m)) return preferences.priority.length + 2
     if (m.list !== 'priority') return preferences.priority.length + 1
     return sort === 'priority' ? preferences.priority.indexOf(m.campaign.game.name) : 0
   }
-  /** For "Linked games first": skipped and unlinked campaigns after the linked ones. */
-  const behind = (m: Member): number => (m.notMined || isUnlinked(m.campaign) ? 1 : 0)
-  // Within a grouped game the soonest to end goes first, so a longer campaign isn't missed.
-  const key = (m: Member): number => {
-    if (sort === 'priority') return m.list === 'priority' ? m.endsIn : m.need
-    return sort === 'ending' ? m.endsIn : m.endsIn - m.need
-  }
-  const best = (unit: readonly Member[]): readonly number[] => {
-    const scores = unit.map((m) => [tier(m), options.linkedFirst ? behind(m) : 0, key(m)])
-    return scores.sort(compareScores)[0]!
-  }
+  // Soonest to end first, so a longer campaign isn't missed; `spare` counts its length too.
+  const key = (m: Member): number => (sort === 'spare' ? m.endsIn - m.need : m.endsIn)
+  const best = (unit: readonly Member[]): readonly number[] =>
+    unit.map((m) => [tier(m), key(m)]).sort(compareScores)[0]!
   return [...units.values()]
     .map((unit) => ({ unit, score: best(unit) }))
     .sort((a, b) => compareScores(a.score, b.score))
@@ -300,14 +351,11 @@ function customOrder(
   const fresh = members.filter((m) => !known.has(m.campaign.id)).sort((a, b) => a.endsIn - b.endsIn)
   for (const m of fresh) {
     added.add(m.campaign.id)
-    if (isLast(m)) continue
-    // After the last campaign that ends sooner, so the user's top choices stay on top, and
-    // before any last-of-all ones at the end.
-    const tail = ordered.findLastIndex((o) => !isLast(o)) + 1
-    const sooner = ordered.findLastIndex((o) => o.endsIn <= m.endsIn)
-    ordered.splice(options.newInCustom === 'end' ? tail : Math.min(sooner + 1, tail), 0, m)
+    // Before the first one that ends later, or at the end, as the user chose.
+    const later = ordered.findIndex((o) => o.endsIn > m.endsIn)
+    const at = options.newInCustom === 'end' || later < 0 ? ordered.length : later
+    ordered.splice(at, 0, m)
   }
-  ordered.push(...fresh.filter(isLast))
   return { ordered, added }
 }
 
@@ -318,13 +366,17 @@ export function buildQueue(input: {
   ctx: EarnContext
   /** The campaign being mined: shown in Current, so left out of the pieces. */
   current?: Campaign
+  /** The channel it's being watched on: says what else that watching counts for. */
+  watching?: Channel
 }): Queue {
-  const { campaigns, preferences, options, ctx, current } = input
+  const { campaigns, preferences, options, ctx, current, watching } = input
   const { now } = ctx
   const members: Member[] = []
   const excludedMembers: Member[] = []
+  const targets = new Set(options.sort === 'custom' ? [] : options.moves.map((m) => m.above))
   for (const c of campaigns) {
-    if (!isQueueable(c, now)) continue
+    const ghost = !isQueueable(c, now)
+    if (ghost && !targets.has(c.id)) continue
     const list = listOf(c.game, preferences)
     const reason = notMinedReason(c, ctx, preferences, list)
     const member: Member = {
@@ -332,9 +384,12 @@ export function buildQueue(input: {
       list,
       need: neededMinutes(c, options.dropProgress, now),
       endsIn: minutesUntil(c.endsAt, now),
-      ...(reason ? { notMined: reason } : {})
+      ...(reason ? { notMined: reason } : {}),
+      ...(ghost ? { ghost } : {})
     }
-    if (list === 'excluded') excludedMembers.push(member)
+    if (ghost) {
+      if (list !== 'excluded') members.push(member)
+    } else if (list === 'excluded') excludedMembers.push(member)
     else members.push(member)
   }
 
@@ -344,40 +399,62 @@ export function buildQueue(input: {
     ordered = keepTogether(ordered, options.split)
     for (const move of options.moves) ordered = applyMove(ordered, move, options.split)
   }
-  const focus = options.focus
-    ? ordered.find((m) => m.campaign.id === options.focus && !m.notMined)
-    : undefined
-  if (focus) ordered = [focus, ...ordered.filter((m) => m !== focus)]
-  ordered = keepTogether(ordered, options.split)
+  const positions = ordered.map((m) => m.campaign.id)
+  ordered = ordered.filter((m) => !m.ghost)
+  // Collect now: that campaign first, then the one it stopped.
+  const mined = (id: string): Member | undefined =>
+    id ? ordered.find((m) => m.campaign.id === id && !m.notMined) : undefined
+  const focus = mined(options.focus)
+  const front = [...new Set([focus, mined(options.interrupted)])].filter((m) => m !== undefined)
+  ordered = keepTogether([...front, ...ordered.filter((m) => !front.includes(m))], options.split)
 
   // The miner's ranking: queue position, mined campaigns only (the current one keeps its place).
+  // One that can't give another drop even from now is passed over.
   const rank = new Map<string, number>()
   ordered.forEach((m, i) => {
-    if (!m.notMined && canEarnCampaign(m.campaign, ctx)) rank.set(m.campaign.id, i)
+    if (m.notMined || !canEarnCampaign(m.campaign, ctx)) return
+    if (takes(m, 0, 0, now) > 0 || m.need === 0) rank.set(m.campaign.id, i)
   })
 
   // Play the queue forward: the current campaign first, then each mined campaign in turn.
   const currentMember = current ? ordered.find((m) => m.campaign.id === current.id) : undefined
   const currentNeed =
     currentMember?.need ?? (current ? neededMinutes(current, options.dropProgress, now) : 0)
+  const together = options.campaignProgress === 'together'
+  const gets = (from: Campaign, to: Campaign, minutes: number, on?: Channel): number =>
+    together && minutes > 0 && from.id !== to.id && counts(from, to, on) ? minutes : 0
+  const currentTakes = currentMember ? takes(currentMember, 0, 0, now) : Math.max(0, currentNeed)
+  const fromCurrent = (m: Member): number =>
+    current ? gets(current, m.campaign, currentTakes, watching) : 0
   const credit = new Map<string, number>()
   const creditedBy = new Map<string, string[]>()
-  const together = options.campaignProgress === 'together'
-  const shareProgress = (from: Campaign, minutes: number, later: readonly Member[]): void => {
-    if (!together || minutes <= 0) return
+  /** When the first campaign that counts for this one starts. */
+  const startedWith = new Map<string, number>()
+  const shareProgress = (
+    from: Campaign,
+    at: number,
+    minutes: number,
+    later: readonly Member[],
+    on?: Channel
+  ): void => {
     for (const m of later) {
-      if (m.notMined || m.campaign.id === from.id || !shareChannel(from, m.campaign)) continue
-      credit.set(m.campaign.id, (credit.get(m.campaign.id) ?? 0) + minutes)
-      creditedBy.set(m.campaign.id, [...(creditedBy.get(m.campaign.id) ?? []), from.id])
+      const given = m.notMined ? 0 : gets(from, m.campaign, minutes, on)
+      if (given === 0) continue
+      const id = m.campaign.id
+      credit.set(id, (credit.get(id) ?? 0) + given)
+      creditedBy.set(id, [...(creditedBy.get(id) ?? []), from.id])
+      if (!startedWith.has(id)) startedWith.set(id, at)
     }
   }
   const queued = ordered.filter((m) => m !== currentMember)
-  if (current) shareProgress(current, currentNeed, queued)
-  let clock = currentNeed
+  if (current) shareProgress(current, 0, currentTakes, queued, watching)
+  let clock = currentTakes
   const estimates = new Map<
     string,
     Pick<QueueEntry, 'startsInMinutes' | 'finishesInMinutes' | 'warning'>
   >()
+  /** What's left of each campaign's own need after earlier ones. */
+  const extra = new Map<string, number>()
   // For each place in the queue: when it's reached, and the minutes watched there.
   const clockAt: number[] = []
   const spent: number[] = []
@@ -385,22 +462,34 @@ export function buildQueue(input: {
     clockAt[i] = clock
     spent[i] = 0
     if (m.notMined) return
-    const need = Math.max(0, m.need - (credit.get(m.campaign.id) ?? 0))
-    spent[i] = need
-    const startsIn = clock
-    clock += need
-    const late = clock > m.endsIn
-    estimates.set(m.campaign.id, {
+    const id = m.campaign.id
+    const given = credit.get(id) ?? 0
+    const need = Math.max(0, m.need - given)
+    extra.set(id, need)
+    // With nothing of its own to watch, it starts and ends along with the earlier one.
+    const startsIn = need === 0 ? (startedWith.get(id) ?? clock) : clock
+    const finishes = startsIn + (need === 0 ? m.need : need)
+    const late = need > 0 && clock + need > m.endsIn
+    spent[i] = takes(m, given, clock, now)
+    estimates.set(id, {
       startsInMinutes: startsIn,
-      finishesInMinutes: clock,
-      ...(late ? { warning: { savedAtTop: currentNeed + m.need <= m.endsIn } } : {})
+      finishesInMinutes: finishes,
+      ...(late
+        ? {
+            warning: {
+              savedAtTop: currentTakes + m.need - fromCurrent(m) <= m.endsIn,
+              dropsIfFirst: openDrops(m.campaign, now).filter(
+                (d) => currentTakes + remainingMinutes(d) - fromCurrent(m) <= m.endsIn
+              ).length
+            }
+          }
+        : {})
     })
-    shareProgress(m.campaign, need, queued.slice(i + 1))
+    shareProgress(m.campaign, clock, spent[i]!, queued.slice(i + 1))
+    clock += spent[i]!
   })
 
   // Where a late campaign would fit: the same estimate, played with the move made.
-  const gets = (from: Campaign, to: Campaign, minutes: number): number =>
-    together && minutes > 0 && from.id !== to.id && shareChannel(from, to) ? minutes : 0
   /** Minutes `m` has been given by the time place `p` is reached. */
   const creditAt = (m: Member, from: number, p: number): number => {
     let sum = 0
@@ -410,19 +499,18 @@ export function buildQueue(input: {
   /** Whether `late` finishes in time when `run` is played from place `p`. */
   const fits = (late: Member, run: readonly Member[], p: number, given: number[]): boolean => {
     let at = clockAt[p]!
-    const done: { campaign: Campaign; need: number }[] = []
+    const done: { campaign: Campaign; minutes: number }[] = []
     for (let k = 0; k < run.length; k++) {
       const m = run[k]!
       if (m.notMined) continue
-      const shared = done.reduce((n, d) => n + gets(d.campaign, m.campaign, d.need), given[k]!)
-      const need = Math.max(0, m.need - shared)
-      at += need
-      if (m === late) return at <= late.endsIn
-      done.push({ campaign: m.campaign, need })
+      const shared = done.reduce((n, d) => n + gets(d.campaign, m.campaign, d.minutes), given[k]!)
+      if (m === late) return at + Math.max(0, m.need - shared) <= late.endsIn
+      const minutes = takes(m, shared, at, now)
+      at += minutes
+      done.push({ campaign: m.campaign, minutes })
     }
     return false
   }
-  const fromCurrent = (m: Member): number => (current ? gets(current, m.campaign, currentNeed) : 0)
   const sameGroup = (a: Member, b: Member): boolean => {
     const bond = bondOf(a.campaign, options.split)
     return bond !== undefined && bond === bondOf(b.campaign, options.split)
@@ -438,7 +526,7 @@ export function buildQueue(input: {
     }
   }
   const placeAbove = (late: Member, i: number): Member | undefined => {
-    if (late.endsIn < currentNeed) return undefined
+    if (late.endsIn < currentTakes) return undefined
     let start = i
     while (start > 0 && sameGroup(queued[start - 1]!, late)) start--
     const group = [late, ...queued.filter((m) => m !== late && sameGroup(m, late))]
@@ -474,7 +562,7 @@ export function buildQueue(input: {
 
   const entry = (m: Member): QueueEntry => ({
     campaign: m.campaign,
-    needMinutes: m.need,
+    needMinutes: extra.get(m.campaign.id) ?? m.need,
     ...estimates.get(m.campaign.id),
     isNew: custom?.added.has(m.campaign.id) ?? false,
     mined: !m.notMined,
@@ -523,6 +611,7 @@ export function buildQueue(input: {
     pieces,
     excluded: [...excludedGames.values()],
     order: ordered.map((m) => m.campaign.id),
+    positions,
     currentNeedMinutes: currentNeed,
     rank
   }

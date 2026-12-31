@@ -9,6 +9,7 @@ import {
   DismissApiIssueInput,
   ReportApiIssueInput
 } from './api-issues'
+import { NetworkTestInput, NetworkTestResult, QuitAnswerInput, ShowInput } from './app-window'
 import { AuthStateView, SignInMethod } from './auth'
 import { GameSearchResult, SearchGamesInput } from './games'
 import { HistoryView } from './history'
@@ -19,9 +20,25 @@ import {
   MiniPlayerHeightInput,
   MiniPlayerView
 } from './mini-player'
-import { CampaignView, CollectedDropView, MinerView, SelectChannelInput } from './miner'
+import {
+  CampaignChannelsInput,
+  CampaignView,
+  ChannelView,
+  CheckLinkInput,
+  CollectedDropView,
+  MinerView,
+  RetryClaimInput,
+  RetryClaimResult,
+  SelectChannelInput
+} from './miner'
 import { SettingsPatchInput, SettingsView } from './settings'
-import { GamePlatforms, SteamPlatformsInput, SteamView } from './steam'
+import {
+  GamePlatforms,
+  SteamLookupInput,
+  SteamMatch,
+  SteamPlatformsInput,
+  SteamView
+} from './steam'
 import { UpdateView } from './updates'
 
 export const AppInfo = z.object({
@@ -42,6 +59,10 @@ export const invokeChannels = {
   'app:openLogsFolder': { input: z.undefined(), output: z.object({ opened: z.boolean() }) },
   /** Quits the app, as the tray menu’s Quit does. */
   'app:quit': { input: z.undefined(), output: z.object({ quitting: z.literal(true) }) },
+  /** The answer to app:askQuit. */
+  'app:quitAnswer': { input: QuitAnswerInput, output: z.object({ quitting: z.boolean() }) },
+  /** Tries both sites with these settings, without saving them. */
+  'network:test': { input: NetworkTestInput, output: NetworkTestResult },
   'shell:openExternal': { input: OpenExternalInput, output: z.object({ opened: z.boolean() }) },
   'settings:get': { input: z.undefined(), output: SettingsView },
   'settings:update': { input: SettingsPatchInput, output: SettingsView },
@@ -52,6 +73,8 @@ export const invokeChannels = {
     output: z.object({ started: z.literal(true) })
   },
   'auth:cancelSignIn': { input: z.undefined(), output: AuthStateView },
+  /** Brings the sign-in window to the front. */
+  'auth:showSignIn': { input: z.undefined(), output: z.object({ shown: z.boolean() }) },
   'auth:signOut': { input: z.undefined(), output: AuthStateView },
   'miner:getState': { input: z.undefined(), output: MinerView },
   'miner:reload': { input: z.undefined(), output: z.object({ queued: z.literal(true) }) },
@@ -60,6 +83,10 @@ export const invokeChannels = {
     input: SelectChannelInput,
     output: z.object({ queued: z.literal(true) })
   },
+  /** The user pressed Link account: look for the link (MinerView.linkChecks). */
+  'miner:checkLink': { input: CheckLinkInput, output: z.object({ queued: z.literal(true) }) },
+  'miner:retryClaim': { input: RetryClaimInput, output: RetryClaimResult },
+  'miner:campaignChannels': { input: CampaignChannelsInput, output: z.array(ChannelView) },
   /** Twitch games whose name matches, best match first. Empty while signed out. */
   'games:search': { input: SearchGamesInput, output: z.array(GameSearchResult) },
   'apiIssues:getState': { input: z.undefined(), output: ApiIssuesView },
@@ -89,6 +116,7 @@ export const invokeChannels = {
   'kick:getAuth': { input: z.undefined(), output: AuthStateView },
   'kick:signIn': { input: z.undefined(), output: z.object({ started: z.literal(true) }) },
   'kick:cancelSignIn': { input: z.undefined(), output: AuthStateView },
+  'kick:showSignIn': { input: z.undefined(), output: z.object({ shown: z.boolean() }) },
   'kick:signOut': { input: z.undefined(), output: AuthStateView },
   /** The user opened Kick: loads its public campaigns. Nothing contacts Kick before that. */
   'kick:open': { input: z.undefined(), output: z.object({ opened: z.literal(true) }) },
@@ -97,6 +125,17 @@ export const invokeChannels = {
     input: SelectChannelInput,
     output: z.object({ queued: z.literal(true) })
   },
+  'kick:reload': { input: z.undefined(), output: z.object({ queued: z.literal(true) }) },
+  'kick:checkLink': { input: CheckLinkInput, output: z.object({ queued: z.literal(true) }) },
+  'kick:retryClaim': { input: RetryClaimInput, output: RetryClaimResult },
+  'kick:campaignChannels': { input: CampaignChannelsInput, output: z.array(ChannelView) },
+  /** Kick checks: the same as apiIssues, for Kick's requests. */
+  'kickIssues:getState': { input: z.undefined(), output: ApiIssuesView },
+  'kickIssues:health': { input: z.undefined(), output: ApiHealthView },
+  'kickIssues:dismiss': { input: DismissApiIssueInput, output: ApiIssuesView },
+  'kickIssues:report': { input: ReportApiIssueInput, output: z.object({ opened: z.boolean() }) },
+  'kickIssues:check': { input: ApiCheckInput, output: ApiCheckResult },
+  'kickIssues:calls': { input: z.undefined(), output: z.array(z.string()) },
   /** Kick categories whose name matches, best match first. Works signed out. */
   'kick:searchGames': { input: SearchGamesInput, output: z.array(GameSearchResult) },
   'kick:pastCampaigns': { input: z.undefined(), output: z.array(CampaignView) },
@@ -106,6 +145,8 @@ export const invokeChannels = {
   'steam:get': { input: z.undefined(), output: SteamView },
   /** Which platforms have a category for each game. */
   'steam:platforms': { input: SteamPlatformsInput, output: z.array(GamePlatforms) },
+  /** Looks games up on Steam's store by name (kept for 30 days). */
+  'steam:lookup': { input: SteamLookupInput, output: z.array(SteamMatch) },
   /** Forgets the account and its games; games already in the library stay. */
   'steam:disconnect': { input: z.undefined(), output: SteamView },
   /** Signs in to Steam in the user's browser; progress shows up in steam:get's `connecting`. */
@@ -118,6 +159,7 @@ export const invokeChannels = {
   'updates:check': { input: z.undefined(), output: UpdateView },
   /** Downloads the available version; progress shows up in updates:getState. */
   'updates:download': { input: z.undefined(), output: UpdateView },
+  'updates:cancelDownload': { input: z.undefined(), output: UpdateView },
   /** Quits and installs the downloaded version, then starts it again. */
   'updates:install': { input: z.undefined(), output: z.object({ installing: z.boolean() }) },
   /** Later: hides the offer for this version until the app starts again. */
@@ -137,9 +179,9 @@ export const invokeChannels = {
     output: z.object({ resized: z.boolean() })
   },
   'miniPlayer:drag': { input: MiniPlayerDragInput, output: z.object({ dragging: z.boolean() }) },
-  /** Shows the main window on the Drops page. */
+  /** Shows the main window, on this page. */
   'miniPlayer:openFullWindow': {
-    input: z.undefined(),
+    input: ShowInput,
     output: z.object({ opened: z.literal(true) })
   }
 } as const satisfies Record<string, { input: z.ZodType; output: z.ZodType }>

@@ -1,6 +1,6 @@
 import type { SteamView } from '@tdc/ipc-contract'
 import { describe, expect, it } from 'vitest'
-import { importReady, steamRow } from './connection'
+import { importStage, steamRow } from './connection'
 
 const NOW = Date.parse('2026-12-30T12:00:00.000Z')
 const view = (
@@ -36,17 +36,26 @@ describe('the Steam row', () => {
   })
 })
 
-describe('opening the import window once connected', () => {
-  it('waits for a list newer than the one there was', () => {
-    expect(importReady({ after: '' }, view('browser'))).toBe(false)
-    expect(importReady({ after: '' }, view('idle'))).toBe(false)
-    expect(importReady({ after: '' }, view('idle', 'b'))).toBe(true)
-    expect(importReady({ after: 'a' }, view('idle', 'a'))).toBe(false)
-    expect(importReady({ after: 'a' }, view('reading', 'b'))).toBe(false)
-    expect(importReady({ after: 'a' }, view('idle', 'b'))).toBe(true)
+describe('what Import from Steam shows', () => {
+  const withGames = (status: SteamView['connecting']['status'], readAt: string): SteamView => ({
+    account: { name: 'Player', readAt, games: [{ appId: 1, name: 'Rust', minutes: 0 }] },
+    connecting: { status }
   })
 
-  it('opens nothing that wasn’t asked for', () => {
-    expect(importReady(null, view('idle', 'b'))).toBe(false)
+  it('connects first, then shows the list', () => {
+    expect(importStage(view('idle'), undefined)).toBe('connect')
+    expect(importStage(view('browser'), undefined)).toBe('waiting')
+    expect(importStage(view('reading'), undefined)).toBe('reading')
+    expect(importStage(view('private'), undefined)).toBe('private')
+    expect(importStage(view('failed'), undefined)).toBe('connect')
+    expect(importStage(withGames('idle', 'a'), undefined)).toBe('list')
+    expect(importStage(view('idle', 'a'), undefined)).toBe('nothing')
+  })
+
+  it('hides the old list after asking for another profile, until a new one arrives', () => {
+    expect(importStage(withGames('idle', 'a'), 'a')).toBe('connect')
+    expect(importStage(withGames('cancelled', 'a'), 'a')).toBe('connect')
+    expect(importStage(withGames('failed', 'b'), 'a')).toBe('connect')
+    expect(importStage(withGames('idle', 'b'), 'a')).toBe('list')
   })
 })

@@ -13,11 +13,15 @@ import type { Settings, SettingsService } from '@tdc/config'
 import {
   buildQueue,
   createKickAuth,
+  awaitsConnection,
   createKickMiner,
   hasBadgeOrEmote,
   queueOptions,
   stillToWatch,
+  toKickChannel,
+  watchBlocker,
   type Campaign,
+  type Channel,
   type ClaimNotice,
   type Connectivity,
   type KickAuth,
@@ -29,6 +33,7 @@ import {
 } from '@tdc/core'
 import type {
   CampaignView,
+  ChannelView,
   CollectedDropView,
   GameSearchResult,
   HistoryView,
@@ -39,10 +44,21 @@ import type { Storage } from '@tdc/storage'
 import { buildHistory } from '../history/history'
 import { accountFacts } from '../miner/account-facts'
 import { collectedDrops } from '../miner/collected'
+import { interruptedAfter } from '../miner/interrupted'
+import { createLinkChecks } from '../miner/link-checks'
 import { listChanges } from '../miner/list-changes'
 import { pastCampaigns, snapshotOf } from '../miner/past-campaigns'
+import { platformPreferences } from '../miner/preferences'
 import { pruneQueueMoves } from '../miner/prune-moves'
-import { campaignView, queueView, toMinerView, type ViewHistory } from '../miner/views'
+import { stalledStore } from '../miner/stalled-store'
+import {
+  campaignView,
+  channelView,
+  queueView,
+  toMinerView,
+  withOwed,
+  type ViewHistory
+} from '../miner/views'
 
 const WATCH_TICK_MS = 60_000
 const SNAPSHOT_EVERY_MS = 10 * 60_000
@@ -60,7 +76,12 @@ export interface KickRuntime {
   view(): MinerView
   onChange(listener: () => void): () => void
   reload(): void
-  selectChannel(channelId: string | undefined): void
+  /** With `campaignId`, that campaign also goes first until it's done (Collect now). */
+  selectChannel(channelId: string | undefined, campaignId?: string): void | Promise<void>
+  checkLink(game: string): void
+  retryClaim(dropId: string): Promise<{ claimed: boolean; reason?: string }>
+  campaignChannels(campaignId: string): Promise<ChannelView[]>
+  windowFocused(): void
   searchGames(query: string): Promise<GameSearchResult[]>
   /** Whether Kick has a category by this name. No sign-in needed. */
   hasGame(name: string, signal?: AbortSignal): Promise<boolean>
@@ -105,18 +126,24 @@ export function createKickRuntime(deps: {
    * Kick's mining options, with the listed games as Kick spells them: the lists use Twitch's
    * spelling, and the miner matches names exactly.
    */
-  const mining = (): Settings['kickMining'] => {
-    const { kickMining } = settings.get()
+  const mining = (): ReturnType<typeof platformPreferences> => {
+    const own = platformPreferences(settings.get(), 'kick')
     const spelled = new Map(miner.campaigns().map((c) => [gameKey(c.game.name), c.game.name]))
     const local = (game: string): string => spelled.get(gameKey(game)) ?? game
     return {
-      ...kickMining,
-      priority: kickMining.priority.map(local),
-      exclude: kickMining.exclude.map(local)
+      ...own,
+      priority: own.priority.map(local),
+      exclude: own.exclude.map(local),
+      platformOff: own.platformOff?.map(local) ?? [],
+      neverLink: own.neverLink?.map(local) ?? []
     }
   }
 
-  const queueOf = (campaigns: readonly Campaign[], current?: Campaign): Queue => {
+  const queueOf = (
+    campaigns: readonly Campaign[],
+    current?: Campaign,
+    watching?: Channel
+  ): Queue => {
     const { kickQueue } = settings.get()
     const kickMining = mining()
     return buildQueue({
@@ -124,7 +151,8 @@ export function createKickRuntime(deps: {
       preferences: kickMining,
       options: queueOptions(kickQueue),
       ctx: { now: clock.now(), preferences: kickMining },
-      ...(current ? { current } : {})
+      ...(current ? { current } : {}),
+      ...(watching ? { watching } : {})
     })
   }
 
@@ -158,6 +186,8 @@ export function createKickRuntime(deps: {
       deps.onClaim({ gameName: campaign.game.name, dropName: drop.name, rewards })
     },
     onSessionEnded: () => void auth.expire(),
+    online: () => connectivity.state() === 'online',
+    stalled: stalledStore(storage, logger),
     ...(deps.timing ? { timing: deps.timing } : {})
   })
 
@@ -169,12 +199,46 @@ export function createKickRuntime(deps: {
       firstSeen: storage.seen.firstSeen(),
       seenByGame: storage.seen.countByGame()
     })
+  /** The list and queue positions as last tidied, for moves whose target has gone since. */
+  let positions: readonly string[] = []
+  const linkedIn = (game: string): boolean =>
+    miner.campaigns().some((c) => c.game.name === game && c.linked && !c.linkUnknown)
+  const links = createLinkChecks({
+    clock,
+    scheduler,
+    logger: logger.child('link'),
+    onChange: () => changed(),
+    async check(game, progress) {
+      if (auth.state().status !== 'signedIn') return false
+      const own = (): readonly Campaign[] => miner.campaigns().filter((c) => c.game.name === game)
+      const claimed = (): number =>
+        own().reduce((n, c) => n + c.drops.filter((d) => d.claimed).length, 0)
+      const before = claimed()
+      const waiting = own().flatMap((c) =>
+        c.drops.filter((d) => awaitsConnection(d, c, clock.now()))
+      ).length
+      // Reads progress, which says whether it's linked; mining claims in the same round.
+      await miner.checkNow()
+      if (!linkedIn(game)) return false
+      recordEvent('linked', { game })
+      progress(waiting, claimed() - before)
+      return true
+    }
+  })
   /** What was last recorded: campaigns, links and claims. Progress alone doesn't count. */
   let recorded = ''
   let snapshotAt = 0
   const record = (): void => {
     const list = miner.campaigns()
-    pruneQueueMoves('kickQueue', list, { settings, storage, now: clock.now(), logger })
+    pruneQueueMoves('kickQueue', list, {
+      settings,
+      storage,
+      now: clock.now(),
+      logger,
+      positions
+    })
+    positions = queueOf(stillToWatch(list)).positions
+    links.refreshed(linkedIn)
     // Signed out, nothing says which campaigns were earned or missed.
     if (auth.state().status !== 'signedIn' || list.length === 0) return
     const now = clock.now()
@@ -271,8 +335,11 @@ export function createKickRuntime(deps: {
   const follow = (): void => {
     const { status } = auth.state()
     const online = connectivity.state() === 'online'
+    // An expired session stops everything, so the last campaigns stay as they were.
+    const state = auth.state()
+    const expired = state.status === 'signedOut' && state.reason === 'expired'
     const next: KickMode | undefined =
-      !online || status === 'restoring' || status === 'signingIn'
+      !online || expired || status === 'restoring' || status === 'signingIn'
         ? undefined
         : status === 'signedIn'
           ? settings.get().kickQueue.paused
@@ -298,8 +365,14 @@ export function createKickRuntime(deps: {
       changed()
     }),
     settings.subscribe((next, previous) => {
-      const before = [previous.kickMining, { ...previous.kickQueue, paused: false }]
-      const after = [next.kickMining, { ...next.kickQueue, paused: false }]
+      const read = (s: Settings): unknown => [
+        s.kickMining,
+        { ...s.kickQueue, paused: false },
+        s.lists.neverLink,
+        s.lists.skipOn
+      ]
+      const before = read(previous)
+      const after = read(next)
       if (next.kickQueue.paused !== previous.kickQueue.paused) {
         recordEvent(next.kickQueue.paused ? 'paused' : 'resumed')
         if (next.kickQueue.paused) countBeforePause()
@@ -309,6 +382,17 @@ export function createKickRuntime(deps: {
       for (const change of listChanges(next.kickMining, previous.kickMining)) {
         recordEvent('list', change)
       }
+      const interrupted = interruptedAfter(
+        next.kickQueue,
+        previous.kickQueue,
+        miner.snapshot().active?.campaign.id
+      )
+      if (interrupted !== undefined) {
+        void settings
+          .update({ kickQueue: { interrupted } })
+          .catch((error: unknown) => logger.warn('Saving the Kick queue failed', { error }))
+      }
+      if (previous.kickQueue.focus && !next.kickQueue.focus) miner.selectChannel(undefined)
       if (mode === 'mine') miner.refreshGames()
       changed()
     })
@@ -345,14 +429,23 @@ export function createKickRuntime(deps: {
       const avatarUrl = auth.avatarUrl()
       const syncedAt = miner.syncedAt()
       const message = pausedBecause()
+      const listed = new Set(campaigns.map((c) => c.id))
+      const owed =
+        auth.state().status === 'signedIn'
+          ? withOwed(base, pastCampaigns(storage.snapshots.all(), listed), clock.now())
+          : base
+      const checks = links.list()
       return {
-        ...base,
+        ...owed,
+        ...(checks.length > 0 ? { linkChecks: checks } : {}),
         ...(message ? { status: 'paused' as const, message } : {}),
         ...(kickQueue.paused ? { userPaused: true } : {}),
         ...(avatarUrl ? { avatarUrl } : {}),
         ...(syncedAt ? { lastSyncAt: syncedAt.toISOString() } : {}),
         ...accountFacts(storage, clock.now()),
-        queue: queueView(queueOf(stillToWatch(campaigns), snapshot.active?.campaign))
+        queue: queueView(
+          queueOf(stillToWatch(campaigns), snapshot.active?.campaign, snapshot.watching)
+        )
       }
     },
     onChange(listener) {
@@ -360,7 +453,47 @@ export function createKickRuntime(deps: {
       return () => listeners.delete(listener)
     },
     reload: () => miner.reload(),
-    selectChannel: (channelId) => miner.selectChannel(channelId),
+    async selectChannel(channelId, campaignId) {
+      if (campaignId) {
+        const { skipped } = settings.get().kickQueue
+        await settings.update({
+          kickQueue: { focus: campaignId, skipped: skipped.filter((id) => id !== campaignId) }
+        })
+      }
+      miner.selectChannel(channelId)
+    },
+    checkLink: (game) => links.start(game),
+    windowFocused: () => links.focused(),
+    async retryClaim(dropId) {
+      const result = await miner.retryClaim(dropId)
+      changed()
+      return result
+    },
+    async campaignChannels(campaignId) {
+      const campaign = miner.campaigns().find((c) => c.id === campaignId)
+      if (!campaign) return []
+      const allowed = new Set(campaign.allowedChannels.map((a) => a.id))
+      const live = await client.liveChannels(campaign.game.id, {
+        pages: allowed.size > 0 ? 5 : 1,
+        enough: (list) => list.filter((c) => allowed.has(c.id)).length >= allowed.size
+      })
+      const found = live
+        .filter((c) => allowed.size === 0 || allowed.has(c.id))
+        .map((c) => toKickChannel(c, allowed.has(c.id)))
+      const seen = new Set(found.map((c) => c.id))
+      // Allowed channels that aren't live in this game are listed too, as offline.
+      const away = campaign.allowedChannels
+        .filter((a) => !seen.has(a.id))
+        .map((a): Channel => ({ ...a, aclBased: true }))
+      const context = {
+        now: clock.now(),
+        preferences: { enableBadgesEmotes: true, enableUnlinked: true }
+      }
+      const only = { ...campaign, stalled: false }
+      return [...found, ...away].map((c) =>
+        channelView(c, watchBlocker(c, [only], [campaign.game], context))
+      )
+    },
     async searchGames(query) {
       const found = await client.searchCategories(query, SEARCH_RESULTS)
       return found.map(({ id, name, slug, imageUrl }) => ({
@@ -394,6 +527,7 @@ export function createKickRuntime(deps: {
     },
     async stop() {
       clearInterval(watchTimer)
+      links.stop()
       offs.forEach((off) => off())
       await miner.stop()
     }

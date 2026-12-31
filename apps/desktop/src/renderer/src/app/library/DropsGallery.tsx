@@ -6,16 +6,22 @@ import { PlatformMark } from '../ui/PlatformMark'
 import ui from '../ui/ui.module.css'
 import { DropDialog } from './DropDialog'
 import { claimedWhen, galleryOf, type Item } from './gallery'
+import { LoadingCovers } from './GamesView'
 import { searchItems } from './gallery-items'
 import styles from './Library.module.css'
 import { strings } from './strings'
+import { Windowed } from './Windowed'
 
 const t = strings
 
-const Tile = memo(function Tile(props: { item: Item; onOpen: (item: Item) => void }): ReactNode {
-  const { item, onOpen } = props
+const Tile = memo(function Tile(props: {
+  item: Item
+  at: number
+  onOpen: (item: Item) => void
+}): ReactNode {
+  const { item, at, onOpen } = props
   return (
-    <button type="button" className={styles['tile']} onClick={() => onOpen(item)}>
+    <button type="button" className={styles['tile']} data-at={at} onClick={() => onOpen(item)}>
       <span className={styles['stage']}>
         <DropArt url={item.imageUrl} size="card" />
         {item.claims.length > 1 && (
@@ -46,7 +52,7 @@ export function DropsGallery(props: {
   const { drops, query, by, now } = props
   const [open, setOpen] = useState<Item>()
   const headings = useMemo(() => galleryOf(drops ?? [], by, now), [drops, by, now])
-  if (!drops) return <p className={styles['note']}>{t.loading}</p>
+  if (!drops) return <LoadingCovers small={false} />
   const shown = query.trim()
     ? headings.flatMap((h) => {
         const items = searchItems(h.items, query) as Item[]
@@ -57,7 +63,7 @@ export function DropsGallery(props: {
   return (
     <>
       {shown.length === 0 && (
-        <p className={styles['note']}>{drops.length === 0 ? t.noDrops : t.noDropsMatch}</p>
+        <div className={styles['none']}>{drops.length === 0 ? t.noDrops : t.noDropsMatch}</div>
       )}
       {shown.map((h) => (
         <section key={h.label} className={styles['section']} aria-label={h.label}>
@@ -65,11 +71,9 @@ export function DropsGallery(props: {
             <h2>{h.label}</h2>
             <span>{t.dropCount(h.count)}</span>
           </div>
-          <div className={styles['tiles']} data-keys="grid">
-            {h.items.map((item) => (
-              <Tile key={item.key} item={item} onOpen={setOpen} />
-            ))}
-          </div>
+          <Windowed items={h.items} className={styles['tiles']} keys="grid">
+            {(item, at) => <Tile key={item.key} at={at} item={item} onOpen={setOpen} />}
+          </Windowed>
         </section>
       ))}
       {open && (

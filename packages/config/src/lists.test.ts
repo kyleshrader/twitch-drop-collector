@@ -86,7 +86,43 @@ describe('games added without a group', () => {
     const lists = { groups: [group('a', 'Rust')], exclude: [], skipOn: [] }
     const { settings, problems } = loadSettingsFile({ version: 3, settings: { lists } })
     expect(problems).toEqual([])
-    expect(settings.lists).toEqual({ ...lists, added: [] })
+    expect(settings.lists).toEqual({ ...lists, added: [], neverLink: [], sorted: [] })
+  })
+})
+
+describe('a file saved before the newest settings', () => {
+  it('keeps every value and gets defaults only for the new ones', () => {
+    const lists = {
+      groups: [group('a', 'Rust', 'Apex'), group('b', 'Hunt')],
+      exclude: ['Palia'],
+      added: ['Dota 2'],
+      skipOn: [{ game: 'Hunt', platform: 'kick' as const }]
+    }
+    const queue = {
+      paused: true,
+      sort: 'custom',
+      order: ['c1', 'c2'],
+      moves: [{ id: 'c1', above: 'c2' }],
+      focus: 'c2',
+      linkedFirst: false
+    }
+    const { settings, problems } = loadSettingsFile({
+      version: 3,
+      settings: { lists, queue, general: { launchAtLogin: true } }
+    })
+    expect(problems).toEqual([])
+    expect(settings.lists).toEqual({ ...lists, neverLink: [], sorted: [] })
+    expect(settings.queue).toEqual({
+      ...DEFAULT_SETTINGS.queue,
+      paused: true,
+      sort: 'custom',
+      order: ['c1', 'c2'],
+      moves: [{ id: 'c1', above: 'c2' }],
+      focus: 'c2'
+    })
+    expect(settings.queue).toMatchObject({ skipped: [], interrupted: '' })
+    expect(settings.general).toEqual({ ...DEFAULT_SETTINGS.general, launchAtLogin: true })
+    expect(settings.general.askBeforeQuit).toBe(true)
   })
 })
 
@@ -153,7 +189,9 @@ describe('version 2 files', () => {
       skipOn: [
         { game: 'Rust', platform: 'kick' },
         { game: 'Hunt', platform: 'twitch' }
-      ]
+      ],
+      neverLink: [],
+      sorted: []
     })
     // What each platform mined, it still mines.
     expect(settings.mining).toMatchObject({
@@ -195,7 +233,14 @@ describe('version 2 files', () => {
   it('takes only the new key from a current file with both', () => {
     const skipOn = [{ game: 'Hunt', platform: 'kick' as const }]
     const { settings } = load({ groups, skipOn, onlyOn: [{ game: 'Rust', platform: 'kick' }] }, 3)
-    expect(settings.lists).toEqual({ groups, exclude: [], added: [], skipOn })
+    expect(settings.lists).toEqual({
+      groups,
+      exclude: [],
+      added: [],
+      skipOn,
+      neverLink: [],
+      sorted: []
+    })
   })
 
   it.each([
@@ -210,7 +255,14 @@ describe('version 2 files', () => {
   ])('resets and reports an invalid list (%j), keeping the groups', (onlyOn) => {
     const { settings, problems } = load({ groups, exclude: ['Palia'], onlyOn })
     expect(problems).toEqual(['lists.skipOn was invalid and has been reset to its default'])
-    expect(settings.lists).toEqual({ groups, exclude: ['Palia'], added: [], skipOn: [] })
+    expect(settings.lists).toEqual({
+      groups,
+      exclude: ['Palia'],
+      added: [],
+      skipOn: [],
+      neverLink: [],
+      sorted: []
+    })
   })
 
   it('isn’t taken for a current file when its version is missing', () => {
@@ -231,7 +283,9 @@ describe('withTwitchNames', () => {
       groups: [group('a', 'arc raiders', 'Rust')],
       exclude: [],
       added: ['ARC raiders 2'],
-      skipOn: [{ game: 'arc raiders', platform: 'twitch' as const }]
+      skipOn: [{ game: 'arc raiders', platform: 'twitch' as const }],
+      neverLink: [{ game: 'arc raiders', platform: 'kick' as const }],
+      sorted: []
     }
     const next = withTwitchNames(lists, ['ARC Raiders', 'Rust', 'Arc Raiders 2'])
     expect(next?.added).toEqual(['Arc Raiders 2'])

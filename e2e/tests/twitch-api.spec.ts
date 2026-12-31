@@ -1,11 +1,19 @@
-// The Twitch API checks: a response that no longer matches what the app expects is logged to
-// logs/twitch-api.log (redacted), notified, and shown on the Twitch API page, where it can be
-// opened, reported, dismissed, and all activity paused.
+// The Twitch checks: a response that no longer matches what the app expects is logged to
+// logs/twitch-api.log (redacted), told by the bell, and shown on the Twitch checks page, where
+// it can be opened, reported, dismissed, and collecting paused.
 import { expect, test } from '@playwright/test'
 import { existsSync, readFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { launchApp, logOf, newUserDataDir, priorityOnlyDir, player, twitchEndpoints } from './app'
+import {
+  lane,
+  launchApp,
+  newUserDataDir,
+  openFromMenu,
+  priorityOnlyDir,
+  signIn,
+  twitchEndpoints
+} from './app'
 import { startMockTwitch, type MockTwitch } from './mock-twitch'
 
 let twitch: MockTwitch
@@ -16,7 +24,7 @@ test.afterEach(async () => {
   await twitch.close()
 })
 
-test('a changed Twitch response is logged, notified and shown with expected vs actual', async () => {
+test('a changed Twitch response is logged, told and shown with expected vs actual', async () => {
   const userDataDir = newUserDataDir()
   await writeFile(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, settings: {} }))
   // Twitch "changed" the avatar query: the picture comes back as a number, next to the user's
@@ -29,12 +37,7 @@ test('a changed Twitch response is logged, notified and shown with expected vs a
   })
   const ui = page.getByTestId('next-ui')
   try {
-    await page.getByRole('button', { name: 'Sign in with Twitch' }).click()
-
-    // The desktop notification (logged in test runs) gives the counts.
-    await expect
-      .poll(logOf(userDataDir), { timeout: 15_000 })
-      .toMatch(/Notification[\s\S]{0,80}Twitch may have changed its API[\s\S]{0,80}1 error so far/)
+    await signIn(page)
 
     // Its own log file, with what was expected and what came back, and nothing personal.
     const logFile = join(userDataDir, 'logs', 'twitch-api.log')
@@ -51,34 +54,35 @@ test('a changed Twitch response is logged, notified and shown with expected vs a
     })
     expect(readFileSync(logFile, 'utf8')).not.toMatch(/4242|e2euser/)
 
-    // The bell collects it into one notice, which opens the Twitch API page.
-    await ui.getByRole('button', { name: 'Notifications' }).click()
-    await ui.getByRole('button', { name: /Twitch API: 1 error/ }).click()
-    await expect(ui.getByRole('heading', { name: 'Twitch API', level: 1 })).toBeVisible()
+    // The bell has one notice for it, which opens the Twitch checks page.
+    await ui.getByRole('button', { name: /^Notifications, \d+$/ }).click()
+    const notices = page.getByRole('dialog', { name: 'Notifications' })
+    await expect(notices).toContainText('Twitch changed something')
+    await notices.getByRole('button', { name: 'See what changed' }).click()
+    await expect(ui.getByRole('heading', { name: 'Twitch checks', level: 2 })).toBeVisible()
     const row = ui.getByTestId('api-issue')
     await expect(row).toHaveCount(1)
-    await expect(row).toContainText('UserAvatar')
+    await expect(row).toContainText('Profile picture changed')
 
-    // Test calls: one request on its own, with its (redacted) response.
+    // Test calls: one request on its own.
     const calls = ui.getByTestId('api-call')
     const search = calls.filter({ hasText: 'SearchGames' })
-    await search.getByRole('button', { name: 'Run SearchGames' }).click()
-    await expect(search).toContainText(/Passed in \d+ ms/)
-    await search.getByRole('button', { name: 'Response' }).click()
-    await expect(search.locator('pre')).toContainText('searchCategories')
-    // All of them: the avatar one still fails, and counts again on its issue.
-    await ui.getByRole('button', { name: 'Run all' }).click()
-    await expect(ui.getByRole('status').filter({ hasText: /requests passed/ })).toContainText(
-      /^\d+ of \d+ requests passed/
-    )
-    await expect(calls.filter({ hasText: 'UserAvatar' })).toContainText(/Failed after \d+ ms/)
+    await search.getByRole('button', { name: 'Test Search games' }).click()
+    await expect(search).toContainText(/OK, \d+ ms/)
+    // All of them: the avatar one still differs, and counts again on its issue.
+    await ui.getByRole('button', { name: 'Test all' }).click()
+    await expect(calls.filter({ hasText: /Waiting|Testing…|Not tested/ })).toHaveCount(0, {
+      timeout: 20_000
+    })
+    await expect(calls.filter({ hasText: 'UserAvatar' })).toContainText('The answer changed')
     await expect(row).toContainText('2 times')
 
-    // The issue: where it differs, expected vs actual.
-    await row.click()
-    await expect(ui.getByText('user.profileImageURL', { exact: true })).toBeVisible()
-    await expect(ui.locator('pre').first()).toContainText('"string"')
-    await expect(ui.locator('pre').nth(1)).toHaveText('70')
+    // The issue: where it differs, expected vs actual. (The bell's button opened it already.)
+    const head = row.getByRole('button', { name: /Profile picture changed/ })
+    if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click()
+    await expect(row).toContainText('user.profileImageURL')
+    await expect(row.locator('pre').first()).toContainText('"text"')
+    await expect(row.locator('pre').nth(1)).toContainText('"profileImageURL": 70')
 
     // Report on GitHub opens a filled-in new issue, without the user's ID or login.
     await app.evaluate(({ shell }) => {
@@ -100,28 +104,40 @@ test('a changed Twitch response is logged, notified and shown with expected vs a
     expect(report.searchParams.get('body')).toContain('user.profileImageURL')
     expect(opened).not.toMatch(/4242|e2euser/)
 
-    // Pause all activity, then resume.
-    await ui.getByRole('button', { name: 'Pause all activity' }).click()
-    await expect(ui.getByText(/All activity is paused/)).toBeVisible()
-    await ui.getByRole('button', { name: 'Resume', exact: true }).click()
-    await expect(ui.getByRole('button', { name: 'Pause all activity' })).toBeVisible()
+    // Pause collecting on Twitch, then resume.
+    const paused = (): boolean =>
+      (
+        JSON.parse(readFileSync(join(userDataDir, 'settings.json'), 'utf8')) as {
+          settings: { queue: { paused: boolean } }
+        }
+      ).settings.queue.paused
+    await ui.getByRole('button', { name: 'Pause Twitch' }).click()
+    await expect.poll(paused).toBe(true)
+    await ui.getByRole('button', { name: 'Resume Twitch' }).click()
+    await expect.poll(paused).toBe(false)
 
     // Dismissed: gone from the page, the bell and the Settings row.
     await ui.getByRole('button', { name: 'Dismiss', exact: true }).click()
-    await expect(ui.getByText(/No problems found/)).toBeVisible()
-    await page.evaluate(() => (location.hash = '#/settings'))
-    const settingsRow = ui.getByText('Twitch API checks').locator('..').locator('..')
-    await expect(settingsRow).toContainText('No problems')
-    await settingsRow.getByRole('link', { name: 'Open' }).click()
-    await expect(ui.getByRole('heading', { name: 'Twitch API', level: 1 })).toBeVisible()
+    await expect(ui.getByText('No problems', { exact: true })).toBeVisible()
+    await ui.getByRole('button', { name: /^Notifications, / }).click()
+    await expect(notices).toBeVisible()
+    await expect(notices).not.toContainText('Twitch changed something')
+    await page.keyboard.press('Escape')
+    await openFromMenu(page, 'Settings')
+    const diagnostics = ui.getByRole('region', { name: 'Diagnostics' })
+    await expect(diagnostics).toContainText('No problems')
+    await expect(diagnostics).not.toContainText(/\d problems?/)
+    await diagnostics.getByRole('link', { name: 'Open, Twitch checks' }).click()
+    await expect(ui.getByRole('heading', { name: 'Twitch checks', level: 2 })).toBeVisible()
 
-    // Simulate a change: a made-up mismatch goes through the same log, notification and page.
-    await ui.getByRole('button', { name: 'Simulate a change' }).click()
+    // A simulated change goes through the same log and page. (Its button is in development
+    // builds only, so this asks main as the button does.)
+    await page.evaluate(() =>
+      (window as unknown as { api: { invoke: (c: string) => Promise<unknown> } }).api.invoke(
+        'apiIssues:demo'
+      )
+    )
     await expect(row).toHaveCount(1)
-    await expect(row).toContainText('Sample')
-    await expect
-      .poll(() => logOf(userDataDir)().match(/Twitch may have changed its API/g)?.length ?? 0)
-      .toBe(2)
     await expect.poll(() => readFileSync(logFile, 'utf8')).toMatch(/"demo":true/)
   } finally {
     await app.close()
@@ -154,31 +170,30 @@ test('an outage shows in the 30-day health, not as an API change', async () => {
   })
   const ui = page.getByTestId('next-ui')
   try {
-    await page.getByRole('button', { name: 'Sign in with Twitch' }).click()
-    await expect(player(page)).toContainText('No campaigns to mine right now', {
-      timeout: 15_000
-    })
+    await signIn(page)
+    await expect(lane(page)).toContainText('Nothing to collect on Twitch', { timeout: 15_000 })
     await page.evaluate(() => (location.hash = '#/twitch-api'))
-    const days = ui.getByRole('list', { name: 'Last 30 days' }).getByRole('listitem')
+    const strip = ui.getByRole('img', { name: /^Twitch didn’t answer on / })
+    const days = strip.locator('span[title]')
     await expect(days).toHaveCount(30)
-    await expect(days.nth(27)).toHaveAttribute('aria-label', /Likely outage \(12 of 912 requests/)
-    await expect(days.last()).toHaveAttribute('aria-label', /Healthy/)
-    const outage = ui.getByTestId('api-outage')
-    await expect(outage).toHaveCount(1)
-    await expect(outage).toContainText('ViewerDropsDashboard')
+    await expect(days.nth(27)).toHaveAttribute('title', /didn’t answer$/)
+    await expect(days.last()).toHaveAttribute('title', /all answered$/)
 
     // Twitch fails a request twice: it counts against today, and isn't reported as a change.
     twitch.failing.add('SearchGames')
-    await ui.getByRole('button', { name: 'Run SearchGames' }).click()
+    await ui.getByRole('button', { name: 'Test Search games' }).click()
     await expect(ui.getByTestId('api-call').filter({ hasText: 'SearchGames' })).toContainText(
-      /Failed after/,
+      'Failed',
       { timeout: 15_000 }
     )
-    await expect(days.last()).toHaveAttribute('aria-label', /Some requests failed \(2 of/, {
-      timeout: 20_000
-    })
-    await expect(ui.getByText(/No problems found/)).toBeVisible()
-    expect(logOf(userDataDir)()).not.toMatch(/Twitch may have changed its API/)
+    // Today's bar is in the strip whatever its name now says.
+    await expect(ui.getByRole('img').locator('span[title]').last()).toHaveAttribute(
+      'title',
+      /, 2 of \d+ failed$/,
+      { timeout: 20_000 }
+    )
+    await expect(ui.getByText('No problems', { exact: true })).toBeVisible()
+    await expect(ui.getByTestId('api-issue')).toHaveCount(0)
   } finally {
     await app.close()
   }

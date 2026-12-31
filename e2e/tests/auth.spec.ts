@@ -3,7 +3,7 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launchApp, newUserDataDir, signIn, twitchEndpoints } from './app'
+import { lane, launchApp, newUserDataDir, signIn, signOut, twitchEndpoints } from './app'
 import { ANDROID_CLIENT_ID, startMockTwitch, WINDOW_TOKEN, type MockTwitch } from './mock-twitch'
 
 let twitch: MockTwitch
@@ -17,26 +17,18 @@ test.afterEach(async () => {
 const launch = (userDataDir = newUserDataDir()): ReturnType<typeof launchApp> =>
   launchApp(userDataDir, { TDC_TWITCH_ENDPOINTS: JSON.stringify(twitchEndpoints(twitch.url)) })
 
-/** The visible sign-in: Twitch's login window (Android app client), as upstream. */
-async function startWindowSignIn(page: Page): Promise<void> {
-  await signIn(page)
-}
+const signedOutPage = (page: Page): ReturnType<Page['getByTestId']> =>
+  page.getByTestId('signed-out')
 
-/** Twitch's status while signed out (signing in, session expired, and so on). */
-const status = (page: Page): ReturnType<Page['getByTestId']> =>
-  page.getByTestId('twitch-auth-status')
-/** Signed in: the Accounts menu shows the login. */
+/** The signed-out page's button: Twitch's login window (Android app client), as upstream. */
+const startWindowSignIn = (page: Page): Promise<void> =>
+  signedOutPage(page).getByRole('button', { name: 'Sign in with Twitch' }).click()
+
+/** Signed in: the top bar has the account, by its login. */
 async function expectSignedIn(page: Page): Promise<void> {
-  await expect(status(page)).toHaveCount(0, { timeout: 10_000 })
-  await page.getByRole('button', { name: 'Accounts' }).click()
   await expect(
-    page.getByRole('dialog', { name: 'Accounts' }).getByRole('group', { name: 'Twitch' })
-  ).toContainText('e2euser')
-  await page.keyboard.press('Escape')
-}
-async function signOut(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Accounts' }).click()
-  await page.getByRole('button', { name: 'Sign out of Twitch' }).click()
+    page.getByRole('button', { name: 'Twitch account, e2euser', exact: true })
+  ).toBeVisible({ timeout: 10_000 })
 }
 
 /** Everything the renderer can see or ask main for, as one string. */
@@ -67,8 +59,13 @@ async function everythingTheRendererCanReach(
 test('signs in with the Twitch login window and keeps the token out of the renderer', async () => {
   const { app, window: page, userDataDir } = await launch()
   try {
-    await expect(status(page)).toHaveText('Not signed in')
     await startWindowSignIn(page)
+    // The signed-out page names the account, and stays until Start.
+    await expect(
+      signedOutPage(page).getByRole('button', { name: 'Sign out of Twitch' })
+    ).toBeVisible()
+    await expect(signedOutPage(page)).toContainText('e2euser')
+    await signedOutPage(page).getByRole('button', { name: 'Start' }).click()
     await expectSignedIn(page)
 
     // The login page was asked for exactly what Twitch's Android app asks for.
@@ -92,7 +89,7 @@ test('signs in with the Twitch login window and keeps the token out of the rende
 test('restores the session after a restart, then signs out completely', async () => {
   const userDataDir = newUserDataDir()
   const first = await launch(userDataDir)
-  await startWindowSignIn(first.window)
+  await signIn(first.window)
   await expectSignedIn(first.window)
   await first.app.close()
 
@@ -102,7 +99,9 @@ test('restores the session after a restart, then signs out completely', async ()
     expect(twitch.loginRequests).toHaveLength(1) // restored, not signed in again
 
     await signOut(second.window)
-    await expect(status(second.window)).toHaveText('Not signed in')
+    await expect(
+      signedOutPage(second.window).getByRole('button', { name: 'Sign in with Twitch' })
+    ).toBeVisible()
     expect(existsSync(join(userDataDir, 'session.bin'))).toBe(false)
     const loginCookies = await second.app.evaluate(async ({ session }) =>
       session.fromPartition('persist:twitch-login').cookies.get({})
@@ -116,14 +115,19 @@ test('restores the session after a restart, then signs out completely', async ()
 test('asks to sign in again when the saved token has been revoked', async () => {
   const userDataDir = newUserDataDir()
   const first = await launch(userDataDir)
-  await startWindowSignIn(first.window)
+  await signIn(first.window)
   await expectSignedIn(first.window)
   await first.app.close()
 
   twitch.validTokens.delete(WINDOW_TOKEN)
   const second = await launch(userDataDir)
   try {
-    await expect(status(second.window)).toHaveText('Your Twitch session expired. Sign in again.')
+    // The platform keeps its place, saying what happened, with the way back in.
+    await expect(lane(second.window)).toContainText('Your Twitch session expired')
+    await expect(lane(second.window).getByRole('button', { name: 'Sign in' })).toBeVisible()
+    await expect(
+      second.window.getByRole('button', { name: 'Twitch account, e2euser, session expired' })
+    ).toBeVisible()
     expect(existsSync(join(userDataDir, 'session.bin'))).toBe(false)
   } finally {
     await second.app.close()
@@ -135,7 +139,7 @@ test('the login window shows the page address in its own address bar', async () 
   const { app, window: page } = await launch()
   try {
     await startWindowSignIn(page)
-    await expect(status(page)).toHaveText('Finish signing in in the Twitch window')
+    await expect(signedOutPage(page).getByRole('status')).toContainText('Waiting for Twitch…')
 
     // The address bar is our own static page, rendered from a data: URL.
     const addressBar = async (): Promise<string> =>
@@ -194,8 +198,10 @@ test('the login window shows the page address in its own address bar', async () 
       passkeys: 'undefined'
     })
 
-    await page.getByRole('button', { name: 'Cancel' }).click()
-    await expect(status(page)).toHaveText('Not signed in')
+    await page.getByRole('button', { name: 'Cancel signing in to Twitch' }).click()
+    await expect(
+      signedOutPage(page).getByRole('button', { name: 'Sign in with Twitch' })
+    ).toBeEnabled()
     await expect
       .poll(() => app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().length))
       .toBe(1)

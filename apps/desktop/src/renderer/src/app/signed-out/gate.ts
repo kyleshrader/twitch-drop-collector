@@ -3,9 +3,9 @@
 import { useState } from 'react'
 import type { PlatformState } from '../sources'
 
-/** No platform is signed in, and none is still checking a saved session. */
+/** No platform is signed in or expired, and none is still checking a saved session. */
 export const noneSignedIn = (sources: readonly PlatformState[]): boolean =>
-  sources.every((s) => s.auth !== undefined && s.auth.status !== 'restoring' && !s.signedIn)
+  sources.every((s) => s.auth !== undefined && s.auth.status !== 'restoring' && !s.present)
 
 export function useSignedOutGate(sources: readonly PlatformState[]): {
   open: boolean

@@ -1,7 +1,8 @@
 // electron-updater behind the UpdateEngine interface. The updater decides when to download and
 // install, so electron-updater's own automatic download stays off.
-import type { AppUpdater, ProgressInfo } from 'electron-updater'
+import { CancellationToken, type AppUpdater, type ProgressInfo } from 'electron-updater'
 import type { Logger } from '@tdc/kernel'
+import { parseReleaseNotes } from '../updates/release-notes'
 import type { UpdateEngine } from '../updates/updater'
 
 /** electron-updater's errors start with a bare status ("404 ") or a Chromium net error code. */
@@ -10,8 +11,7 @@ export function describeUpdateError(error: unknown): string {
   const status = /^(?:HttpError: )?(\d{3})\b/.exec(message)?.[1]
   if (status === '404') return 'no published releases were found'
   if (status) return `the update server answered ${status}`
-  const netError = /net::ERR_[A-Z_]+/.exec(message)?.[0]
-  if (netError) return `network error (${netError})`
+  if (/net::ERR_[A-Z_]+/.test(message)) return 'The connection dropped'
   return message.split('\n')[0]!.trim().slice(0, 200)
 }
 
@@ -70,7 +70,10 @@ export function createElectronUpdateEngine(deps: {
       withReadableErrors(async () => {
         try {
           const result = await updater.checkForUpdates()
-          return result?.isUpdateAvailable ? result.updateInfo.version : undefined
+          if (!result?.isUpdateAvailable) return undefined
+          const { version, releaseNotes, releaseDate } = result.updateInfo
+          const notes = parseReleaseNotes(releaseNotes, releaseDate)
+          return { version, ...(notes ? { notes } : {}) }
         } catch (error) {
           if (!isNothingPublished(error)) throw error
           logger.info('No update is published yet', {
@@ -79,14 +82,18 @@ export function createElectronUpdateEngine(deps: {
           return undefined
         }
       }),
-    download: (onProgress) =>
+    download: (onProgress, signal) =>
       withReadableErrors(async () => {
         const listener = (progress: ProgressInfo): void => onProgress(progress.percent)
+        const token = new CancellationToken()
+        const cancel = (): void => token.cancel()
+        signal?.addEventListener('abort', cancel, { once: true })
         updater.on('download-progress', listener)
         try {
-          await updater.downloadUpdate()
+          await updater.downloadUpdate(token)
         } finally {
           updater.off('download-progress', listener)
+          signal?.removeEventListener('abort', cancel)
         }
       }),
     // Not silent (the installer's progress shows), and start the new version afterwards.

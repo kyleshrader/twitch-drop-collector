@@ -43,7 +43,9 @@ const from: RowSources = {
     groups: [{ id: 'must', name: 'Must have', games: ['Rust', 'Apex'] }],
     exclude: ['Skip'],
     added: [],
-    skipOn: []
+    skipOn: [],
+    neverLink: [],
+    sorted: []
   },
   seenByGame: {},
   received: new Map([['rust', 4]]),
@@ -77,6 +79,13 @@ describe('Library headings', () => {
 
   it('separates the games whose campaigns need linking', () => {
     expect(read('linked')[0]).toEqual(['notLinked', ['Palia']])
+  })
+
+  it('puts games never seen last under Recently seen', () => {
+    const rows = rowsOf([...GAMES, game('Factorio', [])], from)
+    const sections = sectionsOf(rows, 'seen', from.lists, NOW)
+    expect(sections.at(-1)).toMatchObject({ key: 'unseen', rows: [{ name: 'Factorio' }] })
+    expect(sections.map((s) => s.key)).not.toContain('earlier')
   })
 
   it('counts one platform only when it is chosen', () => {

@@ -27,7 +27,16 @@ function tidy(lists: ListSettings): ListSettings {
   const groups = lists.groups.map((group) => ({ ...group, games: once(group.games) }))
   const added = once(lists.added)
   const skips = new Map(lists.skipOn.map((s) => [skipKey(s), s]))
-  return { groups, exclude, added, skipOn: [...skips.values()] }
+  const neverLink = new Map(lists.neverLink.map((s) => [skipKey(s), s]))
+  const sorted = new Map(lists.sorted.map((s) => [gameKey(s.game), s]))
+  return {
+    groups,
+    exclude,
+    added,
+    skipOn: [...skips.values()],
+    neverLink: [...neverLink.values()],
+    sorted: [...sorted.values()]
+  }
 }
 
 /** The settings with the lists tidied and each platform's `priority` and `exclude` from them. */
@@ -79,7 +88,12 @@ export function listsFromVersion1(settings: Record<string, unknown>): ListSettin
     groups: [{ ...first!, games: priority.slice(0, MAX_GAMES) }],
     exclude: exclude.filter((g) => !ranked.has(gameKey(g))).slice(0, MAX_GAMES),
     added: [],
-    skipOn: [...skips(names(twitch, 'exclude'), 'twitch'), ...skips(names(kick, 'exclude'), 'kick')]
+    skipOn: [
+      ...skips(names(twitch, 'exclude'), 'twitch'),
+      ...skips(names(kick, 'exclude'), 'kick')
+    ],
+    neverLink: [],
+    sorted: []
   })
 }
 
@@ -126,7 +140,9 @@ export function withTwitchNames(
     groups: lists.groups.map((group) => ({ ...group, games: group.games.map(spell) })),
     exclude: lists.exclude.map(spell),
     added: lists.added.map(spell),
-    skipOn: lists.skipOn.map((s) => ({ ...s, game: spell(s.game) }))
+    skipOn: lists.skipOn.map((s) => ({ ...s, game: spell(s.game) })),
+    neverLink: lists.neverLink.map((s) => ({ ...s, game: spell(s.game) })),
+    sorted: lists.sorted.map((s) => ({ ...s, game: spell(s.game) }))
   }
   return JSON.stringify(next) === JSON.stringify(lists) ? undefined : next
 }

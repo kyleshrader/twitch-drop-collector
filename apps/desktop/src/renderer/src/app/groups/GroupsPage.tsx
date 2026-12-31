@@ -1,13 +1,15 @@
 // Priority groups (the design's App-Groups): the user's groups in the order they're collected,
 // Not set and Excluded last, and the panel that adds games. Games and groups are dragged; with
-// the keyboard, Ctrl+arrows on a game or a group's heading move it.
+// the keyboard, Space picks one up, the arrows move it, Space drops it and Esc puts it back.
 import { gameKey } from '@tdc/ipc-contract'
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type DragEvent,
   type KeyboardEvent,
   type ReactNode
@@ -17,13 +19,14 @@ import { searchedGames, useLists, useNow, usePastCampaigns, useStoredFlag } from
 import {
   addGroup,
   EXCLUDED,
-  isCollectedOn,
   NOT_SET,
+  placeOf,
   removeGroup,
   renameGroup,
+  restoreGames,
+  restoreGroup,
   setCollectedOn,
   stepGroup,
-  type Direction,
   type Lists,
   type Place
 } from '../lists'
@@ -38,24 +41,25 @@ import { Button, IconButton } from '../ui/Button'
 import { CountBadge } from '../ui/CountBadge'
 import { Cover } from '../ui/Cover'
 import { Icon } from '../ui/Icon'
+import { useMessage } from '../ui/message-store'
 import { PlatformMark } from '../ui/PlatformMark'
 import { AddPanel } from './AddPanel'
 import { startDrag, useFollow, type Drag, type Point } from './drag'
 import { Line, Tile } from './Games'
 import ui from '../ui/ui.module.css'
 import styles from './Groups.module.css'
+import { Rows } from './Rows'
 import {
   dropGame,
   dropGroup,
   FIXED_SHOWN,
   gamesOf,
-  nudge,
+  keyMove,
   sectionsOf,
   type Game,
   type Known,
   type Section
 } from './model'
-import { offStyle } from './off-style'
 import { strings } from './strings'
 
 const t = strings
@@ -66,13 +70,15 @@ interface Over {
   index: number
 }
 
-const ARROWS: Readonly<Record<string, Direction>> = {
-  ArrowUp: -1,
-  ArrowLeft: -1,
-  ArrowDown: 1,
-  ArrowRight: 1
+const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
+
+/** What the keyboard has picked up: the lists as they'd be if dropped now. */
+interface Lifted {
+  key?: string
+  group?: string
+  name: string
+  lists: Lists
 }
-const CONTROLS = 'a[href], button, input'
 
 /** The group's name being typed: kept on Enter, the tick or leaving it; Escape drops it. */
 function NameField(props: { name: string; onDone: (name: string | undefined) => void }): ReactNode {
@@ -112,6 +118,11 @@ export function GroupsPage(props: {
 }): ReactNode {
   const { sources, game: asked } = props
   const { lists, setLists } = useLists()
+  const messages = useMessage()
+  const [lifted, setLifted] = useState<Lifted>()
+  // Games of a group just deleted, shown first in Not set.
+  const [front, setFront] = useState<readonly string[]>([])
+  const shownLists = lifted?.lists ?? lists
   const past = usePastCampaigns()
   const now = useNow()
   const steam = useSteam()
@@ -156,12 +167,26 @@ export function GroupsPage(props: {
     // `sources` is a new list on every render; its miner views say when it changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [twitch, kick, past, lists, now, art])
-  const sections = useMemo(() => sectionsOf(lists, games), [lists, games])
+  const sections = useMemo(() => {
+    const all = sectionsOf(shownLists, games)
+    if (front.length === 0) return all
+    const first = new Map(front.map((name, i) => [gameKey(name), i]))
+    return all.map((s) =>
+      s.id === NOT_SET
+        ? {
+            ...s,
+            games: [...s.games].sort(
+              (a, b) => (first.get(a.key) ?? front.length) - (first.get(b.key) ?? front.length)
+            )
+          }
+        : s
+    )
+  }, [shownLists, games, front])
 
   // What the callbacks below read, so tiles aren't drawn again for every drag step.
-  const latest = useRef({ lists, sections, drag, over, setLists })
+  const latest = useRef({ lists, sections, drag, over, lifted, setLists, list })
   useLayoutEffect(() => {
-    latest.current = { lists, sections, drag, over, setLists }
+    latest.current = { lists, sections, drag, over, lifted, setLists, list }
   })
 
   const save = useCallback(
@@ -172,6 +197,42 @@ export function GroupsPage(props: {
     },
     [dismiss]
   )
+
+  /** Saves a move of one game; one into Excluded is said, with Undo. */
+  const saveMove = useCallback(
+    (next: Lists, game: string) => {
+      const before = latest.current.lists
+      if (next === before) return
+      save(next)
+      if (placeOf(before, game) !== EXCLUDED && placeOf(next, game) === EXCLUDED) {
+        messages.undo(shared.groups.wontBeCollected(game), () =>
+          latest.current.setLists((now) => restoreGames(now, before, [game]))
+        )
+      }
+    },
+    [messages, save]
+  )
+
+  const moveTo = useCallback(
+    (name: string, place: Place) => {
+      const section = latest.current.sections.find((s) => s.id === place)
+      if (!section) return
+      saveMove(dropGame(latest.current.lists, name, section, section.games.length), name)
+    },
+    [saveMove]
+  )
+
+  const remove = (id: string): void => {
+    const before = lists
+    const group = before.groups.find((g) => g.id === id)
+    if (!group) return
+    save(removeGroup(before, id))
+    setFront(group.games)
+    messages.undo(t.deleted(group.name, group.games.length), () => {
+      setFront([])
+      latest.current.setLists((now) => restoreGroup(now, before, id))
+    })
+  }
 
   const end = useCallback(() => {
     setDrag(undefined)
@@ -191,6 +252,7 @@ export function GroupsPage(props: {
       // The drag is cancelled if the page changes while it starts.
       window.setTimeout(() => {
         dismiss()
+        setLifted(undefined)
         setDrag({ game: game.name })
         setOver(undefined)
       }, 0)
@@ -199,58 +261,119 @@ export function GroupsPage(props: {
   )
 
   const moveOver = useCallback((place: Place, index: number) => {
-    setOver((was) => (was?.place === place && was.index === index ? was : { place, index }))
+    // Excluded takes a game at its start.
+    const at = place === EXCLUDED ? 0 : index
+    setOver((was) => (was?.place === place && was.index === at ? was : { place, index: at }))
   }, [])
 
   const drop = (): void => {
     const { drag, over, lists, sections } = latest.current
-    const section = sections.find((s) => s.id === over?.place)
-    if (drag && over && section) {
-      if ('game' in drag) save(dropGame(lists, drag.game, section, over.index))
-      else save(dropGroup(lists, drag.group, section.id))
+    if (drag && over) {
+      if ('game' in drag) {
+        const section = sections.find((s) => s.id === over.place)
+        if (section) saveMove(dropGame(lists, drag.game, section, over.index), drag.game)
+      } else {
+        save(dropGroup(lists, drag.group, landingBefore(over)))
+      }
     }
     end()
   }
 
-  // A move by keyboard keeps the focus on what moved.
-  const refocus = useRef<{ selector: string; control: number }>(undefined)
-  useLayoutEffect(() => {
-    const wanted = refocus.current
-    if (!wanted) return
-    const el = document.querySelector(wanted.selector)
-    if (!el) return
-    refocus.current = undefined
-    el.querySelectorAll<HTMLElement>(CONTROLS)[wanted.control]?.focus()
-    // Only once the lists have changed: focusing before the move would lose it again.
-  }, [lists])
-  const moveKey = useCallback(
+  /** The group a dragged one would go before; none: after the last. */
+  const landingBefore = (at: Over): string | undefined => {
+    const ids = lists.groups.map((g) => g.id)
+    const i = ids.indexOf(at.place)
+    return i < 0 ? undefined : ids[i + at.index]
+  }
+
+  const putDown = useCallback(
+    (keep: boolean) => {
+      const { lifted } = latest.current
+      if (!lifted) return
+      setLifted(undefined)
+      if (!keep) return
+      if (lifted.key !== undefined) saveMove(lifted.lists, lifted.name)
+      else save(lifted.lists)
+    },
+    [save, saveMove]
+  )
+
+  /** Space, arrows and Esc on a game or a group's handle. */
+  const liftKey = useCallback(
     (
       event: KeyboardEvent<HTMLElement>,
-      selector: string,
-      next: (direction: Direction) => Lists | undefined
+      what: { key?: string; group?: string; name: string }
     ): void => {
-      const direction = ARROWS[event.key]
-      if (!direction || !event.ctrlKey || event.altKey || event.metaKey) return
+      const { lifted, lists, list } = latest.current
+      const held = lifted && lifted.key === what.key && lifted.group === what.group
+      if (event.key === ' ') {
+        event.preventDefault()
+        event.stopPropagation()
+        if (held) putDown(true)
+        else {
+          dismiss()
+          setLifted({ ...what, lists })
+        }
+        return
+      }
+      if (!held) return
+      if (event.key === 'Tab') return putDown(false)
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        putDown(false)
+        return
+      }
+      if (!ARROWS.has(event.key)) {
+        // Enter would open the game and leave it picked up.
+        if (event.key === 'Enter') event.preventDefault()
+        return
+      }
       event.preventDefault()
       event.stopPropagation()
-      const moved = next(direction)
-      if (!moved) return
-      const controls = [...event.currentTarget.querySelectorAll(CONTROLS)]
-      refocus.current = {
-        selector,
-        control: Math.max(0, controls.indexOf(event.target as Element))
+      let next: Lists | undefined
+      if (what.group !== undefined) {
+        const way = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+        if (way) next = stepGroup(lifted.lists, what.group, way)
+      } else {
+        const sections = sectionsOf(lifted.lists, games)
+        next = keyMove(lifted.lists, sections, what.key!, event.key, list)
       }
-      save(moved)
+      if (next) setLifted({ ...lifted, lists: next })
     },
-    [save]
+    [dismiss, games, putDown]
   )
   const onKey = useCallback(
-    (event: KeyboardEvent<HTMLElement>, name: string) =>
-      moveKey(event, `[data-game="${CSS.escape(gameKey(name))}"]`, (direction) =>
-        nudge(latest.current.lists, name, direction)
-      ),
-    [moveKey]
+    (event: KeyboardEvent<HTMLElement>, game: Game) =>
+      liftKey(event, { key: game.key, name: game.name }),
+    [liftKey]
   )
+  // A click elsewhere puts it back.
+  useEffect(() => {
+    if (!lifted) return
+    const cancel = (): void => putDown(false)
+    window.addEventListener('pointerdown', cancel, true)
+    return () => window.removeEventListener('pointerdown', cancel, true)
+  }, [lifted, putDown])
+  // What's picked up keeps the focus wherever it goes.
+  const heldSelector = lifted
+    ? lifted.key !== undefined
+      ? `[data-game="${CSS.escape(lifted.key)}"] a`
+      : `[data-handle="${CSS.escape(lifted.group!)}"]`
+    : undefined
+  const lastHeld = useRef<string>(undefined)
+  useLayoutEffect(() => {
+    const selector = heldSelector ?? lastHeld.current
+    if (!selector) return
+    const el = document.querySelector<HTMLElement>(selector)
+    if (!el) return
+    lastHeld.current = heldSelector
+    if (el !== document.activeElement) {
+      el.focus({ preventScroll: true })
+      el.scrollIntoView({ block: 'nearest' })
+    }
+  })
+
   const onSwitch = useCallback(
     (name: string, platform: Platform, on: boolean) =>
       save(setCollectedOn(latest.current.lists, name, platform, on)),
@@ -273,9 +396,11 @@ export function GroupsPage(props: {
     expanded.has(s.id) ||
     (!!asked && s.games.findIndex((g) => g.key === gameKey(asked)) >= FIXED_SHOWN)
 
-  const liftedName = drag && 'game' in drag ? drag.game : undefined
-  const lifted = liftedName === undefined ? undefined : gameKey(liftedName)
-  const ghost = useFollow(lifted !== undefined, point)
+  const draggedName = drag && 'game' in drag ? drag.game : undefined
+  const dragged = draggedName === undefined ? undefined : gameKey(draggedName)
+  const draggedGroup =
+    drag && 'group' in drag ? lists.groups.find((g) => g.id === drag.group) : undefined
+  const ghost = useFollow(drag !== undefined, point)
 
   const newGroup = (): void => {
     const id = crypto.randomUUID()
@@ -288,80 +413,106 @@ export function GroupsPage(props: {
     s.id === NOT_SET ? shared.groups.notSet : s.id === EXCLUDED ? shared.groups.excluded : s.name
 
   const items = (section: Section): ReactNode => {
-    const shown = showsAll(section) ? section.games : section.games.slice(0, FIXED_SHOWN)
-    const hidden = section.games.length - shown.length
-    const children: ReactNode[] = shown.map((game, i) => {
-      const element = (
-        <Game
-          game={game}
-          position={section.fixed ? undefined : i + 1}
-          lists={lists}
-          now={now}
-          excluded={section.id === EXCLUDED}
-          focused={focus === game.key}
-          faded={lifted === game.key}
-          onDragStart={lift}
-          onDragEnd={end}
-          place={section.id}
-          index={i}
-          onOver={onOver}
-          onKey={onKey}
-          onSwitch={onSwitch}
-        />
-      )
+    const shown = showsAll(section) ? section.games.length : FIXED_SHOWN
+    const count = Math.min(shown, section.games.length)
+    const hidden = section.games.length - count
+    const slot =
+      dragged !== undefined && over?.place === section.id ? Math.min(over.index, count) : -1
+    const total = count + (slot < 0 ? 0 : 1) + (hidden > 0 ? 1 : 0)
+    // The one picked up with the keyboard, or asked for, is scrolled to.
+    const wanted = lifted?.key ?? focus
+    const at = wanted === undefined ? -1 : section.games.findIndex((g) => g.key === wanted)
+    const cell = list ? undefined : styles['cell']
+    const render = (position: number): ReactNode => {
+      if (position === slot) {
+        return (
+          <div key="slot" className={cell}>
+            <div className={`${styles['slot']} ${styles[list ? 'lineSlot' : 'tileSlot']}`} />
+          </div>
+        )
+      }
+      const i = slot >= 0 && position > slot ? position - 1 : position
+      if (i >= count) {
+        return (
+          <div key="more" className={cell}>
+            {list ? (
+              <button
+                type="button"
+                className={styles['moreLine']}
+                onClick={() => setExpanded(new Set([...expanded, section.id]))}
+              >
+                {t.showMore(hidden)}
+              </button>
+            ) : (
+              <Button
+                className={styles['more']}
+                aria-label={t.showMore(hidden)}
+                onClick={() => setExpanded(new Set([...expanded, section.id]))}
+              >
+                {t.more(hidden)}
+              </Button>
+            )}
+          </div>
+        )
+      }
+      const game = section.games[i]!
       return (
-        <div key={game.key} className={list ? undefined : styles['cell']}>
-          {element}
-        </div>
-      )
-    })
-    if (lifted !== undefined && over?.place === section.id) {
-      children.splice(
-        Math.min(over.index, children.length),
-        0,
-        <div key="slot" className={list ? undefined : styles['cell']}>
-          <div className={`${styles['slot']} ${styles[list ? 'lineSlot' : 'tileSlot']}`} />
-        </div>
-      )
-    }
-    if (hidden > 0) {
-      children.push(
-        <div key="more" className={list ? undefined : styles['cell']}>
-          {list ? (
-            <button
-              type="button"
-              className={styles['moreLine']}
-              onClick={() => setExpanded(new Set([...expanded, section.id]))}
-            >
-              {t.showMore(hidden)}
-            </button>
-          ) : (
-            <Button
-              className={styles['more']}
-              aria-label={t.showMore(hidden)}
-              onClick={() => setExpanded(new Set([...expanded, section.id]))}
-            >
-              {t.more(hidden)}
-            </Button>
-          )}
+        <div key={game.key} className={cell}>
+          <Game
+            game={game}
+            position={section.fixed ? undefined : i + 1}
+            lists={shownLists}
+            now={now}
+            place={section.id}
+            placeName={sectionName(section)}
+            excluded={section.id === EXCLUDED}
+            focused={focus === game.key || lifted?.key === game.key}
+            faded={dragged === game.key}
+            onDragStart={lift}
+            onDragEnd={end}
+            index={i}
+            onOver={onOver}
+            onKey={onKey}
+            onSwitch={onSwitch}
+            onMove={moveTo}
+          />
         </div>
       )
     }
-    return children
+    return (
+      <Rows
+        count={total}
+        list={list}
+        render={render}
+        keep={drag !== undefined}
+        reveal={at < 0 || at >= count ? undefined : at}
+      />
+    )
   }
 
-  const liftedGame = liftedName === undefined ? undefined : games.get(lifted!)
+  const draggedGame = dragged === undefined ? undefined : games.get(dragged)
   const landing = sections.find((s) => s.id === over?.place)
-  const current = sections.find((s) => s.games.some((g) => g.key === lifted))
+  const current = sections.find((s) => s.games.some((g) => g.key === dragged))
+  // The number it would get; Not set and Excluded give none.
+  const target = landing ?? current
   const ghostPosition =
-    landing && !landing.fixed
-      ? over!.index + 1
-      : current && !current.fixed
-        ? current.games.findIndex((g) => g.key === lifted) + 1
-        : undefined
+    !target || target.fixed
+      ? undefined
+      : landing
+        ? over!.index + 1
+        : target.games.findIndex((g) => g.key === dragged) + 1
+  // One width for every position, by the largest, so the names stay in line.
+  const largest = Math.max(0, ...sections.filter((s) => !s.fixed).map((s) => s.games.length))
+  const rankWidth = Math.max(20, String(largest).length * 9)
+  // The heading a dragged group's line shows on.
+  const lineAt = drag && 'group' in drag && over ? (landingBefore(over) ?? NOT_SET) : undefined
 
   return (
-    <div className={styles['page']} data-testid="priority-page">
+    <div
+      className={styles['page']}
+      data-testid="priority-page"
+      style={{ '--rank': `${rankWidth}px` } as CSSProperties}
+    >
       <div className={styles['main']}>
         <div className={`${styles['row']} ${styles['bar']}`}>
           <a
@@ -399,131 +550,144 @@ export function GroupsPage(props: {
             {t.newGroup}
           </Button>
         </div>
-        <div className={`${styles['scroll']} ${styles['groups']}`}>
-          {lists.groups.length === 0 && <div className={styles['plain']}>{t.noGroups}</div>}
-          {sections.map((section, at) => {
-            const name = sectionName(section)
-            const groupTarget =
-              drag && 'group' in drag && over?.place === section.id && drag.group !== section.id
-            return (
-              <section
-                key={section.id}
-                aria-label={name}
-                data-testid="priority-group"
-                className={`${styles['section']} ${
-                  drag && 'group' in drag && drag.group === section.id ? styles['lifted'] : ''
-                }`}
-                onDragOver={(event) => {
-                  if (!drag || ('group' in drag && section.fixed)) return
-                  event.preventDefault()
-                  if ('group' in drag) moveOver(section.id, 0)
-                  else if (over?.place !== section.id) {
-                    moveOver(
-                      section.id,
-                      showsAll(section)
-                        ? section.games.length
-                        : Math.min(section.games.length, FIXED_SHOWN)
-                    )
-                  }
-                }}
-                onDrop={(event) => {
-                  event.preventDefault()
-                  drop()
-                }}
-              >
-                <div
-                  className={`${styles['row']} ${styles['head']} ${groupTarget ? styles['target'] : ''}`}
-                  data-head={section.id}
-                  draggable={!section.fixed && editing !== section.id}
-                  onDragStart={(event) => {
-                    if (section.fixed) return
-                    startDrag(event, section.name, false)
-                    window.setTimeout(() => {
-                      dismiss()
-                      setDrag({ group: section.id })
-                      setOver(undefined)
-                    }, 0)
+        <div
+          className={`${styles['scroll']} ${styles['groups']} ${drag ? styles['dragging'] : ''}`}
+          data-scroll
+          onDragEnd={end}
+        >
+          <div>
+            {lists.groups.length === 0 && <div className={styles['plain']}>{t.noGroups}</div>}
+            {sections.map((section, at) => {
+              const name = sectionName(section)
+              return (
+                <section
+                  key={section.id}
+                  aria-label={name}
+                  data-testid="priority-group"
+                  className={`${styles['section']} ${
+                    draggedGroup?.id === section.id ? styles['lifted'] : ''
+                  }`}
+                  onDragOver={(event) => {
+                    if (!drag || ('group' in drag && section.id === EXCLUDED)) return
+                    event.preventDefault()
+                    if ('group' in drag) {
+                      const box = event.currentTarget.getBoundingClientRect()
+                      const after = event.clientY > box.top + box.height / 2
+                      moveOver(section.id, after && !section.fixed ? 1 : 0)
+                    } else if (over?.place !== section.id) {
+                      moveOver(
+                        section.id,
+                        showsAll(section)
+                          ? section.games.length
+                          : Math.min(section.games.length, FIXED_SHOWN)
+                      )
+                    }
                   }}
-                  onDragEnd={end}
-                  onKeyDown={(event) => {
-                    if (section.fixed || editing === section.id) return
-                    moveKey(event, `[data-head="${CSS.escape(section.id)}"]`, (direction) =>
-                      stepGroup(lists, section.id, direction)
-                    )
+                  onDrop={(event) => {
+                    event.preventDefault()
+                    drop()
                   }}
                 >
-                  {!section.fixed && (
-                    <span className={styles['grip']} title={t.drag}>
-                      <Icon name="grip" stroke={3} />
-                    </span>
-                  )}
-                  {editing === section.id ? (
-                    <NameField
-                      name={section.name}
-                      onDone={(next) => {
-                        setEditing(undefined)
-                        if (next) save(renameGroup(latest.current.lists, section.id, next))
-                      }}
-                    />
-                  ) : (
-                    <h2 className={styles['cut']} title={name}>
-                      {name}
-                    </h2>
-                  )}
-                  <span className={`${styles['muted']} ${styles['count']}`}>
-                    {t.games(section.games.length)}
-                  </span>
-                  {!section.fixed && (
-                    <>
-                      <IconButton
-                        label={t.rename(section.name)}
-                        title={t.renameTip}
-                        icon={editing === section.id ? 'check' : 'pencil'}
-                        iconSize={13}
-                        // The tick keeps the field focused until the click, which closes it.
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => {
-                          if (editing !== section.id) setEditing(section.id)
-                          else (document.activeElement as HTMLElement | null)?.blur()
+                  <div
+                    className={`${styles['row']} ${styles['head']} ${lineAt === section.id ? styles['target'] : ''}`}
+                    draggable={!section.fixed && editing !== section.id}
+                    onDragStart={(event) => {
+                      if (section.fixed) return
+                      startDrag(event, section.name, true)
+                      point.current = { x: event.clientX, y: event.clientY, dx: 20, dy: 20 }
+                      window.setTimeout(() => {
+                        dismiss()
+                        setLifted(undefined)
+                        setDrag({ group: section.id })
+                        setOver(undefined)
+                      }, 0)
+                    }}
+                    onDragEnd={end}
+                  >
+                    {!section.fixed && (
+                      <button
+                        type="button"
+                        className={styles['grip']}
+                        data-handle={section.id}
+                        aria-label={t.moveGroup(section.name)}
+                        title={t.drag}
+                        onKeyDown={(event) =>
+                          liftKey(event, { group: section.id, name: section.name })
+                        }
+                      >
+                        <Icon name="grip" stroke={3} />
+                      </button>
+                    )}
+                    {editing === section.id ? (
+                      <NameField
+                        name={section.name}
+                        onDone={(next) => {
+                          setEditing(undefined)
+                          if (next) save(renameGroup(latest.current.lists, section.id, next))
                         }}
                       />
-                      <IconButton
-                        label={t.remove(section.name)}
-                        title={t.removeTip}
-                        icon="trash"
-                        iconSize={13}
-                        className={styles['remove']}
-                        onClick={() => save(removeGroup(lists, section.id))}
-                      />
-                    </>
-                  )}
-                </div>
-                {list ? (
-                  <div className={styles['table']}>
-                    {at === 0 && (
-                      <div className={`${styles['row']} ${styles['muted']} ${styles['columns']}`}>
-                        <span className={styles['grow']}>{t.columns.game}</span>
-                        <span className={styles['campaigns']}>{t.columns.campaigns}</span>
-                        <span className={styles['ends']}>{t.columns.ends}</span>
-                        <span className={styles['switchColumn']}>
-                          <PlatformMark platform="twitch" decorative />
-                          {PLATFORM_INFO.twitch.name}
-                        </span>
-                        <span className={styles['switchColumn']}>
-                          <PlatformMark platform="kick" decorative />
-                          {PLATFORM_INFO.kick.name}
-                        </span>
-                        <span className={styles['groupColumn']}>{t.columns.group}</span>
-                      </div>
+                    ) : (
+                      <h2 className={styles['cut']} title={name}>
+                        {name}
+                      </h2>
                     )}
-                    {items(section)}
+                    <span className={`${styles['muted']} ${styles['count']}`}>
+                      {t.games(section.games.length)}
+                    </span>
+                    {!section.fixed && (
+                      <>
+                        <IconButton
+                          label={t.rename(section.name)}
+                          title={t.renameTip}
+                          icon={editing === section.id ? 'check' : 'pencil'}
+                          iconSize={13}
+                          // The tick keeps the field focused until the click, which closes it.
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => {
+                            if (editing !== section.id) setEditing(section.id)
+                            else (document.activeElement as HTMLElement | null)?.blur()
+                          }}
+                        />
+                        <IconButton
+                          label={t.remove(section.name)}
+                          title={t.removeTip}
+                          icon="trash"
+                          iconSize={13}
+                          className={styles['remove']}
+                          onClick={() => remove(section.id)}
+                        />
+                      </>
+                    )}
                   </div>
-                ) : (
-                  <div className={styles['tiles']}>{items(section)}</div>
-                )}
-              </section>
-            )
-          })}
+                  {section.games.length === 0 && !section.fixed && over?.place !== section.id ? (
+                    <div className={styles['empty']}>{t.emptyGroup}</div>
+                  ) : list ? (
+                    <div className={styles['table']}>
+                      {at === 0 && (
+                        <div className={`${styles['row']} ${styles['muted']} ${styles['columns']}`}>
+                          <span className={styles['grow']}>{t.columns.game}</span>
+                          <span className={styles['campaigns']}>{t.columns.campaigns}</span>
+                          <span className={styles['ends']}>{t.columns.ends}</span>
+                          <span className={styles['switchColumn']}>
+                            <PlatformMark platform="twitch" decorative />
+                            {PLATFORM_INFO.twitch.name}
+                          </span>
+                          <span className={styles['switchColumn']}>
+                            <PlatformMark platform="kick" decorative />
+                            {PLATFORM_INFO.kick.name}
+                          </span>
+                          <span className={styles['groupColumn']}>{t.columns.group}</span>
+                        </div>
+                      )}
+                      {items(section)}
+                    </div>
+                  ) : (
+                    items(section)
+                  )}
+                </section>
+              )
+            })}
+          </div>
         </div>
       </div>
       <AddPanel
@@ -531,42 +695,37 @@ export function GroupsPage(props: {
         games={games}
         now={now}
         onAdd={(name, group) => {
-          const section = latest.current.sections.find((s) => s.id === group)
-          if (section) save(dropGame(latest.current.lists, name, section, section.games.length))
+          moveTo(name, group)
         }}
         onDragStart={lift}
         onDragEnd={end}
         onImport={() => (steam?.account ? setImporting(true) : steamActions.connectToImport())}
       />
       {importing && <SteamImport sources={sources} onClose={() => setImporting(false)} />}
-      {liftedGame && !list && (
+      {draggedGame && !list && (
         <div ref={ghost} className={`${styles['ghost']} ${styles['ghostTile']}`} aria-hidden="true">
-          <Cover
-            game={liftedGame.name}
-            url={liftedGame.cover}
-            width="100%"
-            letterSize={42}
-            style={{ borderRadius: '4px 4px 0 0' }}
-          />
-          <div className={styles['platforms']}>
-            {ghostPosition !== undefined && (
-              <span className={`${styles['num']} ${styles['place']}`}>
-                <span className={ui['caps']}>{ghostPosition}</span>
-              </span>
-            )}
-            {PLATFORMS.map((p) => (
-              <span key={p} className={styles['place']}>
-                <PlatformMark
-                  platform={p}
-                  decorative
-                  {...offStyle(isCollectedOn(lists, liftedGame.name, p))}
-                />
-              </span>
+          <span className={styles['picture']}>
+            <Cover
+              game={draggedGame.name}
+              url={draggedGame.cover}
+              width="100%"
+              radius={0}
+              letterSize={42}
+            />
+          </span>
+          {ghostPosition !== undefined && (
+            <span className={styles['place']}>
+              <span className={ui['caps']}>{ghostPosition}</span>
+            </span>
+          )}
+          <span className={styles['chip']}>
+            {PLATFORMS.filter((p) => draggedGame.seen[p] > 0).map((p) => (
+              <PlatformMark key={p} platform={p} size={11} decorative onArt />
             ))}
-          </div>
+          </span>
         </div>
       )}
-      {liftedGame && list && (
+      {draggedGame && list && (
         <div
           ref={ghost}
           className={`${styles['row']} ${styles['ghost']} ${styles['ghostLine']}`}
@@ -576,8 +735,8 @@ export function GroupsPage(props: {
             <Icon name="grip" stroke={3} />
           </span>
           <Cover
-            game={liftedGame.name}
-            url={liftedGame.cover}
+            game={draggedGame.name}
+            url={draggedGame.cover}
             width={23}
             height={31}
             radius={2}
@@ -586,19 +745,40 @@ export function GroupsPage(props: {
           <span
             className={`${styles['cut']} ${styles['grow']} ${styles['strong']} ${styles['gameName']}`}
           >
-            {liftedGame.name}
+            {draggedGame.name}
           </span>
           {PLATFORMS.map(
             (p) =>
-              liftedGame.seen[p] > 0 && (
+              draggedGame.seen[p] > 0 && (
                 <CountBadge
                   key={p}
                   platform={p}
-                  count={liftedGame.seen[p]}
-                  running={liftedGame.running[p]}
+                  count={draggedGame.seen[p]}
+                  running={draggedGame.running[p]}
                 />
               )
           )}
+        </div>
+      )}
+      {draggedGroup && (
+        <div
+          ref={ghost}
+          className={`${styles['row']} ${styles['ghost']} ${styles['ghostGroup']}`}
+          aria-hidden="true"
+        >
+          <span className={styles['grip']}>
+            <Icon name="grip" stroke={3} />
+          </span>
+          <span className={styles['ghostName']}>{draggedGroup.name}</span>
+          <span className={`${styles['muted']} ${styles['count']}`}>
+            {t.games(draggedGroup.games.length)}
+          </span>
+        </div>
+      )}
+      {lifted && (
+        <div className={ui['note']} role="status">
+          <Icon name="grip" stroke={3} className={styles['noteIcon']} />
+          <span className={styles['noteText']}>{t.moving(lifted.name)}</span>
         </div>
       )}
     </div>

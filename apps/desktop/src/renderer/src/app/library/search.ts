@@ -1,4 +1,5 @@
 // Games found on the platforms for a search, each once, with the platforms that have it.
+import { useQueryClient } from '@tanstack/react-query'
 import { gameKey, type GameSearchResult } from '@tdc/ipc-contract'
 import { MIN_SEARCH, useBothSearch } from '../data'
 import type { Platform } from '../platform'
@@ -31,12 +32,20 @@ export function usePlatformSearch(query: string): {
   asked: boolean
   searching: boolean
   failed: Platform[]
+  /** Asks again the platforms that couldn't be searched. */
+  retry: () => void
 } {
+  const queryClient = useQueryClient()
   const { results, searching, failed } = useBothSearch(query)
   return {
     found: mergeResults(results),
     asked: query.trim().length >= MIN_SEARCH,
     searching,
-    failed
+    failed,
+    retry: () => {
+      for (const platform of failed) {
+        void queryClient.refetchQueries({ queryKey: ['games:search', platform], type: 'active' })
+      }
+    }
   }
 }

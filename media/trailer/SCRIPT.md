@@ -14,16 +14,16 @@ Everything on screen is a made-up account: `e2e/media/demo.ts` invents the campa
 
 ## Scenes
 
-| #   | Bars  | Header                           | On screen                                                        |
-| --- | ----- | -------------------------------- | ---------------------------------------------------------------- |
-| 0   | 0–4   | Title card                       | The name and the promise                                         |
-| 1   | 4–10  | Twitch and Kick at the same time | Both players, then Twitch's channel menu                         |
-| 2   | 10–17 | Up next, in your order           | Sort by Ending soonest, show Twitch alone, drag a game up        |
-| 3   | 17–23 | Your games come first            | Drag a game to another priority group, then the list view        |
-| 4   | 23–29 | Every game in one library        | Scroll the Library, open a game with drops on both platforms     |
-| 5   | 29–36 | A history of every reward        | Everything, then claimed drops only, then a search               |
-| 6   | 36–39 | Dark or light                    | Switch to the light theme, then Up next in it                    |
-| 7   | 39–44 | End card                         | The systems and the website's address, while the music fades out |
+| #   | Bars  | Header                           | On screen                                                         |
+| --- | ----- | -------------------------------- | ----------------------------------------------------------------- |
+| 0   | 0–4   | Title card                       | The name and the promise                                          |
+| 1   | 4–10  | Twitch and Kick at the same time | Both platforms’ lanes on Drops, then Twitch’s channel menu        |
+| 2   | 10–17 | Up next, in your order           | Sort by Ending soonest, show Twitch alone, drag a game up         |
+| 3   | 17–23 | Your games come first            | Drag a game to another priority group, then the list view         |
+| 4   | 23–29 | Every game in one library        | Scroll the Library, open a game and its Twitch and Kick campaigns |
+| 5   | 29–36 | A history of every reward        | The last 30 days, then claimed drops only, then a search          |
+| 6   | 36–39 | Dark or light                    | Switch to the light theme in Settings, then Drops in it           |
+| 7   | 39–44 | End card                         | The systems and the website's address, while the music fades out  |
 
 ## Music
 

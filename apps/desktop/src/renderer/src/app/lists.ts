@@ -48,19 +48,40 @@ export function ranksOf(lists: Lists): ReadonlyMap<string, number> {
   return new Map(ranked.map((game, i) => [gameKey(game), i + 1]))
 }
 
-/** Puts a game in a group (before `before`, or at the end), in Excluded, or in neither. */
-export function putGame(lists: Lists, game: string, place: Place, before?: string): Lists {
+/**
+ * Records that the user chose a place for these games, which takes a new game out of those still
+ * to sort. The oldest records go when there's no room.
+ */
+export function markSorted(lists: Lists, games: readonly string[], at: string): Lists {
+  if (games.length === 0) return lists
+  const keys = new Set(games.map(gameKey))
+  const rest = (lists.sorted ?? []).filter((s) => !keys.has(gameKey(s.game)))
+  const sorted = [...rest, ...games.map((game) => ({ game, at }))].slice(-LIST_LIMIT)
+  return { ...lists, sorted }
+}
+
+/**
+ * Puts a game in a group (before `before`, or at the end), in Excluded, or in neither. Every way
+ * of choosing a place goes through here or putGames, so the game counts as sorted.
+ */
+export function putGame(
+  lists: Lists,
+  game: string,
+  place: Place,
+  before?: string,
+  at: string = new Date().toISOString()
+): Lists {
   if (before !== undefined && same(before, game)) return lists
   const insert = (games: readonly string[]): string[] => {
     const rest = without(games, game)
-    const at = before === undefined ? -1 : rest.findIndex((g) => same(g, before))
-    return at < 0 ? [...rest, game] : [...rest.slice(0, at), game, ...rest.slice(at)]
+    const index = before === undefined ? -1 : rest.findIndex((g) => same(g, before))
+    return index < 0 ? [...rest, game] : [...rest.slice(0, index), game, ...rest.slice(index)]
   }
   // Kept in `added` so a game without campaigns doesn't drop out of the library.
   let added = without(lists.added, game)
-  if (place === NOT_SET && added.length < LIST_LIMIT) added = [...added, game]
+  if (place === NOT_SET && added.length < LIST_LIMIT) added = insert(added)
   return {
-    ...lists,
+    ...markSorted(lists, [game], at),
     groups: lists.groups.map((group) => ({
       ...group,
       games: group.id === place ? insert(group.games) : without(group.games, game)
@@ -79,7 +100,8 @@ export function putGames(
   lists: Lists,
   names: readonly string[],
   place: Place,
-  newName?: string
+  newName?: string,
+  at: string = new Date().toISOString()
 ): Lists {
   const group = lists.groups.find((g) => g.id === place)
   const fixed = place === NOT_SET || place === EXCLUDED
@@ -102,15 +124,16 @@ export function putGames(
   }
   if (moved.size === 0) return lists
   const rest = (games: readonly string[]): string[] => games.filter((g) => !moved.has(gameKey(g)))
-  const at = (id: Place, games: readonly string[]): string[] =>
+  const after = (id: Place, games: readonly string[]): string[] =>
     id === place ? [...games, ...more] : rest(games)
-  const groups = lists.groups.map((g) => ({ ...g, games: at(g.id, g.games) }))
+  const groups = lists.groups.map((g) => ({ ...g, games: after(g.id, g.games) }))
   if (!group && !fixed) groups.push({ id: place, name: newName!, games: more })
+  const chosen = names.filter((name) => moved.has(gameKey(name)))
   return {
-    ...lists,
+    ...markSorted(lists, chosen, at),
     groups,
-    exclude: at(EXCLUDED, lists.exclude),
-    added: at(NOT_SET, lists.added)
+    exclude: after(EXCLUDED, lists.exclude),
+    added: after(NOT_SET, lists.added)
   }
 }
 
@@ -159,7 +182,7 @@ export const renameGroup = (lists: Lists, id: string, name: string): Lists => ({
   groups: lists.groups.map((g) => (g.id === id ? { ...g, name } : g))
 })
 
-/** Its games go back to Not set. */
+/** Its games go to the start of Not set, in their order. */
 export function removeGroup(lists: Lists, id: string): Lists {
   const gone = lists.groups.find((g) => g.id === id)
   if (!gone) return lists
@@ -168,7 +191,54 @@ export function removeGroup(lists: Lists, id: string): Lists {
   return {
     ...lists,
     groups: lists.groups.filter((g) => g.id !== id),
-    added: [...lists.added, ...back].slice(0, Math.max(LIST_LIMIT, lists.added.length))
+    // Nobody already in Not set is pushed out.
+    added: [...back.slice(0, Math.max(0, LIST_LIMIT - lists.added.length)), ...lists.added]
+  }
+}
+
+/** Undo of deleting a group: it goes back where it was, with its games in their order. */
+export function restoreGroup(now: Lists, before: Lists, id: string): Lists {
+  const at = before.groups.findIndex((g) => g.id === id)
+  const group = before.groups[at]
+  if (!group || now.groups.some((g) => g.id === id)) return now
+  const keys = new Set(group.games.map(gameKey))
+  const rest = (games: readonly string[]): string[] => games.filter((g) => !keys.has(gameKey(g)))
+  const groups = now.groups.map((g) => ({ ...g, games: rest(g.games) }))
+  groups.splice(at, 0, group)
+  const wasNotSet = new Set(before.added.map(gameKey))
+  return {
+    ...now,
+    groups,
+    exclude: rest(now.exclude),
+    added: now.added.filter((g) => !keys.has(gameKey(g)) || wasNotSet.has(gameKey(g)))
+  }
+}
+
+/**
+ * Undo of moving games: each goes back to the place it had, and is unsorted again if it was.
+ * Whatever else changed meanwhile stays.
+ */
+export function restoreGames(now: Lists, before: Lists, games: readonly string[]): Lists {
+  const keys = new Set(games.map(gameKey))
+  const rest = (list: readonly string[]): string[] => list.filter((g) => !keys.has(gameKey(g)))
+  // Put back from the top, so each one's old neighbors are counted.
+  const back = (list: readonly string[], old: readonly string[]): string[] => {
+    const next = rest(list)
+    old.forEach((game, index) => {
+      if (keys.has(gameKey(game))) next.splice(Math.min(index, next.length), 0, game)
+    })
+    return next
+  }
+  const oldGames = (id: string): string[] => before.groups.find((g) => g.id === id)?.games ?? []
+  return {
+    ...now,
+    groups: now.groups.map((g) => ({ ...g, games: back(g.games, oldGames(g.id)) })),
+    exclude: back(now.exclude, before.exclude),
+    added: back(now.added, before.added),
+    sorted: [
+      ...(now.sorted ?? []).filter((s) => !keys.has(gameKey(s.game))),
+      ...(before.sorted ?? []).filter((s) => keys.has(gameKey(s.game)))
+    ]
   }
 }
 

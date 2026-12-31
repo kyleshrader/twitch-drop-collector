@@ -1,12 +1,5 @@
-// Reordering Up next. Every move produces a whole new campaign order; main stores it and builds
-// the pieces again (docs/new-ui/queue-rules.md), so these only shuffle IDs. Pieces merge by
-// themselves when same-game campaigns end up next to each other.
-
-/** What the moves need of a card: its key and its campaigns, in order. */
-export interface PieceIds {
-  key: string
-  ids: readonly string[]
-}
+// Reordering Up next. A move in an automatic sort is remembered on top of it; in a custom order it
+// changes the order itself. These only shuffle IDs: main builds the queue again from what's saved.
 
 export type Direction = -1 | 1
 
@@ -36,72 +29,35 @@ export function placeAfter(
   return [...rest.slice(0, last + 1), ...moving, ...rest.slice(last + 1)]
 }
 
-/** A card moves past its neighbour. Undefined when it's already at that end. */
-export function movePiece(
-  order: readonly string[],
-  pieces: readonly PieceIds[],
-  key: string,
+/** Where a one-place step puts a campaign: before the one above, or after the one below. */
+export function stepTarget(
+  rows: readonly string[],
+  id: string,
   direction: Direction
-): string[] | undefined {
-  const i = pieces.findIndex((p) => p.key === key)
-  const neighbour = pieces[i + direction]
-  const piece = pieces[i]
-  if (!piece || !neighbour) return undefined
-  return direction < 0
-    ? placeBefore(order, piece.ids, neighbour.ids[0])
-    : placeAfter(order, piece.ids, neighbour.ids)
+): { above: string; after: boolean } | undefined {
+  const at = rows.indexOf(id)
+  const above = rows[at + direction]
+  return at < 0 || above === undefined ? undefined : { above, after: direction > 0 }
 }
 
-/**
- * The campaigns a move from inside a card takes: up takes it and the ones above it in the card,
- * down takes it and the ones below.
- */
-export function takenBy(piece: PieceIds, campaignId: string, direction: Direction): string[] {
-  const at = piece.ids.indexOf(campaignId)
-  if (at === -1) return []
-  return direction < 0 ? piece.ids.slice(0, at + 1) : piece.ids.slice(at)
-}
-
-/** Splits the card at a campaign and moves that part past the neighbouring card. */
-export function splitMove(
+/** The order with a campaign put before or after another. */
+export const dropAt = (
   order: readonly string[],
-  pieces: readonly PieceIds[],
-  key: string,
-  campaignId: string,
-  direction: Direction
-): string[] | undefined {
-  const i = pieces.findIndex((p) => p.key === key)
-  const piece = pieces[i]
-  const neighbour = pieces[i + direction]
-  if (!piece || !neighbour) return undefined
-  const taken = takenBy(piece, campaignId, direction)
-  if (taken.length === 0) return undefined
-  return direction < 0
-    ? placeBefore(order, taken, neighbour.ids[0])
-    : placeAfter(order, taken, neighbour.ids)
-}
+  id: string,
+  target: string,
+  after: boolean
+): string[] =>
+  id === target
+    ? [...order]
+    : after
+      ? placeAfter(order, [id], [target])
+      : placeBefore(order, [id], target)
 
-/** Where a drag ends: before or after a card. */
-export interface DropTarget {
-  key: string
-  where: 'before' | 'after'
-}
-
-/** Drops `moving` before or after a card (a drop onto its own card leaves the order alone). */
-export function dropOn(
-  order: readonly string[],
-  pieces: readonly PieceIds[],
-  moving: readonly string[],
-  target: DropTarget
-): string[] {
-  const piece = pieces.find((p) => p.key === target.key)
-  if (!piece) return [...order]
-  const others = piece.ids.filter((id) => !moving.includes(id))
-  if (others.length === 0) return [...order]
-  return target.where === 'before'
-    ? placeBefore(order, moving, others[0])
-    : placeAfter(order, moving, others)
-}
+/** A move made by hand replaces the campaign's earlier one, and comes last. */
+export const addMove = <M extends { id: string }>(moves: readonly M[], move: M): M[] => [
+  ...moves.filter((m) => m.id !== move.id),
+  move
+]
 
 /** Collect now in a custom order: the campaign goes to the very top. */
 export const toTop = (order: readonly string[], campaignId: string): string[] =>

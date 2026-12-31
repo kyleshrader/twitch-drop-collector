@@ -1,7 +1,16 @@
 import type { HistoryEntryView } from '@tdc/ipc-contract'
 import { describe, expect, it } from 'vitest'
 import { mergeHistory } from './merge'
-import { barsOf, daysOf, splitByDay, takeDays, timePerGame, totalsOf, watchedOf } from './model'
+import {
+  barsOf,
+  daysOf,
+  onlyPlatform,
+  splitByDay,
+  takeDays,
+  timePerGame,
+  totalsOf,
+  watchedOf
+} from './model'
 
 const at = (day: number, hour: number, minute = 0): number =>
   new Date(2026, 11, day, hour, minute).getTime()
@@ -58,6 +67,18 @@ const rows = mergeHistory({
   ]
 })
 const watched = watchedOf(rows)
+
+describe('a history from one platform', () => {
+  it('is told from what was recorded, ignoring changes that cover both', () => {
+    const kick = mergeHistory({
+      kick: [claim('a', iso(29, 9))],
+      twitch: [{ kind: 'app', id: 'u', at: iso(28, 9), event: 'updated', version: '2.0.0' }]
+    })
+    expect(onlyPlatform(kick)).toBe('kick')
+    expect(onlyPlatform(rows)).toBeUndefined()
+    expect(onlyPlatform([])).toBeUndefined()
+  })
+})
 
 describe('splitByDay', () => {
   it('shares a session across midnight by the time in each day', () => {

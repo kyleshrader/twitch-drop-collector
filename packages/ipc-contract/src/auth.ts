@@ -6,7 +6,14 @@ export const SignInMethod = z.enum(['loginWindow'])
 
 export const AuthStateView = z.discriminatedUnion('status', [
   z.object({ status: z.literal('restoring') }),
-  z.object({ status: z.literal('signedOut'), message: z.string().optional() }),
+  z.object({
+    status: z.literal('signedOut'),
+    message: z.string().optional(),
+    /** expired: the site refused the saved session. closed: the user closed the sign-in window. */
+    reason: z.enum(['expired', 'closed', 'failed', 'unreachable']).optional(),
+    /** With expired: whose session it was. */
+    user: z.object({ id: z.string(), login: z.string() }).optional()
+  }),
   z.object({ status: z.literal('signingIn'), method: SignInMethod }),
   z.object({
     status: z.literal('signedIn'),

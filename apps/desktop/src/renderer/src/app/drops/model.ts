@@ -18,18 +18,35 @@ export interface Side {
   platform: Platform
   miner: MinerView
   paused: boolean
+  /** The session ran out: the rows stay, without times. */
+  expired?: boolean
 }
 
-/** The signed-in platforms, each with whether it's paused (the engine's word, else the saved). */
+/** The platforms shown, each with whether it's paused (the engine's word, else the saved). */
 export const sidesOf = (
   sources: readonly (PlatformState | undefined)[],
   saved: Readonly<Record<Platform, boolean>>
 ): Side[] =>
   sources.flatMap((s): Side[] => {
-    if (!s?.signedIn || !s.miner) return []
-    const { platform, miner } = s
-    return [{ platform, miner, paused: miner.userPaused ?? saved[platform] }]
+    // An expired session keeps its place and rows (sources.ts).
+    if (!s?.miner || !(s.present ?? s.signedIn)) return []
+    const { platform, miner, expired } = s
+    return [{ platform, miner, expired, paused: miner.userPaused ?? saved[platform] }]
   })
+
+export type Stopped = 'paused' | 'offline' | 'expired' | 'problem' | 'loading' | 'nolive'
+
+/** Why a platform isn't collecting now, when its times aren't known or it's paused. */
+export function stoppedOf({ miner, paused, expired }: Side): Stopped | undefined {
+  if (expired) return 'expired'
+  if (paused) return 'paused'
+  // The engine's "paused" without the user's is offline or asleep.
+  if (miner.status === 'paused') return 'offline'
+  if (miner.status === 'loading' && miner.campaigns.length === 0) return 'loading'
+  if (miner.problem) return 'problem'
+  const queued = miner.queue?.pieces.some((p) => p.entries.some((e) => e.mined))
+  return miner.status === 'idle' && !miner.active && queued ? 'nolive' : undefined
+}
 
 /** How Up next is grouped, when the platforms shown agree. */
 export function layoutOf(
@@ -171,10 +188,12 @@ export function rowsOf(sides: readonly Side[]): Row[] {
   return sides
     .flatMap((side) => {
       const campaigns = byId(side.miner)
-      const lane = side.paused ? laneOf(side).campaign?.id : undefined
+      const stopped = stoppedOf(side)
+      // Stopped, its campaign stays in the lane: it isn't listed twice.
+      const lane = stopped && stopped !== 'nolive' ? laneOf(side).campaign?.id : undefined
       return entriesOf(side.miner).flatMap((entry): Row[] => {
         const campaign = campaigns.get(entry.campaignId)
-        const start = entry.startsInMinutes
+        const start = entry.startsInMinutes ?? (stopped ? 0 : undefined)
         if (!campaign || !entry.mined || start === undefined || campaign.id === lane) return []
         return [
           {
@@ -221,34 +240,10 @@ const listed = (
     miner.campaigns.filter((c) => keep(c, platform)).map((campaign) => ({ platform, campaign }))
   )
 
-/** Campaigns of excluded games that are running (the engine's own list). */
-export const excludedOf = (sides: readonly Side[]): Listed[] =>
-  sides.flatMap(({ platform, miner }) => {
-    const campaigns = byId(miner)
-    return (miner.queue?.excluded ?? []).flatMap((piece) =>
-      piece.entries.flatMap((entry) => {
-        const campaign = campaigns.get(entry.campaignId)
-        return campaign ? [{ platform, campaign }] : []
-      })
-    )
-  })
-
 export const upcomingOf = (sides: readonly Side[], lists: Lists): Listed[] =>
   listed(sides, (c, p) => c.state === 'upcoming' && !excluded(lists, c.game, p)).sort((a, b) =>
     a.campaign.startsAt.localeCompare(b.campaign.startsAt)
   )
-
-/** Running campaigns that need the game account linked first. */
-export const notLinkedOf = (sides: readonly Side[], lists: Lists): Listed[] =>
-  listed(
-    sides,
-    (c, p) =>
-      c.state === 'active' &&
-      !c.linked &&
-      !c.badgesEmotes &&
-      c.drops.some((d) => !d.claimed) &&
-      !excluded(lists, c.game, p)
-  ).sort((a, b) => a.campaign.endsAt.localeCompare(b.campaign.endsAt))
 
 export interface Done extends Listed {
   key: string
@@ -299,3 +294,227 @@ export function ticksOf(range: Range, now: number, span: number, track: number):
     if (minutes > from) ticks.push(at.getTime())
   }
 }
+
+/** When the row dropped at `at` would start, among its platform's other rows in order. */
+export function slotStart(rows: readonly Row[], first: number, at: number): number {
+  return rows.slice(0, at).reduce((start, r) => start + r.entry.needMinutes, first)
+}
+
+/** Watching still needed by a campaign on its own, whatever else counts toward it. */
+export const ownNeed = (campaign: CampaignView): number =>
+  Math.max(0, ...campaign.drops.map((d) => (d.claimed ? 0 : d.requiredMinutes - d.minutes)))
+
+/** How many unclaimed drops can still finish with this many minutes of watching. */
+export const dropsThatFit = (campaign: CampaignView, minutes: number): number =>
+  campaign.drops.filter((d) => !d.claimed && d.requiredMinutes - d.minutes <= minutes).length
+
+/** Why a campaign that runs isn't in Up next (the design's DATA.md, `leftOut`). */
+export type LeftOut =
+  | 'excluded'
+  | 'skipped'
+  | 'badges-off'
+  | 'not-set-off'
+  | 'unlinked-off'
+  | 'cant-finish'
+  | 'never-link'
+  | 'platform-off'
+
+const REASONS: Partial<Record<NonNullable<QueueEntryView['notMined']>, LeftOut>> = {
+  notLinked: 'unlinked-off',
+  cantFinish: 'cant-finish',
+  badgesOff: 'badges-off',
+  priorityOnly: 'not-set-off',
+  skipped: 'skipped',
+  neverLink: 'never-link',
+  platformOff: 'platform-off'
+}
+
+const allEntries = (miner: MinerView): QueueEntryView[] => [
+  ...entriesOf(miner),
+  ...(miner.queue?.excluded ?? []).flatMap((p) => p.entries)
+]
+
+function reasonOf(
+  lists: Lists,
+  campaign: CampaignView,
+  entry: QueueEntryView | undefined
+): LeftOut | undefined {
+  if (placeOf(lists, campaign.game) === EXCLUDED) return 'excluded'
+  return entry?.notMined ? REASONS[entry.notMined] : undefined
+}
+
+export interface Left extends Listed {
+  reason: LeftOut
+}
+
+/** Running campaigns left out by choice, for Show excluded. */
+export function leftOutOf(sides: readonly Side[], lists: Lists): Left[] {
+  return sides.flatMap(({ platform, miner }) => {
+    const campaigns = byId(miner)
+    const listedOnce = new Set<string>()
+    return allEntries(miner).flatMap((entry): Left[] => {
+      const campaign = campaigns.get(entry.campaignId)
+      if (!campaign || campaign.state !== 'active' || listedOnce.has(campaign.id)) return []
+      const reason = reasonOf(lists, campaign, entry)
+      if (!reason) return []
+      listedOnce.add(campaign.id)
+      return [{ platform, campaign, reason }]
+    })
+  })
+}
+
+/** One game on one platform in Link to claim or Link accounts: one link covers its campaigns. */
+export interface LinkEntry {
+  key: string
+  platform: Platform
+  game: string
+  /** The one named and shown: the soonest to matter. */
+  campaign: CampaignView
+  url: string | undefined
+  /** Drops whose pictures show, and how many there are. */
+  drops: DropView[]
+  /** Minutes until it starts, when it's waiting in Up next. */
+  start: number | undefined
+  watched: number
+  total: number
+  miner: MinerView
+}
+
+export interface ClaimEntry extends LinkEntry {
+  /** The last moment to link and claim, as a timestamp. */
+  until: number
+}
+
+export interface LinkGroups {
+  claims: ClaimEntry[]
+  now: (LinkEntry & { live: boolean })[]
+  stuck: LinkEntry[]
+  next: LinkEntry[]
+  unsure: LinkEntry[]
+  skip: (LinkEntry & { reason: LeftOut })[]
+  never: LinkEntry[]
+}
+
+const DAY_MS = 86_400_000
+
+/** A day after the end, unless the site says otherwise. */
+export const claimDeadline = (campaign: CampaignView): number =>
+  campaign.claimUntil ? Date.parse(campaign.claimUntil) : Date.parse(campaign.endsAt) + DAY_MS
+
+const needsLink = (c: CampaignView): boolean => !c.badgesEmotes && (!c.linked || !!c.linkUnknown)
+
+/** Finished, and waiting for nothing but the link. */
+export const isOwed = (campaign: CampaignView, drop: DropView): boolean =>
+  !campaign.linked && !campaign.badgesEmotes && !drop.claimed && drop.awaitsConnection
+
+const neverLinked = (lists: Lists, game: string, platform: Platform): boolean =>
+  (lists.neverLink ?? []).some((n) => n.platform === platform && gameKey(n.game) === gameKey(game))
+
+export function linkGroupsOf(sides: readonly Side[], lists: Lists, now: number): LinkGroups {
+  const groups: LinkGroups = {
+    claims: [],
+    now: [],
+    stuck: [],
+    next: [],
+    unsure: [],
+    skip: [],
+    never: []
+  }
+  for (const side of sides) {
+    const { platform, miner } = side
+    const entries = new Map<string, QueueEntryView>()
+    for (const e of allEntries(miner)) {
+      if (!entries.has(e.campaignId)) entries.set(e.campaignId, e)
+    }
+    const games = new Map<string, CampaignView[]>()
+    for (const c of miner.campaigns) {
+      if (!needsLink(c)) continue
+      const key = gameKey(c.game)
+      games.set(key, [...(games.get(key) ?? []), c])
+    }
+    const lastId = stoppedOf(side) ? miner.lastWatched?.campaignId : undefined
+    for (const [gameId, all] of games) {
+      const key = `${platform}:${gameId}`
+      const entryOf = (c: CampaignView, shown: DropView[], start?: number): LinkEntry => ({
+        key,
+        platform,
+        game: c.game,
+        campaign: c,
+        url: c.linkUrl,
+        drops: shown,
+        start,
+        watched: Math.max(0, ...c.drops.map((d) => Math.min(d.minutes, d.requiredMinutes))),
+        total: Math.max(0, ...c.drops.map((d) => d.requiredMinutes)),
+        miner
+      })
+      const never = neverLinked(lists, all[0]!.game, platform)
+
+      const owed = all
+        .map((c) => ({ c, drops: inOrder(c).filter((d) => isOwed(c, d)) }))
+        .filter((o) => o.drops.length > 0 && claimDeadline(o.c) > now)
+        .sort((a, b) => claimDeadline(a.c) - claimDeadline(b.c))
+      if (owed[0] && !never) {
+        groups.claims.push({
+          ...entryOf(
+            owed[0].c,
+            owed.flatMap((o) => o.drops)
+          ),
+          until: claimDeadline(owed[0].c)
+        })
+        continue
+      }
+
+      const running = all
+        .filter((c) => c.state === 'active' && c.drops.some((d) => !d.claimed))
+        .sort((a, b) => a.endsAt.localeCompare(b.endsAt))
+      const first = running[0]
+      if (!first) continue
+      if (never) {
+        groups.never.push(entryOf(first, inOrder(first)))
+        continue
+      }
+      const unclaimed = (c: CampaignView): DropView[] => inOrder(c).filter((d) => !d.claimed)
+      const pick = (test: (c: CampaignView) => boolean): CampaignView | undefined =>
+        running.find(test)
+      const active = pick((c) => c.id === miner.active?.campaignId && miner.status === 'watching')
+      if (active) {
+        groups.now.push({ ...entryOf(active, unclaimed(active)), live: true })
+        continue
+      }
+      const mined = pick((c) => !!entries.get(c.id)?.mined || c.id === lastId)
+      const part = pick(
+        (c) => (!!entries.get(c.id)?.mined || c.id === lastId) && c.drops.some((d) => d.minutes > 0)
+      )
+      if (part) {
+        groups.now.push({ ...entryOf(part, unclaimed(part)), live: false })
+        continue
+      }
+      const stuck = pick((c) => entries.get(c.id)?.notMined === 'noProgress')
+      if (stuck) {
+        groups.stuck.push(entryOf(stuck, unclaimed(stuck)))
+        continue
+      }
+      if (mined) {
+        const start = entries.get(mined.id)?.startsInMinutes
+        const list = mined.linkUnknown ? groups.unsure : groups.next
+        list.push(entryOf(mined, unclaimed(mined), stoppedOf(side) ? undefined : start))
+        continue
+      }
+      const reason = reasonOf(lists, first, entries.get(first.id))
+      if (reason === 'never-link') groups.never.push(entryOf(first, unclaimed(first)))
+      else if (reason) groups.skip.push({ ...entryOf(first, unclaimed(first)), reason })
+    }
+  }
+  groups.claims.sort((a, b) => a.until - b.until)
+  // What is being collected right now comes first.
+  groups.now.sort((a, b) => Number(b.live) - Number(a.live))
+  const soonest = (a: LinkEntry, b: LinkEntry): number =>
+    (a.start ?? Infinity) - (b.start ?? Infinity)
+  groups.next.sort(soonest)
+  groups.unsure.sort(soonest)
+  return groups
+}
+
+/** "6 to link": games per platform that need a link and will be, or are being, collected. */
+export const toLinkCount = (g: LinkGroups): number =>
+  g.now.length + g.stuck.length + g.next.length + g.unsure.length

@@ -8,10 +8,12 @@ export function TopPanel(props: {
   className: string | undefined
   /** Opened from the keyboard: the first item gets focus, so arrows work straight away. */
   focus: boolean
+  /** It sizes and scrolls itself. */
+  fitted?: boolean
   children: ReactNode
 }): ReactNode {
   const panel = useRef<HTMLDivElement>(null)
-  useFitHeight(panel, true)
+  useFitHeight(panel, !props.fitted)
   useFit(panel, true)
   const { focus } = props
   useLayoutEffect(() => {

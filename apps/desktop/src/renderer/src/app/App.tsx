@@ -1,15 +1,11 @@
-// The app's window: the top bar, the page, and collecting now along the bottom. Pages not yet
-// rebuilt are the old ones, in their own look.
-import '@fontsource-variable/archivo'
+// The app's window: the top bar, the page, and collecting now along the bottom.
 import '@fontsource-variable/inter'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { invoke } from '../ipc'
-import { useApiIssues, useSettings, useUpdates } from '../live'
-import { TwitchApiPage } from '../next/pages/TwitchApiPage'
-import { UpdatesPage } from '../next/pages/UpdatesPage'
-import old from '../next/ui.module.css'
+import { useSettings, useUpdates } from '../live'
 import styles from './App.module.css'
 import { useMiddleClickScroll } from './autoscroll'
+import { ChecksPage } from './checks/ChecksPage'
 import { CurrentAway } from './current-away'
 import { useNow } from './data'
 import { DropsPage } from './drops/DropsPage'
@@ -20,6 +16,7 @@ import { LibraryPage } from './library/LibraryPage'
 import { NotesPage } from './notes/NotesPage'
 import { NotesPopup } from './notes/NotesPopup'
 import { NowBar } from './NowBar'
+import { QuitQuestion } from './QuitQuestion'
 import { navigate, useHistoryKeys, useRoute, type Route } from './router'
 import { SettingsPage } from './settings/SettingsPage'
 import { useSignedOutGate } from './signed-out/gate'
@@ -29,7 +26,9 @@ import { SteamAutoImport } from './steam/SteamAutoImport'
 import { strings } from './strings'
 import tokens from './tokens.module.css'
 import { TopBar } from './TopBar'
+import { GameMenuHost } from './ui/GameMenu'
 import { useSheetMaker } from './ui/item-sheets'
+import { MessageBar } from './ui/Message'
 
 export function App(): ReactNode {
   // Kick's campaigns are public: they show before (or without) signing in there.
@@ -39,12 +38,23 @@ export function App(): ReactNode {
   const sources = useSources()
   const settings = useSettings()
   const updates = useUpdates()
-  const apiIssues = useApiIssues()
   const route = useRoute()
   const now = useNow()
   useHistoryKeys()
-  // The mini player's "Open full window".
-  useEffect(() => window.api.on('app:showDrops', () => navigate({ page: 'drops' })), [])
+  // From the mini player, the tray or a desktop notification.
+  useEffect(
+    () =>
+      window.api.on('app:show', (show) => {
+        if (show.page === 'drops') {
+          navigate({ page: 'drops', ...(show.campaignId ? { target: show.campaignId } : {}) })
+        } else if (show.page === 'linkToClaim') {
+          navigate({ page: 'drops', target: 'link-to-claim' })
+        } else if (show.page === 'game') {
+          navigate({ page: 'library', gameId: `name:${show.game}` })
+        } else navigate({ page: show.page })
+      }),
+    []
+  )
   useKeyboard()
   useMiddleClickScroll(styles['autoscrollMarker'])
   useSheetMaker()
@@ -59,22 +69,6 @@ export function App(): ReactNode {
   const [currentAway, setCurrentAway] = useState(false)
 
   const theme = settings?.general.theme ?? 'system'
-  // The old look, for old pages only: a new page is returned without it.
-  const legacy = (content: ReactNode): ReactNode => (
-    <div className={`${old['app']} ${styles['legacy']}`} data-theme={theme}>
-      {content}
-    </div>
-  )
-  const oldPage = (r: Route): ReactNode => {
-    if (!settings) return null
-    if (r.page === 'updates') return <UpdatesPage updates={updates} />
-    if (r.page === 'twitchApi') {
-      return <TwitchApiPage issues={apiIssues} settings={settings} issueId={r.issueId} />
-    }
-    return null
-  }
-
-  // The new pages aren't in the old pages' wrapper.
   const newPage = (r: Route): ReactNode => {
     if (!settings) return null
     if (r.page === 'drops') {
@@ -84,16 +78,23 @@ export function App(): ReactNode {
     if (r.page === 'updateNotes') {
       return <NotesPage settings={settings} sources={sources} current={updates?.currentVersion} />
     }
-    if (r.page === 'library') {
+    // New games is a page inside the Library: its sidebar stays.
+    if (r.page === 'library' || r.page === 'newGames') {
       return <LibraryPage sources={sources} settings={settings} route={r} />
     }
     if (r.page === 'history') return <HistoryPage sources={sources} />
     if (r.page === 'priority') return <GroupsPage sources={sources} game={r.game} />
-    return undefined
+    if (r.page === 'twitchApi' || r.page === 'kickApi') {
+      const platform = r.page === 'kickApi' ? 'kick' : 'twitch'
+      return <ChecksPage platform={platform} issueId={r.issueId} settings={settings} />
+    }
+    return null
   }
-  const fresh = newPage(route)
   const bar =
-    route.page === 'library' || route.page === 'history' || (route.page === 'drops' && currentAway)
+    route.page === 'library' ||
+    route.page === 'newGames' ||
+    route.page === 'history' ||
+    (route.page === 'drops' && currentAway)
   const frame = {
     className: `${tokens['root']} ${styles['shell']}`,
     'data-theme': theme,
@@ -111,6 +112,8 @@ export function App(): ReactNode {
             signedOut.start()
           }}
         />
+        <QuitQuestion />
+        <MessageBar />
       </div>
     )
   }
@@ -118,9 +121,7 @@ export function App(): ReactNode {
     <div {...frame}>
       <TopBar route={route} sources={sources} now={now} />
       <main ref={scroller} className={styles['main']} aria-label={strings.brand}>
-        <CurrentAway value={setCurrentAway}>
-          {fresh !== undefined ? fresh : legacy(oldPage(route))}
-        </CurrentAway>
+        <CurrentAway value={setCurrentAway}>{newPage(route)}</CurrentAway>
       </main>
       {settings && bar && (
         <NowBar sources={sources} settings={settings} slide={route.page === 'drops'} />
@@ -129,6 +130,10 @@ export function App(): ReactNode {
       {settings && updates && route.page === 'drops' && (
         <NotesPopup settings={settings} sources={sources} current={updates.currentVersion} />
       )}
+      <GameMenuHost />
+      <QuitQuestion />
+      {/* Above the bottom bar when it shows. */}
+      <MessageBar up={bar && sources.some((source) => source.present)} />
     </div>
   )
 }

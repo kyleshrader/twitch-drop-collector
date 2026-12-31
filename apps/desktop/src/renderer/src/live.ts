@@ -51,7 +51,11 @@ export function settingsSaved(queryClient: QueryClient): void {
 }
 
 /** Events that are simply the latest state of something. */
-type StateEvent = Exclude<EventChannel, 'settings:state' | 'app:showDrops'>
+// Kick's checks are followed by the Checks page itself (checks/data.ts).
+type StateEvent = Exclude<
+  EventChannel,
+  'settings:state' | 'app:show' | 'app:askQuit' | 'kickIssues:state'
+>
 
 const LIVE: { [E in StateEvent]: readonly string[] } = {
   'miner:state': MINER_KEY,

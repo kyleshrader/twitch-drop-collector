@@ -32,22 +32,23 @@ End-to-end windows stay invisible so they don't get in your way. Set `TDC_E2E_SH
 
 ## Layout
 
-| Path                                 | What                                                                                                                      |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `apps/desktop`                       | The Electron app: `src/main` (network, storage, OS integration), `src/preload` (the typed bridge), `src/renderer` (React) |
-| `apps/desktop/src/renderer/src/next` | The UI: CSS modules, its strings, icons only through `next/icons.ts`                                                      |
-| `packages/kernel`                    | Logger, clock and other basics; imports nothing from the workspace or the platform                                        |
-| `packages/core`                      | Domain rules, the miner, the Up next queue, services                                                                      |
-| `packages/api`                       | Twitch and Kick: requests, watching, sign-in, and the Twitch API change checks                                            |
-| `packages/storage`                   | The SQLite database: cache, claims, campaigns seen, watch sessions, events                                                |
-| `packages/config`                    | Settings: schema, defaults, migrations, the settings service                                                              |
-| `packages/ipc-contract`              | Every IPC channel, with its input and output schemas                                                                      |
-| `packages/ui`                        | Shared React components                                                                                                   |
-| `tooling`                            | Shared tsconfig bases, ESLint boundary rules and their tests                                                              |
-| `e2e`                                | Playwright tests (`tests/`) and the media recorder (`media/`)                                                             |
-| `media`                              | The trailer pipeline (`media/trailer/`) and a local server for the site                                                   |
-| `site`                               | The GitHub Pages site, published by `.github/workflows/pages.yml`                                                         |
-| `docs`                               | The spec, the decision log and the design notes                                                                           |
+| Path                                | What                                                                                                                       |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `apps/desktop`                      | The Electron app: `src/main` (network, storage, OS integration), `src/preload` (the typed bridge), `src/renderer` (React)  |
+| `apps/desktop/src/renderer/src/app` | The UI: one folder per page, shared parts in `ui/`, CSS modules, texts in strings files                                    |
+| `packages/kernel`                   | Logger, clock and other basics; imports nothing from the workspace or the platform                                         |
+| `packages/core`                     | Domain rules, the miner, the Up next queue, services                                                                       |
+| `packages/api`                      | Twitch and Kick: requests, watching, sign-in, and the Twitch API change checks                                             |
+| `packages/storage`                  | The SQLite database: cache, claims, campaigns seen, watch sessions, events                                                 |
+| `packages/config`                   | Settings: schema, defaults, migrations, the settings service                                                               |
+| `packages/ipc-contract`             | Every IPC channel, with its input and output schemas                                                                       |
+| `packages/ui`                       | Shared React components                                                                                                    |
+| `services/steam-games`              | The small web service the Steam import reads a public games list through ([its README](../services/steam-games/README.md)) |
+| `tooling`                           | Shared tsconfig bases, ESLint boundary rules and their tests                                                               |
+| `e2e`                               | Playwright tests (`tests/`) and the media recorder (`media/`)                                                              |
+| `media`                             | The trailer pipeline (`media/trailer/`) and a local server for the site                                                    |
+| `site`                              | The GitHub Pages site, published by `.github/workflows/pages.yml`                                                          |
+| `docs`                              | The spec, the decision log and the design notes                                                                            |
 
 ## Rules
 
@@ -67,7 +68,7 @@ These are enforced by lint, Yarn constraints and tests wherever they can be:
 - [spec.md](spec.md): the stack and repository spec the project started from.
 - [decisions.md](decisions.md): every library and design decision, with the reason, newest last.
 - [port-plan.md](port-plan.md): the plan for porting TwitchDropsMiner's behaviour.
-- [new-ui/ui-design.md](new-ui/ui-design.md): the UI's design. Also [queue-rules.md](new-ui/queue-rules.md) (how Up next sorts and splits) and [history.md](new-ui/history.md) (what History records and shows).
+- [new-ui/ui-design.md](new-ui/ui-design.md): notes on the UI's design; the newest decisions in the log win. Also [queue-rules.md](new-ui/queue-rules.md) (how Up next sorts and splits) and [history.md](new-ui/history.md) (what History records and shows).
 
 ## The trailer, screenshots and site
 
@@ -89,7 +90,7 @@ Everything under `media/trailer/out/` is a build product and is git-ignored. The
 
 ## Releases
 
-Bump `apps/desktop/package.json`, add the version and its release day to `apps/desktop/src/renderer/src/next/notes/versions.ts` (the app and the GitHub release both show it), update the version in the README's download table (its links name the version), then push a tag `v<version>`. The site's download section reads the releases from GitHub, so it needs no change. `.github/workflows/release.yml` builds the installers, signs them when the signing secrets are set, and publishes the GitHub release the updater reads. Installers can also be built locally with `yarn workspace @tdc/desktop build:win`, `build:mac` or `build:linux`.
+Bump `apps/desktop/package.json`, add the version and its release day to `apps/desktop/src/renderer/src/app/notes/versions.ts` (the app and the GitHub release both show it), update the version in the README's download table (its links name the version), then push a tag `v<version>` that matches `apps/desktop/package.json`. `node apps/desktop/scripts/release-notes.mjs` prints the release text to check first. A version with a pre-release part (`1.2.0-beta.1`) is published as a pre-release. The site's download section reads the releases from GitHub, so it needs no change. `.github/workflows/release.yml` checks the tag, makes a draft release, runs `yarn check`, builds the installers on Windows, macOS and Linux, signs them when the signing secrets are set, and publishes the release the updater reads once every platform’s files are in it. Installers can also be built locally with `yarn workspace @tdc/desktop build:win`, `build:mac` or `build:linux`.
 
 ## Contributing
 

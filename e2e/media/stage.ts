@@ -1,13 +1,19 @@
 // The trailer's stage: the app with the demo data and the mock Twitch and Kick, a visible cursor (a
 // recording has none), smooth mouse moves, and frame capture through Chromium's screencast.
-import type { CDPSession, ElectronApplication, Locator, Page } from '@playwright/test'
+import {
+  expect,
+  type CDPSession,
+  type ElectronApplication,
+  type Locator,
+  type Page
+} from '@playwright/test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchApp, signIn, twitchEndpoints } from '../tests/app'
+import { launchApp, twitchEndpoints } from '../tests/app'
 import { startMockKick } from '../tests/mock-kick'
-import { startMockTwitch, type MockTwitch } from '../tests/mock-twitch'
+import { MINING_DROPS, startMockTwitch, type MockTwitch } from '../tests/mock-twitch'
 import { addTwitchCampaigns, KICK_CAMPAIGNS, writeDemoData } from './demo'
 
 export const TRAILER = fileURLToPath(new URL('../../media/trailer/', import.meta.url))
@@ -29,6 +35,7 @@ export async function openStage(options: { theme?: 'dark' | 'light' } = {}): Pro
     'https://static-cdn.jtvnw.net/ttv-boxart/263490_IGDB-285x380.jpg',
     KICK_CAMPAIGNS
   )
+  kick.minutes = 24
   const userDataDir = mkdtempSync(join(tmpdir(), 'tdc-trailer-'))
   writeDemoData(userDataDir, options.theme ?? 'dark')
   const { app, window: page } = await launchApp(userDataDir, {
@@ -42,12 +49,17 @@ export async function openStage(options: { theme?: 'dark' | 'light' } = {}): Pro
     // Report on GitHub and channel links would open the browser; not on the stage.
     shell.openExternal = async () => {}
   }, SIZE)
-  await signIn(page, 'Twitch')
-  await signIn(page, 'Kick')
-  await page
-    .getByText(/watching/)
-    .nth(1)
-    .waitFor({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Sign in with Twitch' }).click()
+  await page.getByRole('button', { name: 'Sign in with Kick' }).click()
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
+  // Both platforms are collecting once each half of Current shows progress.
+  await page.getByRole('progressbar').nth(1).waitFor({ timeout: 30_000 })
+  // Some way into each platform's first drop, rather than at its start.
+  await expect.poll(() => twitch.topics.has('user-drop-events.4242')).toBe(true)
+  twitch.publish('user-drop-events.4242', {
+    type: 'drop-progress',
+    data: { drop_id: MINING_DROPS[0].id, current_progress_min: 38, required_progress_min: 60 }
+  })
   // Box art loads from Twitch's image servers into the app's cache; fetch it all once now, so
   // the scenes never show the letter placeholders.
   await page.evaluate(() => (location.hash = '#/library'))

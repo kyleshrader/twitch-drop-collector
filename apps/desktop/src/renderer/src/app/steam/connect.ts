@@ -1,62 +1,43 @@
-// Asking main to connect Steam, and remembering that the import window should open afterwards.
-import { useQueryClient } from '@tanstack/react-query'
-import type { SteamView } from '@tdc/ipc-contract'
+// Asking main to connect Steam, and whether the Import from Steam window is open.
 import { useSyncExternalStore } from 'react'
 import { invoke } from '../../ipc'
-import { STEAM_KEY } from '../../live'
-import { navigate } from '../router'
-import type { ImportWait } from './connection'
 
-let wait: ImportWait = null
+let open = false
 const listeners = new Set<() => void>()
 
-export function setImportWait(next: ImportWait): void {
-  wait = next
+/** Opens or closes the window that App draws (SteamAutoImport). */
+export function setImportOpen(next: boolean): void {
+  open = next
   for (const listener of listeners) listener()
 }
 
-export const useImportWait = (): ImportWait =>
+export const useImportOpen = (): boolean =>
   useSyncExternalStore(
     (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    () => wait
+    () => open
   )
 
 export function useSteamActions(): {
-  /** Connects from the Steam row: no window opens afterwards. */
+  /** Connects from the Steam row: no window opens. */
   connect: () => void
-  /** Goes to Settings, connects, and opens the import window once connected. */
+  /** Opens Import from Steam, which connects first when there is no account. */
   connectToImport: () => void
   checkAgain: () => void
   cancel: () => void
   disconnect: () => void
 } {
-  const queryClient = useQueryClient()
   // What comes after arrives as steam:state events; an older answer mustn't replace them.
   const ask = (
     channel: 'steam:connect' | 'steam:checkAgain' | 'steam:cancel' | 'steam:disconnect'
   ): void => void invoke(channel)
   return {
-    connect: () => {
-      setImportWait(null)
-      ask('steam:connect')
-    },
-    connectToImport: () => {
-      const account = queryClient.getQueryData<SteamView>(STEAM_KEY)?.account
-      setImportWait({ after: account?.readAt ?? '' })
-      navigate({ page: 'settings' })
-      ask('steam:connect')
-    },
+    connect: () => ask('steam:connect'),
+    connectToImport: () => setImportOpen(true),
     checkAgain: () => ask('steam:checkAgain'),
-    cancel: () => {
-      setImportWait(null)
-      ask('steam:cancel')
-    },
-    disconnect: () => {
-      setImportWait(null)
-      ask('steam:disconnect')
-    }
+    cancel: () => ask('steam:cancel'),
+    disconnect: () => ask('steam:disconnect')
   }
 }

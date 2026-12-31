@@ -47,9 +47,31 @@ export interface TwitchUser {
 
 export type AuthState =
   | { status: 'restoring' }
-  | { status: 'signedOut'; message?: string }
+  | {
+      status: 'signedOut'
+      message?: string
+      /** expired: the site refused the saved session. closed: the user closed the sign-in window. */
+      reason?: 'expired' | 'closed' | 'failed' | 'unreachable'
+      /** With expired: whose session it was. */
+      user?: TwitchUser
+    }
   | { status: 'signingIn'; method: SignInMethod }
   | { status: 'signedIn'; user: TwitchUser; verified: boolean }
+
+/** The sign-in page couldn't be loaded. */
+export class SiteUnreachableError extends Error {
+  constructor(site: string) {
+    super(`Can’t reach ${site}`)
+    this.name = 'SiteUnreachableError'
+  }
+}
+
+/** Why a sign-in didn't happen, when it wasn't the app that called it off. */
+export function signInFailure(error: unknown): 'closed' | 'failed' | 'unreachable' {
+  if (error instanceof AbortError) return 'closed'
+  const unreachable = ['SiteUnreachableError', 'RequestFailedError', 'TimeoutError']
+  return error instanceof Error && unreachable.includes(error.name) ? 'unreachable' : 'failed'
+}
 
 export class NotSignedInError extends Error {
   constructor() {
@@ -124,10 +146,29 @@ export function createAuthService(deps: {
     return session
   }
 
+  /** With a message the site refused the session: say whose it was. */
   const forgetSession = async (message?: string): Promise<void> => {
-    session = undefined
-    await store.clear()
-    setState(message ? { status: 'signedOut', message } : { status: 'signedOut' })
+    const stored = session?.stored
+    if (message === undefined) {
+      // Signing out: a session that can't be cleared stays signed in.
+      await store.clear()
+      session = undefined
+    } else {
+      session = undefined
+      await store
+        .clear()
+        .catch((error: unknown) => logger.warn('Could not clear the saved session', { error }))
+    }
+    setState(
+      message
+        ? {
+            status: 'signedOut',
+            message,
+            reason: 'expired',
+            ...(stored ? { user: { id: stored.userId, login: stored.login } } : {})
+          }
+        : { status: 'signedOut' }
+    )
   }
 
   return {
@@ -185,6 +226,7 @@ export function createAuthService(deps: {
       signingIn?.abort()
       const controller = new AbortController()
       signingIn = controller
+      const before = state
       const { profile } = deps
       setState({ status: 'signingIn', method })
       try {
@@ -216,14 +258,21 @@ export function createAuthService(deps: {
         if (signingIn !== controller) return // superseded by a newer sign-in
         const cancelled = controller.signal.aborted || error instanceof AbortError
         if (!cancelled) logger.warn('Sign-in failed', { error })
-        setState(
-          cancelled
-            ? { status: 'signedOut' }
-            : {
-                status: 'signedOut',
-                message: error instanceof Error ? error.message : 'Sign-in failed'
-              }
-        )
+        // An expired session stays expired when signing in again is given up.
+        const stillExpired = before.status === 'signedOut' && before.reason === 'expired'
+        if (controller.signal.aborted) {
+          setState(stillExpired ? before : { status: 'signedOut' })
+        } else if (stillExpired) {
+          setState(before)
+        } else if (cancelled) {
+          setState({ status: 'signedOut', reason: 'closed' })
+        } else {
+          setState({
+            status: 'signedOut',
+            reason: signInFailure(error),
+            message: error instanceof Error ? error.message : 'Sign-in failed'
+          })
+        }
       } finally {
         if (signingIn === controller) signingIn = undefined
       }
@@ -235,8 +284,8 @@ export function createAuthService(deps: {
 
     async signOut() {
       signingIn?.abort()
-      await forgetSession()
       await loginWindow.forget()
+      await forgetSession()
       logger.info('Signed out of Twitch')
     },
 

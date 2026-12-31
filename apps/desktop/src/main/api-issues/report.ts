@@ -54,7 +54,8 @@ export function reportBody(
       ''
     ].join('\n')
     if (body.length + part.length > MAX_BODY) {
-      body += '\n_More differences were left out; they are in twitch-api.log._\n'
+      const log = issue.source === 'kick' ? 'kick-api.log' : 'twitch-api.log'
+      body += `\n_More differences were left out; they are in ${log}._\n`
       break
     }
     body += part
@@ -64,7 +65,8 @@ export function reportBody(
 
 export function reportUrl(issue: ApiIssueView, app: { version: string; platform: string }): string {
   const url = new URL(ISSUES_URL)
-  url.searchParams.set('title', `Twitch API: ${issue.endpoint}: ${issue.summary}`.slice(0, 200))
+  const site = issue.source === 'kick' ? 'Kick' : 'Twitch'
+  url.searchParams.set('title', `${site} API: ${issue.endpoint}: ${issue.summary}`.slice(0, 200))
   url.searchParams.set('body', reportBody(issue, app))
   return url.toString()
 }

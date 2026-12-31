@@ -18,17 +18,16 @@ mkdirSync(htmlDir, { recursive: true })
 
 const require = createRequire(join(root, 'e2e', 'package.json'))
 const electron = require('electron')
-const fontFile = (family, file) =>
-  pathToFileURL(
-    join(
-      root,
-      'node_modules',
-      '@fontsource-variable',
-      family,
-      'files',
-      `${file}-latin-wght-normal.woff2`
-    )
-  ).href
+// The app's font, and the site's for the headings.
+const fontFile = (...path) => pathToFileURL(join(root, ...path)).href
+const INTER = fontFile(
+  'node_modules',
+  '@fontsource-variable',
+  'inter',
+  'files',
+  'inter-latin-wght-normal.woff2'
+)
+const ARCHIVO = fontFile('site', 'fonts', 'archivo.woff2')
 const logo = readFileSync(join(root, 'apps', 'desktop', 'build', 'icon.svg'), 'utf8')
 
 export const COLOURS = {
@@ -41,8 +40,8 @@ export const COLOURS = {
 }
 
 const page = (body, css = '') => `<!doctype html><html><head><meta charset="utf-8"><style>
-@font-face { font-family: Inter; src: url('${fontFile('inter', 'inter')}') format('woff2'); font-weight: 100 900; }
-@font-face { font-family: Archivo; src: url('${fontFile('archivo', 'archivo')}') format('woff2'); font-weight: 100 900; }
+@font-face { font-family: Inter; src: url('${INTER}') format('woff2'); font-weight: 100 900; }
+@font-face { font-family: Archivo; src: url('${ARCHIVO}') format('woff2'); font-weight: 100 900; }
 h1, .band { font-family: Archivo, sans-serif; font-weight: 800; letter-spacing: -.03em; }
 * { box-sizing: border-box; margin: 0; }
 html, body { background: transparent; width: 100%; height: 100%; overflow: hidden; }

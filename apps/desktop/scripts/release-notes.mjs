@@ -1,8 +1,8 @@
 // The GitHub release's text for this version, from the notes the app shows
-// (src/renderer/src/next/notes/versions.ts), with the downloads. Prints Markdown.
+// (src/renderer/src/app/notes/versions.ts), with the downloads. Prints Markdown.
 // Fails when the version has no notes or no release day, which stops the release.
 import { readFileSync } from 'node:fs'
-import { VERSION_NOTES } from '../src/renderer/src/next/notes/versions.ts'
+import { VERSION_NOTES } from '../src/renderer/src/app/notes/versions.ts'
 
 const { version, homepage } = JSON.parse(
   readFileSync(new URL('../package.json', import.meta.url), 'utf8')
@@ -20,13 +20,16 @@ if (!notes?.date) {
 const name = 'stream-drop-collector'
 const link = (file) => `[${file}](${homepage}/releases/download/v${version}/${file})`
 const deb = `${name}_${version}_amd64.deb`
+// The app reads these headings and lists back, to show what's in an update before it's installed
+// (src/main/updates/release-notes.ts).
+const list = (title, items) =>
+  items.length > 0 ? [`### ${title}`, '', ...items.map((c) => `- ${c}`), ''] : []
 const lines = [
   notes.intro,
   '',
   ...(notes.highlights ?? []).flatMap((h) => [`### ${h.title}`, '', h.text, '']),
-  ...(notes.highlights ? ['### Also new', ''] : []),
-  ...notes.changes.map((c) => `- ${c}`),
-  '',
+  ...list('Changed', notes.changes),
+  ...list('Fixed', notes.fixed ?? []),
   '## Download',
   '',
   '| Platform | Download | Notes |',

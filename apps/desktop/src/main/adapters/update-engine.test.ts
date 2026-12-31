@@ -18,7 +18,7 @@ describe('describeUpdateError', () => {
       'no published releases were found'
     ],
     ['HttpError: 503 Service Unavailable\nbody', 'the update server answered 503'],
-    ['net::ERR_INTERNET_DISCONNECTED', 'network error (net::ERR_INTERNET_DISCONNECTED)'],
+    ['net::ERR_INTERNET_DISCONNECTED', 'The connection dropped'],
     ['sha512 checksum mismatch, expected x\nmore', 'sha512 checksum mismatch, expected x']
   ])('%s', (message, expected) => {
     expect(describeUpdateError(new Error(message))).toBe(expected)
@@ -88,6 +88,6 @@ describe('check', () => {
 
   it('still fails on other errors', async () => {
     const engine = engineThatFails(updaterError('net::ERR_INTERNET_DISCONNECTED'))
-    await expect(engine.check()).rejects.toThrow('network error (net::ERR_INTERNET_DISCONNECTED)')
+    await expect(engine.check()).rejects.toThrow('The connection dropped')
   })
 })

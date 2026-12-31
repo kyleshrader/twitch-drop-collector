@@ -1,4 +1,5 @@
 // Drop and campaign rules (docs/port-plan.md §3 "Campaigns and drops"). Pure: time is passed in.
+import { gameKey } from '@tdc/kernel'
 import type { Campaign, Channel, Drop, Game, MiningPreferences } from './types'
 
 /** Games whose campaigns can be earned on any channel, whatever it streams. */
@@ -10,7 +11,15 @@ export const CLAIM_GRACE_MS = 24 * 60 * 60 * 1000
 
 export interface EarnContext {
   now: Date
-  preferences: Pick<MiningPreferences, 'enableBadgesEmotes' | 'enableUnlinked'>
+  preferences: Pick<
+    MiningPreferences,
+    | 'enableBadgesEmotes'
+    | 'enableUnlinked'
+    | 'enableUnfinishable'
+    | 'neverLink'
+    | 'platformOff'
+    | 'skipped'
+  >
 }
 
 export const isSpecialGame = (game: Game): boolean => SPECIAL_GAME_IDS.has(game.id)
@@ -36,12 +45,27 @@ export function hasBadgeOrEmote(c: Campaign): boolean {
 /** The rewards need a game account that isn't linked. Badges and emotes don't need one. */
 export const isUnlinked = (c: Campaign): boolean => !c.linked && !hasBadgeOrEmote(c)
 
+export type LeftOutByChoice = 'platformOff' | 'neverLink' | 'skipped'
+
+const names = (list: readonly string[] | undefined, game: string): boolean =>
+  list !== undefined && list.length > 0 && list.some((g) => gameKey(g) === gameKey(game))
+
+/** The user's own choices that leave a campaign out, whatever the settings say. */
+export function leftOutByChoice(
+  c: Campaign,
+  preferences: EarnContext['preferences']
+): LeftOutByChoice | undefined {
+  if (names(preferences.platformOff, c.game.name)) return 'platformOff'
+  if (names(preferences.neverLink, c.game.name)) return 'neverLink'
+  return preferences.skipped?.includes(c.id) ? 'skipped' : undefined
+}
+
 /**
  * Worth watching, which isn't the same as claimable (canClaimDrop). Badge and emote campaigns
  * follow their setting, unlinked ones theirs. Ones that watching proved useless for are left.
  */
 export function isEligible(c: Campaign, preferences: EarnContext['preferences']): boolean {
-  if (c.stalled) return false
+  if (c.stalled || leftOutByChoice(c, preferences)) return false
   if (hasBadgeOrEmote(c)) return preferences.enableBadgesEmotes
   return c.linked || preferences.enableUnlinked
 }
@@ -78,6 +102,7 @@ function baseEarnConditions(d: Drop, c: Campaign): boolean {
     !d.claimed &&
     (d.benefits.length > 0 || preconditionChain(c).has(d.id)) &&
     d.requiredMinutes > 0 &&
+    !d.claimFailed?.final &&
     !waitsForLink(d, c) &&
     d.extraMinutes < MAX_EXTRA_MINUTES
   )
@@ -92,12 +117,30 @@ function canEarnDropWithin(d: Drop, c: Campaign, now: Date, cutoff: Date): boole
   return baseEarnConditions(d, c) && d.endsAt > now && d.startsAt < cutoff
 }
 
+/**
+ * None of its drops could finish even if watching for it started now. A minute's grace: minutes
+ * are counted whole, so a drop can be closer than it reads.
+ */
+export function cantFinish(c: Campaign, now: Date): boolean {
+  const open = c.drops.filter((d) => baseEarnConditions(d, c) && d.endsAt > now)
+  const from = (d: Drop): number => Math.max(now.getTime(), d.startsAt.getTime())
+  return (
+    open.length > 0 &&
+    open.every((d) => totalRemainingMinutes(d, c) - 1 > (d.endsAt.getTime() - from(d)) / 60_000)
+  )
+}
+
+/** Left out for not being able to finish, with collecting those off. */
+export const skipsUnfinishable = (c: Campaign, ctx: EarnContext): boolean =>
+  ctx.preferences.enableUnfinishable === false && cantFinish(c, ctx.now)
+
 function campaignAllowsChannel(
   c: Campaign,
   ctx: EarnContext,
   channel: Channel | undefined
 ): boolean {
   if (!isEligible(c, ctx.preferences) || !isActive(c, ctx.now)) return false
+  if (skipsUnfinishable(c, ctx)) return false
   if (!channel) return true
   if (c.allowedChannels.length > 0 && !c.allowedChannels.some((a) => a.id === channel.id)) {
     return false
@@ -114,6 +157,7 @@ export function canEarnCampaign(c: Campaign, ctx: EarnContext, channel?: Channel
 export function canEarnCampaignWithin(c: Campaign, ctx: EarnContext, cutoff: Date): boolean {
   return (
     isEligible(c, ctx.preferences) &&
+    !skipsUnfinishable(c, ctx) &&
     isValid(c) &&
     c.endsAt > ctx.now &&
     c.startsAt < cutoff &&
@@ -128,6 +172,18 @@ function claimWindowOpen(d: Drop, c: Campaign, now: Date): boolean {
   )
 }
 
+/** Finished and still in its claim window, linked or not: what a delisted campaign is kept for. */
+export function stillOwed(c: Campaign, now: Date): boolean {
+  return (
+    now < claimUntil(c) &&
+    c.drops.some(
+      (d) =>
+        !d.claimed &&
+        (d.claimId !== undefined || (d.requiredMinutes > 0 && d.realMinutes >= d.requiredMinutes))
+    )
+  )
+}
+
 /**
  * We claim only for connected accounts. Twitch sometimes accepts a claim before the account is
  * connected, but then the reward never arrives, and repeated automatic claims stand out.
@@ -136,9 +192,17 @@ export function canClaimDrop(d: Drop, c: Campaign, now: Date): boolean {
   return claimWindowOpen(d, c, now) && !isUnlinked(c)
 }
 
-/** Finished, but waiting for the user to connect the game account before it can be claimed. */
+/** The last moment a finished drop of this campaign can be claimed. */
+export const claimUntil = (c: Campaign): Date => new Date(c.endsAt.getTime() + CLAIM_GRACE_MS)
+
+/**
+ * Finished, but waiting for the user to connect the game account before it can be claimed. Twitch
+ * may not give a claim ID until then, so the minutes count too.
+ */
 export function awaitsConnection(d: Drop, c: Campaign, now: Date): boolean {
-  return claimWindowOpen(d, c, now) && isUnlinked(c)
+  const finished =
+    d.claimId !== undefined || (d.requiredMinutes > 0 && d.realMinutes >= d.requiredMinutes)
+  return finished && !d.claimed && now < claimUntil(c) && isUnlinked(c)
 }
 
 // ---- minutes ---------------------------------------------------------------------------------

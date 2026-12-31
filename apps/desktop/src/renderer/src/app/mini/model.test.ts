@@ -1,40 +1,79 @@
-import type { MinerView } from '@tdc/ipc-contract'
+import type { AuthStateView, CampaignView, DropView, MinerView } from '@tdc/ipc-contract'
 import { describe, expect, it } from 'vitest'
-import type { PlatformState } from '../sources'
-import { miniLanes, startClock } from './model'
+import type { Lists } from '../lists'
+import type { Platform } from '../platform'
+import { platformState, type PlatformState } from '../sources'
+import { halfOf, halvesOf, startClock } from './model'
 
+const NOW = new Date(2026, 11, 29, 14, 6).getTime()
+const lists = { groups: [], exclude: [], added: [], skipOn: [] } as unknown as Lists
 const idle: MinerView = { status: 'idle', wanted: [], channels: [], campaigns: [] }
-const signedIn = { status: 'signedIn', user: { id: '1', login: 'a' }, verified: true } as const
-const source = (platform: 'twitch' | 'kick', over: Partial<PlatformState>): PlatformState => ({
-  platform,
-  auth: signedIn,
-  miner: idle,
-  signedIn: true,
-  ...over
-})
+const signedIn: AuthStateView = {
+  status: 'signedIn',
+  user: { id: '1', login: 'a' },
+  verified: true
+}
+const source = (
+  platform: Platform,
+  auth: AuthStateView = signedIn,
+  miner: MinerView = idle
+): PlatformState => platformState(platform, auth, miner)
 const running = { twitch: false, kick: false }
 
-describe('the mini player’s lanes', () => {
+const drop = (over: Partial<DropView>): DropView =>
+  ({
+    id: 'd',
+    name: 'Bear',
+    minutes: 38,
+    requiredMinutes: 60,
+    claimed: false,
+    awaitsConnection: false,
+    startsAt: new Date(NOW).toISOString(),
+    endsAt: new Date(NOW + 86_400_000).toISOString(),
+    ...over
+  }) as DropView
+const campaign = (over: Partial<CampaignView>): CampaignView =>
+  ({
+    id: 'c',
+    name: 'Harvest',
+    game: 'Palia',
+    state: 'active',
+    linked: false,
+    startsAt: new Date(NOW - 1000).toISOString(),
+    endsAt: new Date(NOW + 86_400_000).toISOString(),
+    badgesEmotes: false,
+    drops: [drop({})],
+    ...over
+  }) as CampaignView
+
+describe('a platform’s half', () => {
   it('waits for both sessions', () => {
-    expect(
-      miniLanes([source('twitch', {}), source('kick', { auth: undefined })], running)
-    ).toBeUndefined()
+    const kick = platformState('kick', undefined, undefined)
+    expect(halvesOf([source('twitch'), kick], running, lists, NOW)).toBeUndefined()
   })
 
-  it('has one for each signed-in platform, and one for an expired session', () => {
-    const out = { status: 'signedOut' } as const
-    const kick = source('kick', { auth: out, signedIn: false })
-    expect(miniLanes([source('twitch', {}), kick], running)).toHaveLength(1)
-    const expired = source('kick', { auth: { ...out, message: 'Expired' }, signedIn: false })
-    const lanes = miniLanes([source('twitch', {}), expired], running)!
-    expect(lanes[1]).toMatchObject({ message: 'Expired', canPause: false })
+  it('is left out signed out, and kept when the session expired', () => {
+    const out = source('kick', { status: 'signedOut' })
+    expect(halvesOf([source('twitch'), out], running, lists, NOW)).toHaveLength(1)
+    const expired = source('kick', { status: 'signedOut', reason: 'expired' })
+    expect(halfOf(expired, false, lists, NOW)).toMatchObject({ kind: 'idle', why: 'expired' })
   })
 
   it('says why there is nothing to show', () => {
-    const [lane] = miniLanes([source('twitch', {})], running)!
-    expect(lane).toMatchObject({ message: 'Nothing to collect on Twitch', canPause: true })
-    const [paused] = miniLanes([source('twitch', {})], { ...running, twitch: true })!
-    expect(paused).toMatchObject({ message: 'Paused', paused: true })
+    expect(halfOf(source('twitch'), false, lists, NOW)).toMatchObject({
+      kind: 'idle',
+      why: 'empty',
+      paused: false
+    })
+    expect(halfOf(source('twitch'), true, lists, NOW)).toMatchObject({ paused: true })
+  })
+
+  it('counts the finished drops waiting for a link', () => {
+    const waiting = campaign({
+      drops: [drop({ id: 'a', awaitsConnection: true }), drop({ id: 'b', awaitsConnection: true })]
+    })
+    const state = source('twitch', signedIn, { ...idle, campaigns: [waiting] })
+    expect(halfOf(state, false, lists, NOW)?.owed?.count).toBe(2)
   })
 })
 

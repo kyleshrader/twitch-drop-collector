@@ -26,10 +26,13 @@ const UNREACHABLE_MS = 5 * 60 * 1000
 /** A page lists only the current round, so it's not asked about older claims. */
 const ROUND_MS = 30 * 24 * HOUR_MS
 const FILE = /^[0-9a-f]{64}\.mp4$/
-const SHEET = /^[0-9a-f]{64}\.(tile|card)\.webp$/
+/** Raised when sheets are made another way, so the old ones are made again. */
+const SHEET_VERSION = 2
+const SHEET = new RegExp(`^[0-9a-f]{64}\\.v${SHEET_VERSION}\\.(tile|card)\\.webp$`)
+const OLD_SHEET = /^[0-9a-f]{64}(\.v\d+)?\.(tile|card)\.webp$/
 
 const sheetFile = (video: string, kind: 'tile' | 'card'): string =>
-  `${video.slice(0, -4)}.${kind}.webp`
+  `${video.slice(0, -4)}.v${SHEET_VERSION}.${kind}.webp`
 
 const isWebp = (data: Uint8Array): boolean => {
   const head = Buffer.from(data.subarray(0, 12)).toString('latin1')
@@ -53,10 +56,12 @@ export interface ItemViews {
   attach(drops: readonly CollectedDropView[]): CollectedDropView[]
   /** Finds and saves the videos these drops don't have yet. */
   refresh(drops: readonly ItemDrop[]): Promise<void>
-  /** The clip for each of these drops' pictures; none for a picture that leads to two. */
+  /** The clip, or that it's downloading, for each drop's picture; none where it'd be two. */
   lookup(drops: readonly ItemDrop[]): ItemView[]
   /** Keeps a sheet made from a saved video; false if it was refused. */
   saveSheet(input: SaveItemSheetInput): Promise<boolean>
+  /** Told when a download starts or ends, so the views can be sent again. */
+  onChange(listener: () => void): void
   /** A saved video or sheet, by its file name. */
   read(file: string): Promise<Buffer | undefined>
 }
@@ -86,6 +91,9 @@ export function createItemViews(deps: {
   const views = new Map<string, string>()
   const seconds = new Map<string, number>()
   const sheets = new Set<string>()
+  /** The drops whose clip is downloading, or waiting its turn to. */
+  const fetching = new Set<string>()
+  let changed = (): void => {}
   const triedAt = new Map<string, number>()
   /** When each source's site couldn't be reached. */
   const unreachableAt = new Map<string, number>()
@@ -177,19 +185,41 @@ export function createItemViews(deps: {
     const missing = drops.filter(
       (d) => d.game === source.game && d.rewards.length === 1 && !views.has(d.id)
     )
-    const saveFor = async (drop: ItemDrop, item: ListedItem | undefined): Promise<boolean> => {
-      if (!item) return false
-      const file = await save(item.video, source)
-      if (file) views.set(drop.id, file)
-      return true
+    /** Saves the found clips one by one, all of them shown as on their way meanwhile. */
+    const saveAll = async (found: readonly (readonly [ItemDrop, ListedItem])[]): Promise<void> => {
+      const coming = found.filter(([, item]) => isDue(item.video))
+      if (coming.length > 0) {
+        for (const [drop] of coming) fetching.add(drop.id)
+        changed()
+      }
+      try {
+        for (const [drop, item] of found) {
+          const file = await save(item.video, source)
+          if (file) views.set(drop.id, file)
+          if (fetching.delete(drop.id)) changed()
+        }
+      } finally {
+        // One that didn't come stops saying it's on its way.
+        const left = found.filter(([drop]) => fetching.delete(drop.id))
+        if (left.length > 0) changed()
+      }
     }
+    const matched = (
+      drops: readonly ItemDrop[],
+      items: (drop: ItemDrop) => readonly ListedItem[]
+    ): [ItemDrop, ListedItem][] =>
+      drops.flatMap((drop) => {
+        const item = matchItem(drop.rewards[0]!, items(drop))
+        return item ? [[drop, item]] : []
+      })
 
-    const unknown: ItemDrop[] = []
-    for (const drop of missing) {
+    const past = matched(missing, (drop) => {
       const day = (drop.claimedAt ?? drop.startsAt ?? '').slice(0, 10)
-      const past = source.past.filter((i) => day >= i.claimedFrom && day <= i.claimedUntil)
-      if (!(await saveFor(drop, matchItem(drop.rewards[0]!, past)))) unknown.push(drop)
-    }
+      return source.past.filter((i) => day >= i.claimedFrom && day <= i.claimedUntil)
+    })
+    const known = new Set(past.map(([drop]) => drop))
+    const unknown = missing.filter((drop) => !known.has(drop))
+    await saveAll(past)
 
     const since = clock.now().getTime() - ROUND_MS
     const recent = unknown.filter((d) => !d.claimedAt || Date.parse(d.claimedAt) >= since)
@@ -208,7 +238,7 @@ export function createItemViews(deps: {
         }
         listed.push(...items)
       }
-      for (const drop of recent) await saveFor(drop, matchItem(drop.rewards[0]!, listed))
+      await saveAll(matched(recent, () => listed))
     } catch (error) {
       // The page or a video didn't come: read it again next time.
       again()
@@ -244,6 +274,8 @@ export function createItemViews(deps: {
           for (const [file, s] of Object.entries(parsed.data.seconds)) seconds.set(file, s)
           for (const file of await readdir(dir).catch(() => [])) {
             if (SHEET.test(file)) sheets.add(file)
+            // Made the old way: nothing reads them again.
+            else if (OLD_SHEET.test(file)) await rm(join(dir, file), { force: true })
           }
         }
       } catch (error) {
@@ -274,13 +306,18 @@ export function createItemViews(deps: {
     },
     lookup(drops) {
       const byImage = new Map<string, Set<string>>()
+      const coming = new Set<string>()
       for (const drop of drops) {
         const file = views.get(drop.id)
+        if (!file && drop.imageUrl && fetching.has(drop.id)) coming.add(drop.imageUrl)
         if (!file || !drop.imageUrl) continue
         const files = byImage.get(drop.imageUrl) ?? new Set()
         byImage.set(drop.imageUrl, files.add(file))
       }
-      return [...byImage].flatMap(([imageUrl, files]) => {
+      const waiting = [...coming]
+        .filter((imageUrl) => !byImage.has(imageUrl))
+        .map((imageUrl): ItemView => ({ imageUrl, downloading: true }))
+      const ready = [...byImage].flatMap(([imageUrl, files]): ItemView[] => {
         if (files.size !== 1) return []
         const [file] = files
         const view: ItemView = { imageUrl, videoUrl: `${VIDEO_ORIGIN}/${file!}` }
@@ -293,6 +330,10 @@ export function createItemViews(deps: {
         }
         return [view]
       })
+      return [...ready, ...waiting]
+    },
+    onChange(listener) {
+      changed = listener
     },
     async saveSheet({ file, kind, seconds: length, data }) {
       const known = FILE.test(file) && [...views.values()].includes(file)

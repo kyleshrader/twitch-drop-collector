@@ -2,25 +2,25 @@
 // the drops received, or one game's page.
 import type { SettingsView } from '@tdc/ipc-contract'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import { useSteam } from '../../live'
-import { useLists, useNow } from '../data'
+import { useLists, useNow, useStored } from '../data'
 import { GamePage } from '../game/GamePage'
-import type { PlatformChoice } from '../platform'
+import { PLATFORM_INFO, type PlatformChoice } from '../platform'
 import { navigate, routeHref, type Route } from '../router'
 import type { PlatformState } from '../sources'
 import { useSteamActions } from '../steam/connect'
-import { SteamImport } from '../steam/SteamImport'
 import { buttonClass } from '../ui/button-class'
 import { Icon, type IconName } from '../ui/Icon'
 import { MenuItem, MenuLabel } from '../ui/menu'
 import { Popover } from '../ui/Popover'
 import { Segmented } from '../ui/Segmented'
 import ui from '../ui/ui.module.css'
+import { useGameContextMenu } from './context-menu'
 import { DropsGallery } from './DropsGallery'
-import { Covers, GameTable, NextDay, SearchResults, type View } from './GamesView'
+import { Covers, GameTable, LoadingCovers, NextDay, SearchResults, type View } from './GamesView'
 import { findGame } from './library'
 import styles from './Library.module.css'
 import { GROUPINGS, rowsOf, running, sectionsOf, type GameRow, type Grouping } from './model'
+import { NewGamesPage } from './NewGamesPage'
 import { useCampaignTimes } from './queue'
 import { usePlatformSearch } from './search'
 import { Sidebar } from './Sidebar'
@@ -35,34 +35,15 @@ const VIEWS: readonly { id: View; icon: IconName }[] = [
   { id: 'list', icon: 'menu' }
 ]
 
-/** A choice kept on this computer; browser storage may be unavailable. */
-function useStored<T extends string>(key: string, all: readonly T[]): [T, (value: T) => void] {
-  const [value, setValue] = useState<T>(() => {
-    try {
-      const saved = window.localStorage.getItem(key)
-      return all.find((v) => v === saved) ?? all[0]!
-    } catch {
-      return all[0]!
-    }
-  })
-  const store = (next: T): void => {
-    setValue(next)
-    try {
-      window.localStorage.setItem(key, next)
-    } catch {
-      // Remembered until the window closes.
-    }
-  }
-  return [value, store]
-}
-
 export function LibraryPage(props: {
   sources: readonly PlatformState[]
   settings: SettingsView
-  route: Extract<Route, { page: 'library' }>
+  route: Extract<Route, { page: 'library' | 'newGames' }>
 }): ReactNode {
   const { sources, settings, route } = props
-  const { gameId } = route
+  const newPage = route.page === 'newGames'
+  const gameId = route.page === 'library' ? route.gameId : undefined
+  const routeView = route.page === 'library' ? route.view : undefined
   const now = useNow()
   const { lists } = useLists()
   const data = useLibraryData(sources)
@@ -75,9 +56,7 @@ export function LibraryPage(props: {
   const [dropQuery, setDropQuery] = useState('')
   const [dropsBy, setDropsBy] = useState<'date' | 'game'>('date')
   const search = usePlatformSearch(query)
-  const account = useSteam()?.account
   const steam = useSteamActions()
-  const [importing, setImporting] = useState(false)
   // What was added from these results stays among them, showing its group, until the search ends.
   const [added, setAdded] = useState<ReadonlySet<string>>(new Set())
 
@@ -96,11 +75,16 @@ export function LibraryPage(props: {
   )
 
   const game = gameId ? findGame(games, gameId, data.known) : undefined
-  const gallery = !gameId && route.view === 'drops'
+  const contextMenu = useGameContextMenu(game?.name)
+  const gallery = !gameId && routeView === 'drops'
   const searching = !gallery && query.trim() !== ''
   // Found games already in the library are left to "In your library".
   const have = new Set(all.filter((r) => !added.has(r.key)).map((r) => r.key))
-  const found = query.trim() ? search.found.filter((f) => !have.has(f.key)) : []
+  const found = query.trim()
+    ? search.found.filter(
+        (f) => !have.has(f.key) && (platform === 'both' || f.platforms.includes(platform))
+      )
+    : []
 
   const shownSections = sections(rows)
   const flat =
@@ -108,8 +92,16 @@ export function LibraryPage(props: {
       ? [...running(rows), ...rows.filter((r) => r.endsIn === undefined)]
       : shownSections.flatMap((s) => s.rows)
 
+  const searchAll = (): void =>
+    document.querySelector<HTMLInputElement>(`input[aria-label="${t.searchAll}"]`)?.focus()
+  /** The games are the page: not the gallery, not a search. */
+  const listing = !gallery && !searching
+  const empty = listing && !data.loading && all.length === 0
+  const nothingHere = listing && !data.loading && all.length > 0 && rows.length === 0
+  const shown = listing && !data.loading && rows.length > 0
+
   return (
-    <div className={styles['library']}>
+    <div className={styles['library']} onContextMenu={contextMenu}>
       <Sidebar
         rows={all}
         sections={sections}
@@ -120,20 +112,30 @@ export function LibraryPage(props: {
           setQuery(next)
           if (!next) setAdded(new Set())
           // A search from the gallery shows its games.
-          if (next && gallery) navigate({ page: 'library' })
+          if (next && (gallery || newPage)) navigate({ page: 'library' })
         }}
         found={found}
         added={added}
         selected={game?.key}
-        home={!gameId}
+        home={!gameId && !newPage}
+        newGames={newPage}
+        loading={data.loading}
+        searching={search.searching}
+        failed={search.failed}
         shortcut={!gallery}
       />
       {/* Keyed, so each game opens at its top. */}
-      <div key={gameId ?? ''} className={styles['pane']} data-testid="library-pane">
-        {gameId ? (
+      <div
+        key={newPage ? 'new' : (gameId ?? '')}
+        className={styles['pane']}
+        data-testid="library-pane"
+      >
+        {newPage ? (
+          <NewGamesPage sources={sources} settings={settings} />
+        ) : gameId ? (
           <GamePage
             game={game}
-            view={route.view}
+            view={routeView}
             data={data}
             times={times}
             sources={sources}
@@ -258,9 +260,7 @@ export function LibraryPage(props: {
                           icon="search"
                           onClick={() => {
                             close()
-                            document
-                              .querySelector<HTMLInputElement>(`input[aria-label="${t.searchAll}"]`)
-                              ?.focus()
+                            searchAll()
                           }}
                         >
                           {t.searchPlatforms}
@@ -269,8 +269,7 @@ export function LibraryPage(props: {
                           icon="steam"
                           onClick={() => {
                             close()
-                            if (account) setImporting(true)
-                            else steam.connectToImport()
+                            steam.connectToImport()
                           }}
                         >
                           {t.importSteam}
@@ -296,30 +295,50 @@ export function LibraryPage(props: {
                 asked={search.asked}
                 searching={search.searching}
                 failed={search.failed}
+                onRetry={search.retry}
               />
             )}
-            {!gallery && !searching && rows.length === 0 && (
-              <p className={styles['note']}>
-                {data.loading ? t.loading : all.length === 0 ? t.noGames : t.noGamesMatch}
-              </p>
+            {listing && data.loading && <LoadingCovers small={view !== 'covers'} />}
+            {empty && (
+              <section className={styles['fresh']}>
+                <h2>{t.noGames}</h2>
+                <p>{t.noGamesText}</p>
+                <div className={styles['freshButtons']}>
+                  <button type="button" className={buttonClass()} onClick={searchAll}>
+                    <Icon name="search" size={13} />
+                    {t.searchPlatforms}
+                  </button>
+                  <button type="button" className={buttonClass()} onClick={steam.connectToImport}>
+                    <Icon name="steam" size={13} />
+                    {t.importSteam}
+                  </button>
+                </div>
+              </section>
             )}
-            {!gallery && !searching && rows.length > 0 && view !== 'list' && (
+            {nothingHere && platform !== 'both' && (
+              <div className={styles['none']}>
+                <span>{t.noGamesOn(PLATFORM_INFO[platform].name)}</span>
+                <button type="button" className={buttonClass()} onClick={() => setPlatform('both')}>
+                  {t.showBoth}
+                </button>
+              </div>
+            )}
+            {shown && view !== 'list' && (
               <>
                 {grouping === 'ending' && <NextDay rows={rows} times={times} now={now} />}
                 <Covers
                   sections={shownSections.filter((s) => s.by.kind !== 'next24')}
                   lists={lists}
                   small={view === 'small'}
+                  grouping={grouping}
+                  now={now}
                 />
               </>
             )}
-            {!gallery && !searching && rows.length > 0 && view === 'list' && (
-              <GameTable rows={flat} />
-            )}
+            {shown && view === 'list' && <GameTable rows={flat} />}
           </div>
         )}
       </div>
-      {importing && <SteamImport sources={sources} onClose={() => setImporting(false)} />}
     </div>
   )
 }

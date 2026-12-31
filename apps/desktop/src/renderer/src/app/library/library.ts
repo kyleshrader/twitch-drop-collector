@@ -64,6 +64,25 @@ const latest = (times: readonly (string | undefined)[]): string | undefined =>
     undefined
   )
 
+/**
+ * The claimed drops also count for "Recently claimed": a drop received before its campaign was
+ * dropped from the lists has no campaign left to say so.
+ */
+export function withClaims(
+  games: readonly LibraryGame[],
+  claims: readonly { game: string; claimedAt?: string }[]
+): LibraryGame[] {
+  const newest = new Map<string, string>()
+  for (const { game, claimedAt } of claims) {
+    const key = gameKey(game)
+    if (claimedAt && claimedAt > (newest.get(key) ?? '')) newest.set(key, claimedAt)
+  }
+  return games.map((game) => {
+    const at = latest([game.lastClaimedAt, newest.get(game.key)])
+    return at ? { ...game, lastClaimedAt: at } : game
+  })
+}
+
 /** What the app or a search knows about a game. */
 export interface KnownGame {
   id?: string

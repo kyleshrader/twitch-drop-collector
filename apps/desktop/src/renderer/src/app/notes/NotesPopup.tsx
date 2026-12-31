@@ -4,23 +4,30 @@ import type { SettingsView } from '@tdc/ipc-contract'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { invoke } from '../../ipc'
 import { SETTINGS_KEY } from '../../live'
-import { unseenNotes, type VersionNotes } from '../../next/notes/versions'
 import { navigate } from '../router'
 import type { PlatformState } from '../sources'
 import { Button, IconButton } from '../ui/Button'
 import { groupCovers } from './covers'
 import { longDay, shortVersion } from './format'
 import styles from './Notes.module.css'
-import { NotesBody } from './NotesBody'
+import { NotesBody, NoteList } from './NotesBody'
 import { text as t } from './text'
+import { popupNotes, type VersionNotes } from './versions'
+
+/** A skipped version in short: its highlights and changes as one list. */
+const shortList = (n: VersionNotes): string[] => [
+  ...(n.highlights ?? []).map((h) => `${h.title}. ${h.text}`),
+  ...n.changes,
+  ...(n.fixed ?? [])
+]
 
 function Popup(props: {
-  versions: readonly [VersionNotes, ...VersionNotes[]]
+  popup: NonNullable<ReturnType<typeof popupNotes>>
   covers: readonly { game: string; url: string }[]
   onClose: () => void
 }): ReactNode {
-  const { versions, covers, onClose } = props
-  const [newest, ...older] = versions
+  const { popup, covers, onClose } = props
+  const { notes: newest, since, also } = popup
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     // The dialog itself takes focus, so no button is ringed as it opens; Tab reaches them.
@@ -44,15 +51,20 @@ function Popup(props: {
       </div>
       <div className={styles['dialogBody']}>
         <NotesBody notes={newest} covers={covers} />
-        {older.map((notes) => (
-          <section key={notes.version} className={styles['older']}>
-            <h2>
-              {t.version(notes.version)}
-              {notes.date && <span className={styles['date']}>{longDay(notes.date)}</span>}
-            </h2>
-            <NotesBody notes={notes} covers={covers} />
-          </section>
-        ))}
+        {also.length > 0 && (
+          <>
+            <div className={styles['since']}>{t.alsoSince(since)}</div>
+            {also.map((notes) => (
+              <section key={notes.version} className={styles['older']}>
+                <h3>
+                  <span>{notes.version}</span>
+                  {notes.date && <span className={styles['date']}>{longDay(notes.date)}</span>}
+                </h3>
+                <NoteList items={shortList(notes)} />
+              </section>
+            ))}
+          </>
+        )}
       </div>
       <div className={styles['dialogFoot']}>
         <Button
@@ -87,11 +99,11 @@ export function NotesPopup(props: {
     mutationFn: () => invoke('updates:notesSeen'),
     onSuccess: (saved) => queryClient.setQueryData(SETTINGS_KEY, saved)
   })
-  const [newest, ...older] = unseenNotes(settings.internal.notesSeen, current)
-  if (closed || !newest) return null
+  const popup = popupNotes(settings.internal.notesSeen, current)
+  if (closed || !popup) return null
   return (
     <Popup
-      versions={[newest, ...older]}
+      popup={popup}
       covers={groupCovers(settings, sources)}
       onClose={() => {
         setClosed(true)

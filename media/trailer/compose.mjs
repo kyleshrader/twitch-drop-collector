@@ -183,6 +183,9 @@ ffmpeg([
   '-t',
   fmt(total),
   ...ENCODE,
+  // The finished file is smaller than its segments, which are only worked from.
+  '-crf',
+  '21',
   '-c:a',
   'aac',
   '-b:a',
@@ -202,7 +205,7 @@ ffmpeg([
   '-frames:v',
   '1',
   '-q:v',
-  '2',
+  '4',
   join(site, 'trailer-poster.jpg')
 ])
 const gif = join(site, 'trailer.gif')
@@ -215,7 +218,7 @@ ffmpeg([
   '-i',
   trailer,
   '-filter_complex',
-  `${parts.join(';')};${clips.map((_, i) => `[g${i}]`).join('')}concat=n=${clips.length}:v=1,fps=12,scale=880:-1:flags=lanczos,split[p][q];[p]palettegen=max_colors=128:stats_mode=diff[pal];[q][pal]paletteuse=dither=sierra2_4a`,
+  `${parts.join(';')};${clips.map((_, i) => `[g${i}]`).join('')}concat=n=${clips.length}:v=1,fps=10,scale=800:-1:flags=lanczos,split[p][q];[p]palettegen=max_colors=96:stats_mode=diff[pal];[q][pal]paletteuse=dither=sierra2_4a`,
   '-loop',
   '0',
   gif

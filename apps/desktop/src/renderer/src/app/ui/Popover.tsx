@@ -11,8 +11,8 @@ export interface PopoverProps {
   button: ReactNode
   buttonClass?: string | undefined
   buttonStyle?: CSSProperties
-  /** The button has no text of its own: show the label as its tooltip. */
-  tooltip?: boolean
+  /** The button has no text of its own: show the label, or this, as its tooltip. */
+  tooltip?: boolean | string
   shortcut?: string
   /** Which edge of the button the panel lines up with. */
   align?: 'start' | 'end'
@@ -57,7 +57,7 @@ export function Popover(props: PopoverProps): ReactNode {
         className={props.buttonClass}
         style={props.buttonStyle}
         aria-label={label}
-        title={props.tooltip ? label : undefined}
+        title={props.tooltip === true ? label : props.tooltip || undefined}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         aria-keyshortcuts={props.shortcut}

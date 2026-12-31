@@ -95,6 +95,7 @@
 
 /* Avatars: rounded squares, in the platform's color. */
 .avatar {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -122,6 +123,26 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.expired .avatar .face {
+  opacity: 0.55;
+}
+.expiredBadge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--fix);
+  color: #241a06;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--bar);
 }
 .kick .avatar {
   border-color: var(--kick);
@@ -193,6 +214,15 @@
 .facts dt {
   color: var(--text-muted);
 }
+.facts dd.amber {
+  color: var(--warning-text);
+}
+.cardSignIn {
+  padding: 0 13px 12px;
+}
+.cardSignIn > button {
+  width: 100%;
+}
 .facts dd {
   margin: 0;
   text-align: right;
@@ -222,23 +252,59 @@
   font-size: 13px;
 }
 .who {
-  flex: 1;
   min-width: 0;
-  text-align: right;
   font-weight: 500;
   color: var(--text-strong);
 }
+.whoMuted {
+  color: var(--text-muted);
+}
+.whoExpired {
+  color: var(--warning-text);
+}
+.headSpace {
+  flex: 1;
+}
+.headWarn {
+  color: var(--warning-text);
+}
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 9px;
+  font-size: 13.5px;
+}
+.waiting > span:first-child {
+  margin: 0 1px;
+}
+/* Over the plain items' own colors. */
+.appMenu button.signInAgain,
+.accountCard button.signInAgain {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.appMenu button.signInAgain > svg,
+.accountCard button.signInAgain > svg {
+  color: var(--warning);
+}
 
-/* Notifications. */
+/* Notifications: the list scrolls under its heading. */
 .notices {
   right: 0;
   top: 42px;
   width: 372px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 72px);
+  overflow: hidden;
 }
 .noticesHead {
   display: flex;
   align-items: center;
   height: 40px;
+  flex: none;
   padding: 0 8px 0 14px;
   border-bottom: 1px solid var(--line);
 }
@@ -248,36 +314,128 @@
   font-weight: 600;
   color: var(--text-strong);
 }
+.nothingNew {
+  padding: 22px 14px;
+  text-align: center;
+  color: var(--text-muted);
+}
+.noticeRows {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
 .notice {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 11px;
   padding: 11px 14px;
-  border-bottom: 1px solid var(--line);
+  border-top: 1px solid var(--line);
 }
-.notice:last-child {
-  border-bottom: 0;
+.notice:first-child {
+  border-top-color: transparent;
 }
 .notice > svg {
   margin-top: 2px;
+}
+.noticeLink:hover {
+  background: var(--control);
+}
+.noticeBody {
+  flex: 1;
+  min-width: 0;
 }
 .noticeTitle {
   font-weight: 600;
   color: var(--text-strong);
 }
+.dismissRoom {
+  padding-right: 22px;
+}
+.wholeRow {
+  display: block;
+  color: inherit !important;
+  text-decoration: none;
+}
+.wholeRow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
 .noticeDetail {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 6px;
   font-size: 13px;
   color: var(--text-muted);
 }
+.download {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.covers {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+}
+.moreCovers {
+  margin-left: 4px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 7px;
 }
-.actions > button,
-.actions > span > button {
+.actions > button {
+  position: relative;
+  z-index: 1;
   height: 25px;
+}
+.actions > button[aria-disabled='true'] {
+  cursor: default;
+}
+.groupMenu {
+  position: relative;
+  z-index: 1;
+  order: 9;
+  width: 100%;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--sunken);
+}
+.groupMenu > button {
+  height: 28px;
+}
+.dismiss {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-muted);
+}
+.dismiss:hover {
+  background: var(--control-hover);
+  color: var(--text-strong);
 }

@@ -8,7 +8,7 @@ import type {
   WebContentsView as WebContentsViewType
 } from 'electron'
 import type { ClientProfile } from '@tdc/api'
-import type { LoginWindow } from '@tdc/core'
+import { SiteUnreachableError, type LoginWindow } from '@tdc/core'
 import { AbortError, type Logger } from '@tdc/kernel'
 import { APP_NAME, APP_SLUG } from '../identity'
 import { SECURE_WEB_PREFERENCES } from '../policy'
@@ -180,7 +180,7 @@ export function createLoginWindow(deps: {
   /** Hidden windows for end-to-end tests (see TDC_E2E_INVISIBLE). */
   invisible?: boolean
   logger: Logger
-}): LoginWindow {
+}): LoginWindow & { show(): boolean } {
   const { BaseWindow, WebContentsView, session, site, userAgent, allowNavigation, logger } = deps
   const heading = `Sign in to ${site.name}`
 
@@ -189,7 +189,18 @@ export function createLoginWindow(deps: {
   session.setPermissionCheckHandler(() => false)
   site.guard?.(session)
 
+  let current: BaseWindowType | undefined
+
   return {
+    /** Brings the open sign-in window to the front; false when there is none. */
+    show() {
+      if (!current || current.isDestroyed()) return false
+      if (deps.invisible) return true
+      if (current.isMinimized()) current.restore()
+      current.show()
+      current.focus()
+      return true
+    },
     obtainToken(signal) {
       return new Promise<string>((resolve, reject) => {
         if (signal.aborted) return reject(new AbortError())
@@ -205,6 +216,7 @@ export function createLoginWindow(deps: {
           ...(deps.invisible ? { opacity: 0, skipTaskbar: true, focusable: false } : {})
         })
         window.setMenu?.(null)
+        current = window
         // devTools: false makes DevTools impossible to open, whatever the shortcut or menu.
         const bar = new WebContentsView({
           webPreferences: {
@@ -284,7 +296,9 @@ export function createLoginWindow(deps: {
         if (!deps.invisible) window.show()
         void contents.loadURL(url).catch((error: unknown) => {
           // A redirect we intercepted also aborts the load; only report real failures.
-          if (!settled) logger.warn('Login page failed to load', { error })
+          if (settled || String(error).includes('ERR_ABORTED')) return
+          logger.warn('Login page failed to load', { error })
+          finish({ error: new SiteUnreachableError(site.name) })
         })
       })
     },

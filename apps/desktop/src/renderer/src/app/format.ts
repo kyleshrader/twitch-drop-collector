@@ -12,10 +12,11 @@ export function hoursMinutes(minutes: number): string {
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} m`
 }
 
-/** "Ends in": the same, and whole days from 48 hours. "3 h", "9 d". */
+/** "Ends in": the same, rounded down to whole hours from 10 hours and whole days from 48. "2 h 40 m", "26 h", "9 d". */
 export function duration(minutes: number): string {
   const m = Math.max(0, Math.round(minutes))
-  return m >= 2880 ? `${Math.round(m / 1440)} d` : hoursMinutes(m)
+  if (m >= 2880) return `${Math.floor(m / 1440)} d`
+  return m >= 600 ? `${Math.floor(m / 60)} h` : hoursMinutes(m)
 }
 
 /** Time watched: days and hours. "8 d 4 h", "22 h". Under an hour, the minutes. */
@@ -28,9 +29,15 @@ export function timeWatched(minutes: number): string {
   return hours === 0 ? `${days} d` : `${days} d ${hours} h`
 }
 
-/** Progress in the minutes of one drop: "38 / 60 min". */
+/** Progress in the minutes of one drop: "38 / 60 min". From 10 hours in whole hours: "1 / 250 h". */
 export const progressText = (watched: number, needed: number): string =>
-  `${Math.floor(watched)} / ${Math.round(needed)} min`
+  needed >= 600
+    ? `${Math.floor(watched / 60)} / ${Math.floor(needed / 60)} h`
+    : `${Math.floor(watched)} / ${Math.round(needed)} min`
+
+/** What's left of one drop, in whole hours from 10. "22 m", "3 h 5 m", "248 h". */
+export const dropLeft = (minutes: number): string =>
+  minutes >= 600 ? `${Math.floor(minutes / 60)} h` : hoursMinutes(minutes)
 
 const NUMBER = new Intl.NumberFormat('en-US')
 /** Viewers: "2,184". */

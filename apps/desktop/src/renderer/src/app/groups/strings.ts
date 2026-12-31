@@ -15,7 +15,26 @@ export const strings = {
   removeTip: 'Delete',
   games: (n: number): string => `${n} ${n === 1 ? 'game' : 'games'}`,
   noGroups: 'No groups yet.',
-  toggle: (platform: string, on: boolean): string => `${platform} ${on ? 'on' : 'off'}`,
+  emptyGroup: 'Drag games here, or add them from the right',
+  switchOn: (platform: string): string => `Collecting on ${platform}. Click to turn off`,
+  switchOff: (platform: string): string => `${platform} is off for this game. Click to turn on`,
+  noDropsOn: (platform: string): string => `No ${platform} drops yet. Collects them if they come`,
+  off: 'Off',
+  bothOff: 'both platforms off',
+  notCollected: 'Not collected',
+  noneYet: 'None yet',
+  number: (n: number): string => `number ${n}`,
+  inGroup: (place: string, group: string): string => `${place} in ${group}`,
+  menu: (game: string): string => `${game} menu`,
+  moreTip: 'More',
+  moveTo: 'Move to',
+  moveGroup: (group: string): string => `Move ${group}`,
+  moving: (name: string): string =>
+    `Moving ${name}. Arrow keys move it, Space drops it, Esc cancels`,
+  deleted: (group: string, n: number): string =>
+    n === 0
+      ? `Deleted ${group}`
+      : `Deleted ${group}. Its ${n === 1 ? 'game is' : `${n} games are`} in Not set`,
   switchFor: (game: string, platform: string): string => `${game} on ${platform}`,
   columns: { game: 'Game', campaigns: 'Campaigns', ends: 'Ends in', group: 'Group' },
   more: (n: number): string => `+${n}`,

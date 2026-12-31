@@ -3,7 +3,6 @@
 import {
   memo,
   useCallback,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -13,7 +12,7 @@ import {
 import { useSteam } from '../../live'
 import { useLists } from '../data'
 import { useLibrary } from '../library/use-library'
-import { putGames, STEAM_GROUP, type Lists, type Place } from '../lists'
+import { NOT_SET, putGames, STEAM_GROUP, type Lists, type Place } from '../lists'
 import type { SeenByGame } from '../library/library'
 import type { PlatformState } from '../sources'
 import { Button, IconButton } from '../ui/Button'
@@ -23,17 +22,21 @@ import { PlatformMark } from '../ui/PlatformMark'
 import { Segmented } from '../ui/Segmented'
 import {
   addToOptions,
+  allTicked,
   inFilter,
   isTicked,
   searched,
   steamRows,
+  tickAll,
   tickedNames,
   type Choices,
   type SteamFilter,
   type SteamRow
 } from './model'
 import { useSteamActions } from './connect'
+import { importStage } from './connection'
 import { usePlatforms } from './platforms'
+import { SteamConnect } from './SteamConnect'
 import styles from './SteamImport.module.css'
 import { strings } from './strings'
 
@@ -137,17 +140,18 @@ function Window(props: {
   rows: readonly SteamRow[]
   lists: Lists
   onAdd: (names: string[], to: Place) => void
+  onChange: () => void
   onClose: () => void
 }): ReactNode {
   const { rows, lists, onClose } = props
-  const steam = useSteamActions()
   const dialog = useRef<HTMLDialogElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<SteamFilter>('all')
   const [choices, setChoices] = useState<Choices>(new Map())
   const [picked, setPicked] = useState<Place>(STEAM_GROUP)
-  useEffect(() => {
+  // A layout effect: the dialog must close while still on the page, or focus isn’t handed back.
+  useLayoutEffect(() => {
     const el = dialog.current
     if (el && !el.open) el.showModal()
     search.current?.focus()
@@ -165,16 +169,14 @@ function Window(props: {
     () => listed.reduce((n, row) => n + (isTicked(row, choices) ? 1 : 0), 0),
     [listed, choices]
   )
-  const all = listed.length > 0 && ticked === listed.length
+  const all = allTicked(listed, choices)
 
   const tick = useCallback(
     (appId: number, on: boolean) => setChoices((was) => new Map(was).set(appId, on)),
     []
   )
   const tickListed = (on: boolean): void => {
-    const next = new Map(choices)
-    for (const row of listed) next.set(row.appId, on)
-    setChoices(next)
+    setChoices(tickAll(listed, choices, on))
   }
   // A new search or filter starts its list at the top.
   const view = `${filter}:${query.trim().toLowerCase()}`
@@ -199,13 +201,7 @@ function Window(props: {
           <Icon name="check" size={13} />
           {t.account(props.account, rows.length)}
         </span>
-        <Button
-          variant="ghost"
-          onClick={() => {
-            onClose()
-            steam.connectToImport()
-          }}
-        >
+        <Button variant="ghost" onClick={props.onChange}>
           {t.change}
         </Button>
         <IconButton label={t.close} icon="x" onClick={onClose} />
@@ -247,7 +243,7 @@ function Window(props: {
             if (el) el.indeterminate = !all && ticked > 0
           }}
           checked={all}
-          disabled={listed.length === 0}
+          disabled={ticked === 0 && !listed.some((row) => row.place === NOT_SET)}
           onChange={(event) => tickListed(event.target.checked)}
         />
         <span className={styles['grow']}>{t.game}</span>
@@ -282,16 +278,38 @@ function Window(props: {
   )
 }
 
-/** Shown while there's a Steam account. */
+/** Connecting, until there is an account's list to choose from. */
 export function SteamImport(props: {
   sources: readonly PlatformState[]
   onClose: () => void
 }): ReactNode {
   const { sources, onClose } = props
-  const account = useSteam()?.account
+  const view = useSteam()
+  const account = view?.account
+  const steam = useSteamActions()
+  const [changedFrom, setChangedFrom] = useState<string>()
   const { games, known } = useLibrary(sources)
   const { lists, setLists } = useLists()
-  if (!account) return null
+  const stage = importStage(view, changedFrom)
+  const another = (): void => {
+    setChangedFrom(account?.readAt ?? '')
+    // Leaves a private list behind.
+    steam.cancel()
+  }
+  if (stage !== 'list' || !account) {
+    return (
+      <SteamConnect
+        stage={stage === 'list' ? 'connect' : stage}
+        view={view}
+        onAnother={another}
+        onClose={() => {
+          // A sign-in nobody is waiting for any more.
+          if (stage === 'waiting') steam.cancel()
+          onClose()
+        }}
+      />
+    )
+  }
   const seen: SeenByGame = {}
   for (const { platform, miner } of sources) {
     if (miner?.seenByGame) seen[platform] = miner.seenByGame
@@ -305,6 +323,7 @@ export function SteamImport(props: {
         setLists(putGames(lists, names, to, to === STEAM_GROUP ? t.group : undefined))
         onClose()
       }}
+      onChange={another}
       onClose={onClose}
     />
   )

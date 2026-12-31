@@ -155,7 +155,7 @@ export async function finish(ctx: Context): Promise<Answer> {
   if (!signIn) return badSignIn()
   if (verdict !== 'ok') return busyRedirect(verdict, signIn)
 
-  const back = (outcome: Outcome, error: 'cancelled' | 'failed'): Answer =>
+  const back = (outcome: Outcome, error: 'cancelled' | 'failed' | 'unreachable'): Answer =>
     answer(outcome, redirect(appUrl(signIn, { error })))
   if (query.get('openid.mode') === 'cancel') return back('cancelled', 'cancelled')
 
@@ -164,7 +164,7 @@ export async function finish(ctx: Context): Promise<Answer> {
   try {
     if (!(await confirmWithSteam(query, fetcher, now, ctx.stats))) return back('failed', 'failed')
   } catch (error) {
-    if (error instanceof SteamError) return back('steam', 'failed')
+    if (error instanceof SteamError) return back('steam', 'unreachable')
     throw error
   }
   ctx.sid = claim.id

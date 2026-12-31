@@ -41,6 +41,7 @@ export {
   createKickClient,
   KICK_ENDPOINTS,
   KickError,
+  KICK_SHAPES,
   kickImageUrl,
   KickSessionError,
   type KickCampaign,

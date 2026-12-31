@@ -5,7 +5,7 @@ import { useMemo } from 'react'
 import { useCollected, type PlatformDrop } from '../data'
 import { CALLS, type Platform } from '../platform'
 import type { PlatformState } from '../sources'
-import type { KnownGames, LibraryGame, SeenByGame } from './library'
+import { withClaims, type KnownGames, type LibraryGame, type SeenByGame } from './library'
 import { useLibrary } from './use-library'
 
 const REREAD_MS = 60_000
@@ -27,13 +27,14 @@ export interface LibraryData {
   /** Drops received and minutes watched, by gameKey. */
   received: ReadonlyMap<string, number>
   watched: ReadonlyMap<string, number>
-  /** Neither platform's campaigns have arrived yet. */
+  /** No campaigns have arrived yet. */
   loading: boolean
 }
 
 export function useLibraryData(sources: readonly PlatformState[]): LibraryData {
-  const { games, known } = useLibrary(sources)
+  const { games: listed, known } = useLibrary(sources)
   const drops = useCollected(sources, true)
+  const games = useMemo(() => withClaims(listed, drops ?? []), [listed, drops])
   const twitch = useHistory('twitch')
   const kick = useHistory('kick')
   const received = useMemo(() => {
@@ -57,6 +58,8 @@ export function useLibraryData(sources: readonly PlatformState[]): LibraryData {
   for (const { platform, miner } of sources) {
     if (miner?.seenByGame) seenByGame[platform] = miner.seenByGame
   }
-  const loading = sources.every((s) => !s.miner)
+  const loading =
+    sources.every((s) => !s.miner) ||
+    (games.length === 0 && sources.some((s) => s.miner?.status === 'loading'))
   return { games, known, seenByGame, drops, received, watched, loading }
 }

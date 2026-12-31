@@ -120,7 +120,7 @@ export function createSteamConnect(deps: {
     current = { over: new AbortController() }
     return current
   }
-  const finish = (status: 'idle' | 'cancelled' | 'failed'): void => {
+  const finish = (status: 'idle' | 'cancelled' | 'refused' | 'failed'): void => {
     end()
     library.setConnecting({ status })
   }
@@ -202,7 +202,7 @@ export function createSteamConnect(deps: {
       const query = new URLSearchParams(url.startsWith('/steam?') ? url.slice(7) : '')
       const ticket = Ticket.safeParse(query.get('ticket'))
       const error = query.get('error')
-      const known = error === 'cancelled' || error === 'failed' || error === 'busy'
+      const known = ['cancelled', 'failed', 'unreachable', 'busy'].includes(error ?? '')
       if (
         current !== attempt ||
         attempt.server === undefined ||
@@ -222,7 +222,10 @@ export function createSteamConnect(deps: {
       response.writeHead(200, PAGE_HEADERS).end(DONE_PAGE)
       deps.focusWindow()
       if (error === 'busy') busy(BUSY_SECONDS)
-      else if (error !== null) finish(error === 'cancelled' ? 'cancelled' : 'failed')
+      else if (error === 'cancelled') finish('cancelled')
+      // The service's word for a sign-in Steam didn't confirm.
+      else if (error === 'failed') finish('refused')
+      else if (error !== null) finish('failed')
       else {
         const until = clock.now().getTime() + TICKET_MS
         void read(attempt, { ticket: ticket.data!, verifier, until }, false)

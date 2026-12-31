@@ -1,18 +1,31 @@
 // The History page (the design's App-History): totals and the chart, filters, the list by day and
-// time per game. Platform and range change all of them; kind and search only the list.
+// time per game. Platform and range change all of them; kind and search only the list. Each of the
+// three parts has its own loading, empty and failed state.
 import { useQuery } from '@tanstack/react-query'
 import { gameKey } from '@tdc/ipc-contract'
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useNow, usePastCampaigns } from '../data'
+import {
+  memo,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode
+} from 'react'
+import { useNow, usePastCampaigns, useStored } from '../data'
 import { count, timeWatched } from '../format'
 import { CALLS, PLATFORMS, type Platform, type PlatformChoice } from '../platform'
 import { routeHref } from '../router'
 import type { PlatformState } from '../sources'
 import { Cover } from '../ui/Cover'
 import { DropPicture } from '../ui/DropPicture'
+import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
+import { Placeholder } from '../ui/Placeholder'
 import { PlatformMark } from '../ui/PlatformMark'
 import { Segmented } from '../ui/Segmented'
+import { Spinner } from '../ui/Spinner'
 import { searchText, show, type Shown } from './entries'
 import styles from './History.module.css'
 import { mergeHistory } from './merge'
@@ -22,6 +35,7 @@ import {
   daysOf,
   KINDS,
   midnight,
+  onlyPlatform,
   RANGES,
   takeDays,
   timePerGame,
@@ -50,7 +64,18 @@ const MONTH = new Intl.DateTimeFormat('en-US', { month: 'short' })
 const MONTH_YEAR = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' })
 
 /** How many entries are drawn at first, and added as the end of the list comes near. */
-const PAGE = 150
+const PAGE = 100
+/** How long adding them may take before the list says so. */
+const SLOW_MS = 500
+/** How many games Time per game shows before it asks. */
+const GAMES = 12
+
+/** Widths of the placeholder chart's bars and rows, as drawn. */
+const BONE_BARS = [38, 62, 50, 28, 70, 44, 56, 34, 66, 48, 74, 40, 58, 52]
+const BONE_ROWS = [46, 58, 38, 52, 44, 60, 36, 50].map((title, i) => ({
+  title: `${title}%`,
+  sub: `${[30, 24, 34, 22][i % 4]}%`
+}))
 
 const hours = (minutes: number): string => (minutes < 1 ? t.noHours : timeWatched(minutes))
 
@@ -74,18 +99,25 @@ function Chart(props: {
   bars: readonly Bar[]
   range: Range
   choice: PlatformChoice
+  /** A history from one platform: its bars all go up and use the full height. */
+  only: Platform | undefined
   today: number
 }): ReactNode {
-  const { bars, range, choice, today } = props
+  const { bars, range, choice, only, today } = props
   const [over, setOver] = useState<number>()
   const unit = unitOf(range)
   const at = over !== undefined && over < bars.length ? over : bars.length - 1
   const shown = bars[at]
-  const platforms = PLATFORMS.filter((p) => choice === 'both' || choice === p)
+  const platforms = only ? [only] : PLATFORMS.filter((p) => choice === 'both' || choice === p)
   // Both sides share one scale, whichever platform is picked.
-  const top = Math.max(1, ...bars.flatMap((b) => [b.minutes.twitch, b.minutes.kick]))
+  const scaled = only ? [only] : PLATFORMS
+  const top = Math.max(1, ...bars.flatMap((b) => scaled.map((p) => b.minutes[p])))
   const height = (bar: Bar, p: Platform): string =>
     `${platforms.includes(p) ? (bar.minutes[p] / top) * 96 : 0}%`
+  const label = (b: Bar): string =>
+    only
+      ? t.barLabelOne(barWhen(b, unit, today), hours(b.minutes[only]))
+      : t.barLabel(barWhen(b, unit, today), hours(b.minutes.twitch), hours(b.minutes.kick))
   return (
     <div className={styles['chart']}>
       <div className={`${styles['row']} ${styles['tip']}`}>
@@ -108,21 +140,25 @@ function Chart(props: {
             key={b.from}
             type="button"
             className={`${styles['bar']} ${i === at ? styles['on'] : ''}`}
-            aria-label={t.barLabel(
-              barWhen(b, unit, today),
-              hours(b.minutes.twitch),
-              hours(b.minutes.kick)
-            )}
+            aria-label={label(b)}
             onMouseEnter={() => setOver(i)}
             onFocus={() => setOver(i)}
           >
             <span className={styles['up']}>
-              <span className={styles['fill']} style={{ height: height(b, 'twitch') }} />
+              <span
+                className={`${styles['fill']} ${styles[only ?? 'twitch']}`}
+                style={{ height: height(b, only ?? 'twitch') }}
+              />
             </span>
             <span className={styles['zero']} />
-            <span className={styles['down']}>
-              <span className={styles['fill']} style={{ height: height(b, 'kick') }} />
-            </span>
+            {!only && (
+              <span className={styles['down']}>
+                <span
+                  className={`${styles['fill']} ${styles['kick']}`}
+                  style={{ height: height(b, 'kick') }}
+                />
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -133,6 +169,72 @@ function Chart(props: {
           </span>
         ))}
       </div>
+    </div>
+  )
+}
+
+/** A part that couldn't be read, with a way to read it again. */
+function Failed(props: { text: string; onRetry: () => void }): ReactNode {
+  return (
+    <div className={`${styles['row']} ${styles['failed']}`} role="status">
+      <Icon name="circleX" className={styles['error']} />
+      <span>{props.text}</span>
+      <Button onClick={props.onRetry}>{t.tryAgain}</Button>
+    </div>
+  )
+}
+
+function ChartBones(): ReactNode {
+  return (
+    <div className={styles['chart']} aria-busy="true">
+      <div className={styles['boneTip']}>
+        <Placeholder width={180} height={12} />
+      </div>
+      <div className={styles['boneBars']}>
+        {BONE_BARS.map((h, i) => (
+          <span key={i} style={{ height: `${h}%` }}>
+            <Placeholder width="100%" height="100%" radius={3} />
+          </span>
+        ))}
+      </div>
+      <div className={styles['axis']} />
+    </div>
+  )
+}
+
+function ListBones(): ReactNode {
+  return (
+    <section aria-busy="true">
+      <div className={styles['boneHead']}>
+        <Placeholder width={120} height={13} />
+      </div>
+      <div className={`${styles['card']} ${styles['entries']}`}>
+        {BONE_ROWS.map((r, i) => (
+          <div key={i} className={`${styles['row']} ${styles['entry']}`}>
+            <Placeholder width={36} height={36} />
+            <div className={`${styles['grow']} ${styles['boneLines']}`}>
+              <Placeholder width={r.title} height={11} />
+              <Placeholder width={r.sub} height={9} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function GameBones(): ReactNode {
+  return (
+    <div className={`${styles['card']} ${styles['gameList']}`} aria-busy="true">
+      {BONE_ROWS.map((_, i) => (
+        <div key={i} className={`${styles['row']} ${styles['game']}`}>
+          <Placeholder width={28} height={37} />
+          <div className={`${styles['grow']} ${styles['boneLines']}`}>
+            <Placeholder width="100%" height={11} />
+            <Placeholder width="100%" height={7} />
+          </div>
+        </div>
+      ))}
     </div>
   )
 }
@@ -173,6 +275,20 @@ function dayHead(start: number, today: number): { label: string; date: string } 
   return { label, date: (year ? DATE : DATE_YEAR).format(start) }
 }
 
+/** True once something has been pending for a while. */
+function useSlow(pending: boolean): boolean {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (!pending) return
+    const timer = setTimeout(() => setSlow(true), SLOW_MS)
+    return () => {
+      clearTimeout(timer)
+      setSlow(false)
+    }
+  }, [pending])
+  return pending && slow
+}
+
 /** Draws more of the list as its end comes near. */
 function More(props: { onNear: () => void }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
@@ -185,11 +301,11 @@ function More(props: { onNear: () => void }): ReactNode {
     if (!el) return
     const observer = new IntersectionObserver(
       (entries) => entries.some((e) => e.isIntersecting) && near.current(),
-      { root: el.closest('main'), rootMargin: '1200px' }
+      { root: el.closest('main'), rootMargin: '600px' }
     )
     observer.observe(el)
     return () => observer.disconnect()
-  })
+  }, [])
   return <div ref={ref} />
 }
 
@@ -204,17 +320,26 @@ export function HistoryPage(props: { sources: readonly PlatformState[] }): React
   const twitch = useQuery(read('twitch'))
   const kick = useQuery(read('kick'))
   const past = usePastCampaigns()
-  const [choice, setChoice] = useState<PlatformChoice>('both')
-  const [range, setRange] = useState<Range>('30d')
+  const [picked, setPicked] = useState<PlatformChoice>('both')
+  const [range, setRange] = useStored<Range>('tdc.next.history.range', RANGES, '30d')
+  const rangeDays = range === 'all' ? undefined : Number.parseInt(range, 10)
   const [kind, setKind] = useState<Kind>('all')
   const [text, setText] = useState('')
   const [limit, setLimit] = useState(PAGE)
+  const [allGames, setAllGames] = useState(false)
+  const [adding, startAdding] = useTransition()
+  const slow = useSlow(adding)
+  // Typing stays quick while a long history is searched.
+  const query = useDeferredValue(text)
 
   const rows = useMemo(
     () => mergeHistory({ twitch: twitch.data?.entries ?? [], kick: kick.data?.entries ?? [] }),
     [twitch.data, kick.data]
   )
   const watched = useMemo(() => watchedOf(rows), [rows])
+  const only = useMemo(() => onlyPlatform(rows), [rows])
+  // With one platform there is no platform filter, so nothing may stay picked.
+  const choice = only ? 'both' : picked
   const campaigns = sources.flatMap((s) => s.miner?.campaigns ?? [])
   const dropCounts = new Map([...past, ...campaigns].map((c) => [c.id, c.drops.length]))
   const countsKey = [...dropCounts].join()
@@ -226,8 +351,8 @@ export function HistoryPage(props: { sources: readonly PlatformState[] }): React
   )
   const today = midnight(now)
   const days = useMemo(
-    () => daysOf(items, { range, choice, kind, text, now: today }, searchText),
-    [items, range, choice, kind, text, today]
+    () => daysOf(items, { range, choice, kind, text: query, now: today }, searchText),
+    [items, range, choice, kind, query, today]
   )
   const total = days.reduce((sum, d) => sum + d.items.length, 0)
 
@@ -240,16 +365,38 @@ export function HistoryPage(props: { sources: readonly PlatformState[] }): React
   }
   for (const c of [...campaigns, ...past]) know(c.game, c.boxArtUrl)
 
-  const totals = totalsOf(rows, watched, range, choice, now)
-  const starts = [twitch.data?.startedAt, kick.data?.startedAt]
-    .filter((at): at is string => at !== undefined)
-    .map((at) => Date.parse(at))
-  const first = Math.min(...starts, ...rows.map((r) => Date.parse(r.at)))
-  const bars = barsOf(range, watched, Number.isFinite(first) ? first : undefined, now)
-  const games = timePerGame(watched, range, choice, now)
-  const most = Math.max(1, ...games.flatMap((g) => [g.minutes.twitch, g.minutes.kick]))
+  // Rows are newest first, so the last one is the oldest.
+  const oldest = rows.length > 0 ? Date.parse(rows[rows.length - 1]!.at) : Infinity
+  const first = Math.min(
+    oldest,
+    ...[twitch.data?.startedAt, kick.data?.startedAt].flatMap((at) =>
+      at === undefined ? [] : [Date.parse(at)]
+    )
+  )
+  const totals = useMemo(
+    () => totalsOf(rows, watched, range, choice, today),
+    [rows, watched, range, choice, today]
+  )
+  const bars = useMemo(
+    () => barsOf(range, watched, Number.isFinite(first) ? first : undefined, today),
+    [range, watched, first, today]
+  )
+  const games = useMemo(
+    () => timePerGame(watched, range, choice, today),
+    [watched, range, choice, today]
+  )
+  const shownGames = allGames ? games : games.slice(0, GAMES)
+  const most = Math.max(
+    1,
+    ...games.flatMap((g) => (only ? [g.minutes[only]] : [g.minutes.twitch, g.minutes.kick]))
+  )
   const loading = twitch.isLoading || kick.isLoading
-  const failed = twitch.isError || kick.isError
+  // A refresh that fails keeps what was read before.
+  const failed = !loading && ((twitch.isError && !twitch.data) || (kick.isError && !kick.data))
+  const retry = (): void => {
+    void twitch.refetch()
+    void kick.refetch()
+  }
 
   // Any change to what's shown starts the list from the top again.
   const change =
@@ -273,24 +420,44 @@ export function HistoryPage(props: { sources: readonly PlatformState[] }): React
           ).map(([key, value]) => (
             <div key={key} className={`${styles['row']} ${styles['total']}`}>
               <span className={`${styles['muted']} ${styles['grow']}`}>{t.totals[key]}</span>
-              <span className={`${styles['strong']} ${styles['figure']}`}>{value}</span>
+              {loading ? (
+                <Placeholder width={58} height={15} />
+              ) : (
+                <span className={`${styles['strong']} ${styles['figure']}`}>
+                  {failed ? t.unknown : value}
+                </span>
+              )}
             </div>
           ))}
         </div>
-        <Chart key={range} bars={bars} range={range} choice={choice} today={today} />
+        {loading ? (
+          <ChartBones />
+        ) : failed || watched.length === 0 ? (
+          <div className={`${styles['row']} ${styles['chartNote']}`}>
+            {failed ? (
+              <Failed text={t.chartFailed} onRetry={retry} />
+            ) : (
+              <span className={styles['muted']}>{t.noWatched}</span>
+            )}
+          </div>
+        ) : (
+          <Chart key={range} bars={bars} range={range} choice={choice} only={only} today={today} />
+        )}
       </section>
 
       <div className={styles['filters']}>
-        <Segmented
-          label={t.platformLabel}
-          options={[
-            { value: 'both', label: t.both },
-            { value: 'twitch', label: 'Twitch', mark: 'twitch' },
-            { value: 'kick', label: 'Kick', mark: 'kick' }
-          ]}
-          value={choice}
-          onChange={change(setChoice)}
-        />
+        {!only && (
+          <Segmented
+            label={t.platformLabel}
+            options={[
+              { value: 'both', label: t.both },
+              { value: 'twitch', label: 'Twitch', mark: 'twitch' },
+              { value: 'kick', label: 'Kick', mark: 'kick' }
+            ]}
+            value={choice}
+            onChange={change(setPicked)}
+          />
+        )}
         <Segmented
           label={t.rangeLabel}
           options={RANGES.map((value) => ({ value, label: t.ranges[value] }))}
@@ -318,82 +485,139 @@ export function HistoryPage(props: { sources: readonly PlatformState[] }): React
 
       <div className={styles['columns']}>
         <div className={styles['list']}>
-          {failed && (
-            <div className={styles['line']} role="alert">
-              {t.failed}
+          {loading ? (
+            <ListBones />
+          ) : failed ? (
+            <div className={styles['note']}>
+              <Failed text={t.listFailed} onRetry={retry} />
             </div>
+          ) : rows.length === 0 ? (
+            <div className={styles['note']}>{t.noHistory}</div>
+          ) : (
+            <>
+              {takeDays(days, limit).map((day) => {
+                const head = dayHead(day.start, today)
+                return (
+                  <section
+                    key={day.start}
+                    className={styles['day']}
+                    style={{ containIntrinsicSize: `auto ${day.items.length * 48 + 31}px` }}
+                  >
+                    <div className={`${styles['row']} ${styles['dayHead']}`}>
+                      <h2>{head.label}</h2>
+                      <span className={`${styles['muted']} ${styles['small']}`}>{head.date}</span>
+                      <span className={styles['grow']} />
+                      <span className={`${styles['muted']} ${styles['small']}`}>
+                        {t.dayDrops(day.drops)}
+                      </span>
+                    </div>
+                    <div className={`${styles['card']} ${styles['entries']}`}>
+                      {day.items.map((e) => (
+                        <Entry key={e.key} e={e} />
+                      ))}
+                    </div>
+                  </section>
+                )
+              })}
+              {total === 0 && <div className={styles['line']}>{t.none}</div>}
+              {slow && (
+                <div className={`${styles['row']} ${styles['foot']}`} role="status">
+                  <Spinner />
+                  {t.older}
+                </div>
+              )}
+              {total > 0 && total <= limit && (
+                <div className={`${styles['row']} ${styles['foot']}`}>
+                  {rangeDays === undefined ? t.end(DATE_YEAR.format(first)) : t.endRange(rangeDays)}
+                </div>
+              )}
+              {/* A new one for each hundred, so one that's still near asks again. */}
+              {total > limit && (
+                <More key={limit} onNear={() => startAdding(() => setLimit(limit + PAGE))} />
+              )}
+            </>
           )}
-          {loading && <div className={styles['line']}>{t.loading}</div>}
-          {!loading && !failed && total === 0 && <div className={styles['line']}>{t.none}</div>}
-          {takeDays(days, limit).map((day) => {
-            const head = dayHead(day.start, today)
-            return (
-              <section
-                key={day.start}
-                className={styles['day']}
-                style={{ containIntrinsicSize: `auto ${day.items.length * 48 + 31}px` }}
-              >
-                <div className={`${styles['row']} ${styles['dayHead']}`}>
-                  <h2>{head.label}</h2>
-                  <span className={`${styles['muted']} ${styles['small']}`}>{head.date}</span>
-                  <span className={styles['grow']} />
-                  <span className={`${styles['muted']} ${styles['small']}`}>
-                    {t.dayDrops(day.drops)}
-                  </span>
-                </div>
-                <div className={`${styles['card']} ${styles['entries']}`}>
-                  {day.items.map((e) => (
-                    <Entry key={e.key} e={e} />
-                  ))}
-                </div>
-              </section>
-            )
-          })}
-          {total > limit && <More onNear={() => setLimit((n) => n + PAGE)} />}
         </div>
 
         <aside className={styles['games']} aria-label={t.timePerGame}>
           <div className={`${styles['row']} ${styles['gamesHead']}`}>
             <h2>{t.timePerGame}</h2>
           </div>
-          <div className={`${styles['card']} ${styles['gameList']}`} data-keys="list">
-            {games.length === 0 && <div className={styles['noGames']}>{t.noTime}</div>}
-            {games.map((g) => (
-              <a
-                key={g.game}
-                className={styles['game']}
-                href={routeHref({ page: 'library', gameId: `name:${g.game}` })}
-              >
-                <Cover
-                  game={g.game}
-                  url={art.get(gameKey(g.game))}
-                  width={28}
-                  height={37}
-                  letterSize={16}
-                />
-                <div className={styles['grow']}>
-                  <div className={`${styles['row']} ${styles['num']} ${styles['gameTop']}`}>
-                    <span className={styles['side']}>
-                      {choice !== 'kick' && sideText(g.minutes.twitch)}
-                    </span>
-                    <span className={`${styles['cut']} ${styles['gameName']}`} title={g.game}>
-                      {g.game}
-                    </span>
-                    <span className={`${styles['side']} ${styles['right']}`}>
-                      {choice !== 'twitch' && sideText(g.minutes.kick)}
-                    </span>
-                  </div>
-                  <div className={styles['gameBars']}>
-                    {PLATFORMS.map((p) => (
-                      <span key={p} className={styles['track']}>
-                        <span style={{ width: `${(g.minutes[p] / most) * 100}%` }} />
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </a>
-            ))}
-          </div>
+          {loading ? (
+            <GameBones />
+          ) : failed ? (
+            <div className={styles['note']}>
+              <Failed text={t.timesFailed} onRetry={retry} />
+            </div>
+          ) : games.length === 0 ? (
+            <div className={styles['note']}>
+              {rangeDays === undefined ? t.noTime : t.noTimeRange(rangeDays)}
+            </div>
+          ) : (
+            <div className={`${styles['card']} ${styles['gameList']}`} data-keys="list">
+              {shownGames.map((g) => (
+                <a
+                  key={g.game}
+                  className={styles['game']}
+                  href={routeHref({ page: 'library', gameId: `name:${g.game}` })}
+                >
+                  <Cover
+                    game={g.game}
+                    url={art.get(gameKey(g.game))}
+                    width={28}
+                    height={37}
+                    letterSize={16}
+                  />
+                  {only ? (
+                    <div className={styles['grow']}>
+                      <div className={`${styles['row']} ${styles['num']} ${styles['soloTop']}`}>
+                        <span className={`${styles['cut']} ${styles['soloName']}`} title={g.game}>
+                          {g.game}
+                        </span>
+                        <span className={styles['soloTime']}>{sideText(g.minutes[only])}</span>
+                      </div>
+                      <div className={styles['solo']}>
+                        <span
+                          className={styles[only]}
+                          style={{ width: `${(g.minutes[only] / most) * 100}%` }}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className={styles['grow']}>
+                      <div className={`${styles['row']} ${styles['num']} ${styles['gameTop']}`}>
+                        <span className={styles['side']}>
+                          {choice !== 'kick' && sideText(g.minutes.twitch)}
+                        </span>
+                        <span className={`${styles['cut']} ${styles['gameName']}`} title={g.game}>
+                          {g.game}
+                        </span>
+                        <span className={`${styles['side']} ${styles['right']}`}>
+                          {choice !== 'twitch' && sideText(g.minutes.kick)}
+                        </span>
+                      </div>
+                      <div className={styles['gameBars']}>
+                        {PLATFORMS.map((p) => (
+                          <span key={p} className={styles['track']}>
+                            <span style={{ width: `${(g.minutes[p] / most) * 100}%` }} />
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </a>
+              ))}
+              {shownGames.length < games.length && (
+                <Button
+                  variant="ghost"
+                  className={styles['moreGames']}
+                  onClick={() => setAllGames(true)}
+                >
+                  {t.moreGames(games.length - shownGames.length)}
+                </Button>
+              )}
+            </div>
+          )}
         </aside>
       </div>
     </div>

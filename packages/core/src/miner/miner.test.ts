@@ -23,6 +23,13 @@ import { createMiner, type Miner } from './miner'
 
 // ---- fakes ---------------------------------------------------------------------------------
 
+const withFailure = (c: Campaign, dropId: string, final = false): Campaign => ({
+  ...c,
+  drops: c.drops.map((d) =>
+    d.id === dropId ? { ...d, claimFailed: { at: new Date(), reason: 'no', final } } : d
+  )
+})
+
 function fakeInventory(initial: Campaign[]) {
   let campaigns = initial
   const find = (dropId: string) => {
@@ -67,6 +74,12 @@ function fakeInventory(initial: Campaign[]) {
       campaigns = campaigns.map((c) => (c.id === id ? { ...c, stalled: true } : c))
     }),
     claimAll: vi.fn(async () => []),
+    checkLink: vi.fn(async () => false),
+    retryClaim: vi.fn(async () => ({ claimed: false })),
+    stopWaitingForClaim: vi.fn((dropId: string) => {
+      const found = find(dropId)
+      if (found) replace(withFailure(found.campaign, dropId, true))
+    }),
     onChange: () => () => {}
   }
   return service
@@ -104,6 +117,7 @@ function fakeChannels(initial: Channel[]) {
       all = all.map((x) => (x.id === id ? rest : x))
       return stream
     }),
+    lookUp: vi.fn(async () => []),
     setViewers: vi.fn((id: string, viewers: number) => {
       all = all.map((x) =>
         x.id === id && x.stream ? { ...x, stream: { ...x.stream, viewers } } : x
@@ -328,6 +342,57 @@ describe('miner', () => {
     expect(s.miner.snapshot().active?.drop?.id).toBe('rust-d2')
   })
 
+  describe('a refused claim', () => {
+    /** Marvel's only drop is finished and Twitch refuses it; Rust is next. */
+    const refused = async () => {
+      const s = setup({ prefs: { priority: ['Marvel Rivals', 'Rust'] } })
+      vi.mocked(s.inventory.claim).mockImplementation(async (id) => {
+        s.inventory.set(
+          s.inventory
+            .campaigns()
+            .map((c) => (c.drops.some((d) => d.id === id) ? withFailure(c, id) : c))
+        )
+        return false
+      })
+      await started(s)
+      expect(s.watch.watching()?.id).toBe('marvel-1')
+      s.realtime.publish('user-drop-events.user-1', {
+        type: 'drop-claim',
+        data: { drop_id: 'marvel-d1', drop_instance_id: 'x' }
+      })
+      await s.time.advance(10_000)
+      return s
+    }
+
+    it('keeps watching for five minutes, asks again, then moves on', async () => {
+      const s = await refused()
+      await s.time.advance(4 * 60_000)
+      expect(s.inventory.retryClaim).not.toHaveBeenCalled()
+      expect(s.watch.watching()?.id).toBe('marvel-1')
+      await s.time.advance(60_000)
+      expect(s.inventory.retryClaim).toHaveBeenCalledExactlyOnceWith('marvel-d1', expect.anything())
+      expect(s.watch.watching()?.id).toBe('rust-big')
+      await s.time.advance(20 * 60_000)
+      expect(s.inventory.retryClaim).toHaveBeenCalledOnce()
+    })
+
+    it('asks nothing more when Twitch counted it after all', async () => {
+      const s = await refused()
+      vi.mocked(s.inventory.refresh).mockImplementationOnce(async () => {
+        s.inventory.set(
+          s.inventory
+            .campaigns()
+            .map((c) => (c.id === 'marvel-c' ? markClaimed(c, 'marvel-d1') : c))
+        )
+        return s.inventory.campaigns() as Campaign[]
+      })
+      await s.time.advance(5 * 60_000)
+      expect(s.inventory.retryClaim).not.toHaveBeenCalled()
+      expect(s.inventory.stopWaitingForClaim).not.toHaveBeenCalled()
+      expect(s.watch.watching()?.id).toBe('rust-big')
+    })
+  })
+
   it('switches away when the watched channel goes offline', async () => {
     const s = setup()
     await started(s)
@@ -444,13 +509,26 @@ describe('miner', () => {
     expect(s.watch.watching()?.id).toBe('rust-small')
   })
 
-  it('reports a failed reload and retries five minutes later', async () => {
+  it('retries every minute, and calls it a problem after three failures', async () => {
     const s = setup()
-    vi.mocked(s.inventory.refresh).mockRejectedValueOnce(new Error('Twitch is down'))
+    const down = new Error('Twitch is down')
+    vi.mocked(s.inventory.refresh)
+      .mockRejectedValueOnce(down)
+      .mockRejectedValueOnce(down)
+      .mockRejectedValueOnce(down)
     await started(s)
-    expect(s.miner.snapshot()).toMatchObject({ status: 'error', message: 'Twitch is down' })
-    await s.time.advance(5 * 60 * 1000)
+    expect(s.miner.snapshot().problem).toBeUndefined()
+    await s.time.advance(60_000)
+    expect(s.miner.snapshot().problem).toBeUndefined()
+    await s.time.advance(60_000)
+    expect(s.miner.snapshot()).toMatchObject({
+      status: 'error',
+      message: 'Twitch is down',
+      problem: { message: 'Twitch is down' }
+    })
+    await s.time.advance(60_000)
     expect(s.miner.snapshot().status).toBe('watching')
+    expect(s.miner.snapshot().problem).toBeUndefined()
   })
 
   it('stops cleanly: unsubscribes everything and stops watching', async () => {

@@ -8,6 +8,7 @@ import {
   breakdown,
   findGame,
   gamesOf,
+  withClaims,
   groupGames,
   nameId,
   platformsOf,
@@ -263,5 +264,18 @@ describe('both platforms', () => {
       at: day(1)
     })
     expect(state(campaign('a', 'Rust', { state: 'expired' }))).toEqual({ kind: 'none' })
+  })
+})
+
+describe('claimed drops', () => {
+  it('count for a game whose campaigns no longer say when it was claimed', () => {
+    const games = withClaims(gamesOf(campaigns), [
+      { game: 'Marvel Rivals', claimedAt: day(5) },
+      { game: 'marvel rivals', claimedAt: day(2) },
+      { game: 'Rust', claimedAt: day(30) }
+    ])
+    const at = (name: string) => games.find((g) => g.name === name)?.lastClaimedAt
+    expect(at('Marvel Rivals')).toBe(day(5) > day(2) ? day(5) : day(2))
+    expect(at('Rust')).toBe(day(30) > day(17) ? day(30) : day(17))
   })
 })

@@ -62,9 +62,44 @@
 .dropSearch input::placeholder {
   color: var(--text-muted);
 }
-.note {
-  font-size: 13px;
+/* An empty list says why. */
+.none {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
   color: var(--text-muted);
+}
+.none > span:first-child {
+  flex: 1;
+}
+.fresh h2 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.fresh p {
+  margin: 4px 0 14px;
+  color: var(--text-muted);
+}
+.freshButtons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.failed {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 34px;
+  margin: -2px 0 10px;
+  font-size: 13px;
+}
+.failed .retry {
+  height: 25px;
 }
 
 /* Headings. */
@@ -104,9 +139,6 @@
 .foundTiles {
   gap: 16px;
 }
-.note + .foundTiles {
-  margin-top: 10px;
-}
 .smallTiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
@@ -122,15 +154,6 @@
   background: none;
   text-align: left;
   text-decoration: none;
-}
-/* Off-screen tiles aren't laid out or painted; their shadow and focus ring still show. */
-.tile {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 136px auto 224px;
-  overflow-clip-margin: 14px;
-}
-.smallTiles .tile {
-  contain-intrinsic-size: auto 84px auto 112px;
 }
 .art {
   position: relative;
@@ -304,6 +327,8 @@
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
+  /* Or the columns would change as rows come and go. */
+  table-layout: fixed;
   overflow: clip;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -388,9 +413,6 @@
   gap: 6px;
   font-size: 12.5px;
   color: var(--text-muted);
-}
-.tiles button.tile {
-  contain-intrinsic-size: auto 136px auto 182px;
 }
 .dialogName {
   margin-top: 12px;

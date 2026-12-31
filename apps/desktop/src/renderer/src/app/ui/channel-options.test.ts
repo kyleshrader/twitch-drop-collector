@@ -11,28 +11,35 @@ const channel = (id: string, more: object = {}) => ({
   ...more
 })
 
-describe('the channel menu', () => {
-  it('lists channels that count first, and grays the others streaming the game', () => {
+describe('the channel list', () => {
+  it('keeps the allowed channels, and says why the others streaming the game don’t count', () => {
     const list = channelOptions(
       { game: 'Rust', allowedLogins: ['A'] },
       [channel('b', { viewers: 99 }), channel('a'), channel('c', { game: 'Other' })],
       undefined
     )
-    expect(list.map((c) => [c.id, c.counts])).toEqual([
-      ['a', true],
-      ['b', false]
-    ])
+    expect(list.counts.map((c) => c.id)).toEqual(['a'])
+    expect(list.away.map((c) => [c.id, c.reason])).toEqual([['b', 'Nothing to earn']])
   })
 
-  it('counts any channel streaming the game without a list, unless it earns nothing', () => {
+  it('counts any channel streaming the game without a list, most watched first', () => {
     const list = channelOptions(
       { game: 'Rust' },
-      [channel('a', { unwatchable: 'dropsOff' }), channel('b')],
+      [
+        channel('a', { unwatchable: 'dropsOff' }),
+        channel('b'),
+        channel('c', { viewers: 50 }),
+        channel('d', { game: 'VALORANT', unwatchable: 'otherGame' }),
+        channel('e', { online: false, unwatchable: 'offline' })
+      ],
       undefined
     )
-    expect(list.map((c) => [c.id, c.counts])).toEqual([
-      ['b', true],
-      ['a', false]
-    ])
+    expect(list.counts.map((c) => c.id)).toEqual(['c', 'b'])
+    expect(list.away.map((c) => c.reason)).toEqual(['Drops are off', 'Playing VALORANT', 'Offline'])
+  })
+
+  it('always lists the channel being watched', () => {
+    const list = channelOptions({ game: 'Rust' }, [channel('a', { game: 'Other' })], 'a')
+    expect(list.counts.map((c) => c.id)).toEqual(['a'])
   })
 })

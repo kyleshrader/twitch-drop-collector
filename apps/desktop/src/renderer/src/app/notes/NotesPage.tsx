@@ -1,7 +1,8 @@
-// The design's App-Notes: every version's notes, reached from Settings and the arrow's menu.
+// The design's App-Notes: the app update, and every version's notes. Reached from Settings and the
+// arrow's menu.
 import type { SettingsView } from '@tdc/ipc-contract'
 import { useState, type ReactNode } from 'react'
-import { VERSION_NOTES } from '../../next/notes/versions'
+import { useUpdates } from '../../live'
 import { routeHref } from '../router'
 import type { PlatformState } from '../sources'
 import { Icon } from '../ui/Icon'
@@ -10,6 +11,9 @@ import { longDay, shortDay } from './format'
 import styles from './Notes.module.css'
 import { NotesBody } from './NotesBody'
 import { text as t } from './text'
+import { UpdateCard } from './UpdateCard'
+import { offeredNotes, offeredVersion } from './update-state'
+import { hasNotes, VERSION_NOTES, type VersionNotes } from './versions'
 
 export function NotesPage(props: {
   settings: SettingsView
@@ -18,8 +22,15 @@ export function NotesPage(props: {
   current: string | undefined
 }): ReactNode {
   const { settings, sources, current } = props
+  const updates = useUpdates()
   const [chosen, setChosen] = useState<string>()
-  const shown = VERSION_NOTES.find((n) => n.version === chosen) ?? VERSION_NOTES[0]
+  // A version on offer is first in the list. This build may not have its notes; its release does.
+  const offered = updates && offeredVersion(updates)
+  const versions: readonly VersionNotes[] =
+    offered && !VERSION_NOTES.some((n) => n.version === offered)
+      ? [offeredNotes(offered, updates.notes), ...VERSION_NOTES]
+      : VERSION_NOTES
+  const shown = versions.find((n) => n.version === chosen) ?? versions[0]
   if (!shown) return null
   return (
     <div className={styles['page']} data-testid="notes-page">
@@ -36,7 +47,7 @@ export function NotesPage(props: {
           <h1>{t.heading}</h1>
         </div>
         <div data-keys="list">
-          {VERSION_NOTES.map(({ version, date }) => (
+          {versions.map(({ version, date }) => (
             <button
               key={version}
               type="button"
@@ -53,15 +64,21 @@ export function NotesPage(props: {
           ))}
         </div>
       </nav>
-      <div className={styles['content']} key={shown.version}>
+      <div className={styles['content']}>
+        {updates && <UpdateCard updates={updates} />}
         <div className={styles['contentHead']}>
           <h2>{t.version(shown.version)}</h2>
           {shown.date && <span className={styles['muted']}>{longDay(shown.date)}</span>}
           {shown.version === current && <span className={styles['installed']}>{t.installed}</span>}
+          {shown.version === offered && <span className={styles['isNew']}>{t.new}</span>}
         </div>
-        <div className={styles['card']}>
-          <NotesBody notes={shown} covers={groupCovers(settings, sources)} />
-        </div>
+        {hasNotes(shown) ? (
+          <div className={styles['card']}>
+            <NotesBody notes={shown} covers={groupCovers(settings, sources)} />
+          </div>
+        ) : (
+          <div className={styles['none']}>{t.noNotes}</div>
+        )}
       </div>
     </div>
   )

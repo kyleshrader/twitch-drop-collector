@@ -24,5 +24,20 @@ export const strings = {
   addTo: 'Add to',
   group: 'My Steam Games',
   cancel: 'Cancel',
-  add: (n: number): string => `Add ${n} ${n === 1 ? 'game' : 'games'}`
+  add: (n: number): string => `Add ${n} ${n === 1 ? 'game' : 'games'}`,
+
+  signIn: 'Sign in through Steam',
+  waiting: 'Waiting for Steam…',
+  reading: 'Reading your games…',
+  privateTitle: 'This profile’s games are private',
+  privateText:
+    'In Steam, open Edit Profile, then Privacy Settings, and set Game details to Public.',
+  openSettings: 'Open Steam settings',
+  tryAgain: 'Try again',
+  another: 'Use another profile',
+  noneTitle: 'No games on this profile',
+  noneText: (name: string): string => `${name} has no games on Steam.`,
+  refused: 'Steam didn’t sign you in. Try again.',
+  failed: 'Couldn’t connect to Steam',
+  busy: (minutes: number): string => `Too many tries. Try again in ${minutes} min`
 }

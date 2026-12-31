@@ -12,7 +12,8 @@ const General = z.object({
   closeToTray: z.boolean(),
   trayNotifications: z.boolean(),
   theme: z.enum(['system', 'light', 'dark']),
-  crashReports: z.boolean()
+  crashReports: z.boolean(),
+  askBeforeQuit: z.boolean()
 })
 
 const Lists = z.object({
@@ -29,7 +30,11 @@ const Lists = z.object({
   /** Games put in the library without a group: they show under Not set. */
   added: GameNames,
   /** Games not collected on a platform; one on neither still keeps its group. */
-  skipOn: z.array(z.object({ game: GameName, platform: z.enum(['twitch', 'kick']) })).max(2000)
+  skipOn: z.array(z.object({ game: GameName, platform: z.enum(['twitch', 'kick']) })).max(2000),
+  /** "Never link this game": not collected there, and not asked about. */
+  neverLink: z.array(z.object({ game: GameName, platform: z.enum(['twitch', 'kick']) })).max(2000),
+  /** New games the user chose a place for, and when (ISO). */
+  sorted: z.array(z.object({ game: GameName, at: z.string().max(40) })).max(5000)
 })
 
 const Mining = z.object({
@@ -37,7 +42,8 @@ const Mining = z.object({
   exclude: z.array(GameName).max(7000),
   priorityMode: z.enum(['priorityOnly', 'endingSoonest', 'lowAvailabilityFirst']),
   enableBadgesEmotes: z.boolean(),
-  enableUnlinked: z.boolean()
+  enableUnlinked: z.boolean(),
+  enableUnfinishable: z.boolean()
 })
 
 const Network = z.object({
@@ -63,9 +69,15 @@ const Queue = z.object({
   baseSort: z.enum(['priority', 'ending', 'spare']),
   order: z.array(CampaignId).max(2000),
   focus: z.union([z.literal(''), CampaignId]),
-  moves: z.array(z.object({ id: CampaignId, above: CampaignId })).max(200),
+  /** `id` goes directly before `above`, or directly after it with `after`. */
+  moves: z
+    .array(z.object({ id: CampaignId, above: CampaignId, after: z.boolean().optional() }))
+    .max(200),
+  /** Campaigns left out with "Skip this campaign". */
+  skipped: z.array(CampaignId).max(2000),
+  /** The campaign Collect now stopped: next after `focus`. Set by main. */
+  interrupted: z.union([z.literal(''), CampaignId]),
   paused: z.boolean(),
-  linkedFirst: z.boolean(),
   newInCustom: z.enum(['byTimeRemaining', 'end'])
 })
 

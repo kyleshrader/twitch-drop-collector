@@ -1,6 +1,5 @@
 // What a platform is collecting now, as the bottom bar and Current show it.
 import type { CampaignView, DropView, MinerView } from '@tdc/ipc-contract'
-import { strings } from './strings'
 
 export interface DropMinutes {
   /** Minutes watched of this drop alone. */
@@ -62,13 +61,4 @@ export function currentOf(miner: MinerView, paused: boolean): Current {
         viewers: miner.watching.viewers ?? known?.viewers
       }
   return { campaign, drop, channel }
-}
-
-/** The engine's own words, where there is nothing to show. */
-export function quietMessage(miner: MinerView | undefined, paused: boolean, name: string): string {
-  const t = strings.now
-  if (miner?.message) return miner.message
-  if (paused) return t.paused
-  if (miner?.status === 'idle') return t.nothing(name)
-  return miner?.status === 'loading' ? t.loading : ''
 }

@@ -1,63 +1,127 @@
-// What the mini player shows for each platform. Pure, so it's tested apart from the window.
+// What a platform's half of the bottom bar, and its lane or row in the mini player, shows. Pure,
+// so it's tested apart from both. The states are the Drops page's (drops/LaneModel.ts).
 import type { CampaignView, DropView } from '@tdc/ipc-contract'
-import { currentOf, dropMinutes, quietMessage, type Current, type DropMinutes } from '../current'
+import { barStrings } from '../bar-strings'
+import type { Current, DropMinutes } from '../current'
+import { laneState, type Halt } from '../drops/LaneModel'
+import { sidesOf, upcomingOf } from '../drops/model'
+import { whenShort } from '../drops/text'
 import { clockTime } from '../format'
+import { isNeverLinked, linkOf, owed } from '../linking'
+import type { Lists } from '../lists'
 import { PLATFORM_INFO, type Platform } from '../platform'
 import type { PlatformState } from '../sources'
-import { strings } from '../strings'
 
-export interface MiniLane {
+export interface Owed {
+  /** Finished drops waiting for a link. */
+  count: number
+  tip: string
+}
+
+export type Half = {
   state: PlatformState
   platform: Platform
-  paused: boolean
-  /** It has an engine to pause. */
-  canPause: boolean
-  /** Set with a drop to show. */
-  now:
-    | {
-        campaign: CampaignView
-        drop: DropView
-        minutes: DropMinutes
-        channel: Current['channel']
-        /** The engine can't watch: its message instead of the channel. */
-        trouble: boolean
-      }
-    | undefined
-  /** In place of the drop. */
-  message: string
+  owed: Owed | undefined
+} & (
+  | { kind: 'wait'; loading: boolean }
+  | {
+      kind: 'lane'
+      campaign: CampaignView
+      drop: DropView
+      minutes: DropMinutes
+      /** Watched now, or last watched while it isn't. */
+      channel: Current['channel']
+      halt: Halt | undefined
+      unlinked: boolean
+    }
+  | {
+      kind: 'idle'
+      why: 'nolive' | 'empty' | 'expired' | 'problem' | 'offline'
+      paused: boolean
+      /** With `empty`: the next campaign and when it starts. */
+      next: string | undefined
+    }
+)
+
+function owedOf(state: PlatformState, lists: Lists, now: number): Owed | undefined {
+  const waiting = owed(state.miner, now).filter(
+    (o) => !isNeverLinked(lists, o.campaign.game, state.platform)
+  )
+  const [first] = waiting
+  if (!first) return undefined
+  const count = waiting.reduce((n, o) => n + o.drops.length, 0)
+  const when = clockTime(Date.parse(first.claimUntil), now)
+  return { count, tip: barStrings.bar.owedTip(first.campaign.game, when, first.drops.length) }
 }
 
-/**
- * A lane for each signed-in platform, and for one whose session ran out. Undefined until both
- * sessions have been looked at.
- */
-export function miniLanes(
-  sources: readonly PlatformState[],
-  saved: Readonly<Record<Platform, boolean>>
-): MiniLane[] | undefined {
-  if (sources.some((s) => s.auth === undefined)) return undefined
-  return sources.flatMap((state): MiniLane[] => {
-    const { platform, auth, miner, signedIn } = state
-    const paused = miner?.userPaused ?? saved[platform]
-    const lane = { state, platform, paused, canPause: false, now: undefined }
-    if (auth!.status === 'restoring') return [{ ...lane, message: strings.now.loading }]
-    if (!signedIn) {
-      return auth!.status === 'signedOut' && auth!.message
-        ? [{ ...lane, message: auth!.message }]
-        : []
+/** A platform's half; none for one that isn't shown. */
+export function halfOf(
+  state: PlatformState,
+  savedPaused: boolean,
+  lists: Lists,
+  now: number
+): Half | undefined {
+  const lane = laneState(state, savedPaused)
+  if (!lane) return undefined
+  const { platform, miner } = state
+  const base = { state, platform, owed: owedOf(state, lists, now) }
+  if (lane.kind === 'wait') return { ...base, kind: 'wait', loading: lane.loading }
+  if (lane.kind === 'idle') {
+    const why = lane.why === 'alone' ? 'nolive' : lane.why
+    const upcoming =
+      why === 'empty'
+        ? upcomingOf(sidesOf([state], { twitch: savedPaused, kick: savedPaused }), lists)[0]
+        : undefined
+    const next =
+      upcoming && `${upcoming.campaign.game}, ${whenShort(upcoming.campaign.startsAt, now)}`
+    return { ...base, kind: 'idle', why, paused: lane.paused, next }
+  }
+  const { campaign, current, ahead, channel } = lane.lane
+  const shown = ahead.find((d) => d.drop.id === current) ?? ahead[0]
+  if (!campaign || !shown) {
+    return {
+      ...base,
+      kind: 'idle',
+      why: 'empty',
+      paused: miner?.userPaused ?? savedPaused,
+      next: undefined
     }
-    if (!miner) return [{ ...lane, message: strings.now.loading }]
-    const { campaign, drop, channel } = currentOf(miner, paused)
-    const canPause = miner.status !== 'stopped'
-    if (!campaign || !drop) {
-      const message = quietMessage(miner, paused, PLATFORM_INFO[platform].name)
-      return [{ ...lane, canPause, message }]
-    }
-    const trouble = !paused && (miner.status === 'error' || miner.status === 'paused')
-    const minutes = dropMinutes(campaign, drop)
-    return [{ ...lane, canPause, message: '', now: { campaign, drop, minutes, channel, trouble } }]
-  })
+  }
+  const { drop, watched, needed } = shown
+  return {
+    ...base,
+    kind: 'lane',
+    campaign,
+    drop,
+    minutes: { watched, needed, left: needed - watched },
+    channel,
+    halt: lane.halt,
+    unlinked: linkOf([state], lists, campaign.game, platform).state === 'not-linked'
+  }
 }
+
+/** Both halves. Undefined until both sessions have been looked at. */
+export function halvesOf(
+  sources: readonly PlatformState[],
+  saved: Readonly<Record<Platform, boolean>>,
+  lists: Lists,
+  now: number
+): Half[] | undefined {
+  if (sources.some((s) => s.auth === undefined)) return undefined
+  return sources.flatMap((s) => halfOf(s, saved[s.platform], lists, now) ?? [])
+}
+
+/** The word in place of the time left, when there is one. */
+export const haltWord = (halt: Halt): string =>
+  ({
+    paused: barStrings.bar.paused,
+    offline: barStrings.bar.offline,
+    expired: barStrings.bar.stopped,
+    problem: barStrings.bar.retrying
+  })[halt]
+
+/** A platform's name in the states' words. */
+export const nameOf = (platform: Platform): string => PLATFORM_INFO[platform].name
 
 const DAY_MINUTES = 1440
 

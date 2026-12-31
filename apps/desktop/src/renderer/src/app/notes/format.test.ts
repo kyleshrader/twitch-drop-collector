@@ -7,7 +7,7 @@ describe('release notes formats', () => {
     expect(shortDay('2026-12-09')).toBe('Dec 9')
   })
   it('drops a version’s last zero only', () => {
-    expect(shortVersion('1.0.0')).toBe('1.0')
+    expect(shortVersion('46.0.0')).toBe('46.0')
     expect(shortVersion('45.1.0')).toBe('45.1')
     expect(shortVersion('10.0.1')).toBe('10.0.1')
     expect(shortVersion('1.0.0-beta.1')).toBe('1.0.0-beta.1')

@@ -1,4 +1,5 @@
 import { createSettingsService, type SettingsService } from '@tdc/config'
+import type { UpdateNotes } from '@tdc/ipc-contract'
 import type { Logger } from '@tdc/kernel'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createUpdater, type UpdateEngine } from './updater'
@@ -14,13 +15,22 @@ function testLogger(): Logger {
   return logger
 }
 
-function fakeEngine(feed: { version?: string } = { version: '1.1.0' }) {
+interface Feed {
+  version?: string
+  notes?: UpdateNotes
+}
+
+function fakeEngine(feed: Feed = { version: '1.1.0' }) {
   let finishDownload: (() => void) | undefined
   const engine = {
     configure: vi.fn<UpdateEngine['configure']>(),
-    check: vi.fn(async () => feed.version),
-    download: vi.fn(
-      (onProgress: (percent: number) => void) =>
+    check: vi.fn(async () =>
+      feed.version === undefined
+        ? undefined
+        : { version: feed.version, ...(feed.notes ? { notes: feed.notes } : {}) }
+    ),
+    download: vi.fn<UpdateEngine['download']>(
+      (onProgress) =>
         new Promise<void>((resolve) => {
           onProgress(40)
           finishDownload = resolve
@@ -35,7 +45,7 @@ async function setup(
   options: {
     mode?: 'auto' | 'notify' | 'off'
     skippedVersion?: string
-    feed?: { version?: string }
+    feed?: Feed
     noEngine?: boolean
   } = {}
 ) {
@@ -68,6 +78,16 @@ afterEach(() => {
 })
 
 describe('updater', () => {
+  it('passes on what the release says is new, until the version is installed', async () => {
+    const notes = { highlights: [], changes: ['Faster'], fixed: [] }
+    const { updater, finishDownload } = await setup({ feed: { version: '1.1.0', notes } })
+    expect((await updater.check()).notes).toEqual(notes)
+    const done = updater.download()
+    expect(updater.view().notes).toEqual(notes)
+    finishDownload()
+    expect((await done).notes).toEqual(notes)
+  })
+
   it('is unsupported without an engine', async () => {
     const { updater } = await setup({ noEngine: true })
     expect((await updater.check({ manual: true })).status).toBe('unsupported')
@@ -156,10 +176,46 @@ describe('updater', () => {
   it('reports a failed check and a failed download', async () => {
     const { updater, engine } = await setup()
     engine.check.mockRejectedValueOnce(new Error('HttpError: 404\nlong body'))
-    expect(await updater.check()).toMatchObject({ status: 'error', error: 'HttpError: 404' })
+    expect(await updater.check()).toMatchObject({
+      status: 'error',
+      failedAt: 'check',
+      error: 'HttpError: 404'
+    })
     await updater.check()
     engine.download.mockRejectedValueOnce(new Error('disk full'))
-    expect(await updater.download()).toMatchObject({ status: 'available', error: 'disk full' })
+    expect(await updater.download()).toMatchObject({
+      status: 'error',
+      failedAt: 'download',
+      version: '1.1.0',
+      error: 'disk full'
+    })
+    // Try again.
+    expect(updater.download()).toBeInstanceOf(Promise)
+    await vi.waitFor(() => expect(updater.view().status).toBe('downloading'))
+    expect(updater.view().failedAt).toBeUndefined()
+  })
+
+  it('cancels a download and does not start it again by itself', async () => {
+    const { updater, engine, finishDownload } = await setup({ mode: 'auto' })
+    void updater.check()
+    await vi.waitFor(() => expect(updater.view().status).toBe('downloading'))
+    expect(updater.cancelDownload()).toMatchObject({ status: 'available', version: '1.1.0' })
+    const signal = engine.download.mock.calls[0]?.[1]
+    expect(signal?.aborted).toBe(true)
+    finishDownload()
+    await updater.check()
+    expect(updater.view().status).toBe('available')
+    expect(engine.download).toHaveBeenCalledTimes(1)
+  })
+
+  it('downloads a skipped version when asked, which ends the skip', async () => {
+    const { updater, settings, finishDownload } = await setup({ skippedVersion: '1.1.0' })
+    await updater.check({ manual: true })
+    const downloading = updater.download()
+    await vi.waitFor(() => expect(updater.view().status).toBe('downloading'))
+    finishDownload()
+    expect(await downloading).toMatchObject({ status: 'ready', skipped: false })
+    expect(settings.get().updates.skippedVersion).toBe('')
   })
 
   it('shares one check between concurrent callers', async () => {

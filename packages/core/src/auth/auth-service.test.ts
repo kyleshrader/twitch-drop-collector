@@ -6,6 +6,8 @@ import {
   createAuthService,
   NotSignedInError,
   type AuthState,
+  signInFailure,
+  SiteUnreachableError,
   type LoginWindow,
   type SessionStore,
   type StoredSession
@@ -183,6 +185,18 @@ describe('auth service', () => {
     expect(identity.validate).not.toHaveBeenCalled()
   })
 
+  it('says why a sign-in did not happen', async () => {
+    const { auth } = setup({
+      obtainToken: async () => {
+        throw new AbortError('Login window closed')
+      }
+    })
+    await auth.signIn('loginWindow')
+    expect(auth.state()).toEqual({ status: 'signedOut', reason: 'closed' })
+    expect(signInFailure(new SiteUnreachableError('Twitch'))).toBe('unreachable')
+    expect(signInFailure(new Error('no'))).toBe('failed')
+  })
+
   it('returns to signed out when the user cancels', async () => {
     const { auth, store } = setup({
       obtainToken: (signal) =>
@@ -201,6 +215,7 @@ describe('auth service', () => {
     await auth.signIn('loginWindow')
     expect(auth.state()).toEqual({
       status: 'signedOut',
+      reason: 'failed',
       message: 'Twitch did not accept the new sign-in'
     })
   })
@@ -213,6 +228,15 @@ describe('auth service', () => {
     expect(store.saved).toBeUndefined()
     expect(loginWindow.forget).toHaveBeenCalled()
     await expect(auth.accessToken()).rejects.toBeInstanceOf(NotSignedInError)
+  })
+
+  it('stays signed in when the saved session can’t be cleared', async () => {
+    const { auth, store } = setup({ stored })
+    await auth.start()
+    store.clear = () => Promise.reject(new Error('locked'))
+    await expect(auth.signOut()).rejects.toThrow('locked')
+    expect(auth.state().status).toBe('signedIn')
+    await expect(auth.accessToken()).resolves.toBe(stored.accessToken)
   })
 
   it('invalidates the session when Twitch rejects the token later', async () => {

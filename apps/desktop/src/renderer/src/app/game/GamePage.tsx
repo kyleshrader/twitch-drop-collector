@@ -2,64 +2,77 @@
 // list or as cards with the past ones under "Earlier", or the drops received from it.
 import { gameKey, imageSrc } from '@tdc/ipc-contract'
 import { useState, type ReactNode } from 'react'
-import { useLists, useOpenExternal, usePastCampaigns, type PlatformDrop } from '../data'
+import { useSettings } from '../../live'
+import {
+  miningOf,
+  queueOf,
+  queuePatch,
+  useLists,
+  usePastCampaigns,
+  usePutGame,
+  useSettingsPatch,
+  type PlatformDrop
+} from '../data'
+import { listStrings } from '../drops/lists-strings'
+import { stoppedOf } from '../drops/model'
+import { includePatch } from '../drops/queue-actions'
 import { dateRange, NONE, hoursMinutes, timeWatched } from '../format'
 import { claimedWhen } from '../library/gallery'
-import { DropDialog } from '../library/DropDialog'
-import { accountOf, platformsOf, type LibraryGame } from '../library/library'
+import type { LibraryGame } from '../library/library'
 import { timesKey, type CampaignTimes } from '../library/queue'
 import type { LibraryData } from '../library/use-rows'
-import { addGroup, placeOf, putGame } from '../lists'
-import { PLATFORM_INFO, type PlatformCampaign, type PlatformChoice } from '../platform'
+import { linkOf, owed, useLinkAccount, useNeverLink } from '../linking'
+import {
+  addGroup,
+  EXCLUDED,
+  isCollectedOn,
+  NOT_SET,
+  placeOf,
+  putGame,
+  setCollectedOn
+} from '../lists'
+import {
+  PLATFORM_INFO,
+  PLATFORMS,
+  type Platform,
+  type PlatformCampaign,
+  type PlatformChoice
+} from '../platform'
 import { navigate } from '../router'
 import type { PlatformState } from '../sources'
 import { buttonClass } from '../ui/button-class'
 import { Cover } from '../ui/Cover'
+import { letterCover } from '../ui/cover-art'
 import { DropArt } from '../ui/DropArt'
 import { DropPicture } from '../ui/DropPicture'
 import { groupOptions } from '../ui/group-options'
 import { Icon, type IconName } from '../ui/Icon'
+import { LookUpButtons } from '../ui/LookUp'
 import { MenuItem, MenuLabel, MenuRule } from '../ui/menu'
 import { PlatformMark } from '../ui/PlatformMark'
 import { Popover } from '../ui/Popover'
 import { Segmented } from '../ui/Segmented'
+import { Spinner } from '../ui/Spinner'
+import { Switch } from '../ui/Switch'
 import ui from '../ui/ui.module.css'
+import { CampaignHead } from './Campaign'
+import { DropCard, type Big } from './DropCard'
 import styles from './GamePage.module.css'
 import {
-  chipOf,
-  claimedCount,
   dropLines,
+  leftOut,
   earlierCampaigns,
   liveCampaigns,
-  type Chip,
-  type DropLine
+  rowOf,
+  type DropLine,
+  type Row,
+  type RowFix
 } from './model'
 import { strings } from './strings'
+import { Viewer } from './Viewer'
 
 const t = strings
 type CampaignsView = 'list' | 'cards'
-
-/** What the large dialog shows. */
-interface Big {
-  name: string
-  imageUrl: string | undefined
-  videoUrl?: string | undefined
-  when: string
-  tone: DropLine['tone']
-  platform: PlatformCampaign['platform']
-  campaign: string | undefined
-}
-
-const toneClass = (tone: DropLine['tone']): string =>
-  tone === 'done' ? styles['done']! : tone === 'now' ? styles['now']! : styles['quiet']!
-
-function StateChip(props: { chip: Chip }): ReactNode {
-  return (
-    <span className={`${styles['chip']} ${styles[`chip-${props.chip.tone}`] ?? ''}`}>
-      {props.chip.text}
-    </span>
-  )
-}
 
 function Bar(props: { line: DropLine }): ReactNode {
   const { line } = props
@@ -74,6 +87,8 @@ function Bar(props: { line: DropLine }): ReactNode {
     </span>
   )
 }
+
+const toneClass = (tone: DropLine['tone']): string => styles[`tone-${tone}`] ?? ''
 
 const bigOf = (c: PlatformCampaign, line: DropLine): Big => ({
   name: line.drop.name,
@@ -130,15 +145,16 @@ function ListBody(props: { campaign: PlatformCampaign; lines: DropLine[] }): Rea
       {shown && (
         <div className={styles['side']}>
           <div className={styles['preview']} aria-label={`${c.name}, ${shown.drop.name}`}>
-            <span className={styles['previewStage']}>
-              <span className={styles['fill']}>
-                <DropArt url={shown.drop.imageUrl} size="large" turnable />
-              </span>
-            </span>
+            <Viewer
+              key={shown.drop.id}
+              url={shown.drop.imageUrl}
+              className={styles['previewStage']}
+            />
             <div className={styles['previewText']}>
               <div className={`${ui['cut']} ${styles['previewName']}`}>{shown.drop.name}</div>
-              <div className={`${styles['previewStatus']} ${toneClass(shown.tone)}`}>
-                {shown.status || shown.minutes}
+              <div className={styles['previewFoot']}>
+                <span className={`${ui['grow']} ${styles['quiet']}`}>{shown.minutes}</span>
+                <span className={toneClass(shown.tone)}>{shown.status}</span>
               </div>
             </div>
           </div>
@@ -186,48 +202,31 @@ function CardsBody(props: {
 
 function Live(props: {
   campaign: PlatformCampaign
+  row: Row | undefined
+  game: string
   times: CampaignTimes | undefined
   open: boolean
   onToggle: () => void
+  onFix: (fix: RowFix) => void
+  onCollect: () => void
   view: CampaignsView
   onBig: (big: Big) => void
   now: number
 }): ReactNode {
-  const { campaign: c, times, open, view, now } = props
-  const chip = chipOf(c, times, now)
-  const lines = dropLines(c, times, now)
+  const { campaign: c, open, view } = props
+  const lines = dropLines(c, props.times, props.now)
   return (
     <article className={styles['campaign']} aria-label={c.name}>
-      <button
-        type="button"
-        className={styles['head']}
-        aria-expanded={open}
-        onClick={props.onToggle}
-      >
-        <Icon name="right" size={13} className={styles['chevron']} />
-        <PlatformMark platform={c.platform} />
-        <span className={`${ui['cut']} ${styles['campaignName']}`} title={c.name}>
-          {c.name}
-        </span>
-        {chip && <StateChip chip={chip} />}
-        <span className={ui['grow']} />
-        {!open && (
-          <span className={styles['pictures']}>
-            {lines.map((line) => (
-              <DropPicture
-                key={line.drop.id}
-                name={line.drop.name}
-                imageUrl={line.drop.imageUrl}
-                state={line.state}
-                size={28}
-                tick={false}
-              />
-            ))}
-          </span>
-        )}
-        <span className={styles['dates']}>{dateRange(c.startsAt, c.endsAt)}</span>
-        <span className={styles['got']}>{t.dropCount(claimedCount(c), c.drops.length)}</span>
-      </button>
+      <CampaignHead
+        campaign={c}
+        row={props.row}
+        game={props.game}
+        lines={lines}
+        open={open}
+        onToggle={props.onToggle}
+        onFix={props.onFix}
+        onCollect={props.onCollect}
+      />
       {open &&
         (view === 'list' ? (
           <ListBody campaign={c} lines={lines} />
@@ -247,10 +246,7 @@ function Earlier(props: {
 }): ReactNode {
   const { campaign: c, open, now } = props
   const claimed = c.drops.filter((d) => d.claimed)
-  const chip: Chip =
-    claimed.length === c.drops.length && c.drops.length > 0
-      ? { text: t.completed, tone: 'done' }
-      : { text: t.missed, tone: 'missed' }
+  const all = claimed.length === c.drops.length && c.drops.length > 0
   return (
     <div className={styles['past']}>
       <button
@@ -265,7 +261,12 @@ function Earlier(props: {
           {c.name}
         </span>
         <span className={styles['pastState']}>
-          <StateChip chip={chip} />
+          {/* One that left the list early isn't missed until its last day has passed. */}
+          {(all || Date.parse(c.endsAt) <= now) && (
+            <span className={`${styles['chip']} ${styles[all ? 'chip-done' : 'chip-missed']}`}>
+              {all ? t.completed : t.missed}
+            </span>
+          )}
         </span>
         <span className={styles['pastPictures']}>
           {claimed.map((d) => (
@@ -368,6 +369,7 @@ function Stat(props: { label: string; children: ReactNode }): ReactNode {
 function GroupMenu(props: { game: LibraryGame }): ReactNode {
   const { game } = props
   const { lists, setLists } = useLists()
+  const put = usePutGame()
   const place = placeOf(lists, game.name)
   const options = groupOptions(lists)
   const name = options.find((o) => o.id === place)?.name ?? ''
@@ -393,7 +395,7 @@ function GroupMenu(props: { game: LibraryGame }): ReactNode {
               checked={o.id === place}
               onClick={() => {
                 close()
-                if (o.id !== place) setLists(putGame(lists, game.name, o.id))
+                put(game.name, o.id)
               }}
             >
               {o.name}
@@ -428,6 +430,86 @@ function GroupMenu(props: { game: LibraryGame }): ReactNode {
   )
 }
 
+/** A platform's block in the bar: its switch, and whether the account is linked. */
+function PlatformBlock(props: {
+  game: LibraryGame
+  platform: Platform
+  sources: readonly PlatformState[]
+  /** Twitch or Kick has had a campaign for the game. */
+  has: boolean
+}): ReactNode {
+  const { game, platform, sources, has } = props
+  const { lists, setLists } = useLists()
+  const linkAccount = useLinkAccount()
+  const { name } = PLATFORM_INFO[platform]
+  const on = isCollectedOn(lists, game.name, platform)
+  const link = linkOf(sources, lists, game.name, platform)
+  const checking = link.check?.state === 'checking' && link.state !== 'linked'
+  const linked = has && (link.state === 'linked' || link.check?.state === 'linked')
+  // Kick doesn't always say whether an account is linked.
+  const unsure = has && !linked && !checking && link.unsure === true
+  const offer = has && !linked && !checking && (link.state !== 'unknown' || unsure)
+  return (
+    <div className={styles['platform']}>
+      <div className={styles['platformTop']}>
+        <PlatformMark platform={platform} decorative />
+        <span className={styles['platformName']}>{name}</span>
+        {has && (
+          <Switch
+            size="sm"
+            checked={on}
+            label={t.collectLabel(game.name, name)}
+            title={t.switchTip(name, on)}
+            style={{ marginLeft: 3, ...(on ? { background: SWITCH_ON[platform] } : {}) }}
+            onChange={(next) => setLists(setCollectedOn(lists, game.name, platform, next))}
+          />
+        )}
+      </div>
+      <div className={styles['platformState']} role="status">
+        {checking && (
+          <>
+            <Spinner size={12} />
+            <span>{t.checking}</span>
+          </>
+        )}
+        {linked && !checking && (
+          <>
+            <Icon name="check" size={12} className={styles['done']} />
+            <span>{t.linked}</span>
+          </>
+        )}
+        {!has && <span>{t.noDropsYet}</span>}
+        {unsure && (
+          <span
+            className={styles['unsure']}
+            role="img"
+            aria-label={listStrings.unsureLink}
+            title={listStrings.unsureLink}
+          >
+            <Icon name="circleHelp" size={13} />
+          </span>
+        )}
+        {offer && (
+          <button
+            type="button"
+            className={styles['link']}
+            title={t.linkTip}
+            onClick={() => linkAccount(game.name, platform, link.url)}
+          >
+            {t.linkAccount}
+            <Icon name="external" size={12} />
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const SWITCH_ON: Record<Platform, string> = {
+  twitch: 'var(--twitch-solid)',
+  kick: 'var(--kick-switch)'
+}
+
 const iconViews: readonly { id: CampaignsView; icon: IconName; label: string }[] = [
   { id: 'list', icon: 'menu', label: t.list },
   { id: 'cards', icon: 'layout', label: t.cards }
@@ -451,9 +533,16 @@ export function GamePage(props: {
   sources: readonly PlatformState[]
   now: number
 }): ReactNode {
-  const { game, data, times, now } = props
-  const openExternal = useOpenExternal()
+  const { game, data, times, sources, now } = props
   const past = usePastCampaigns()
+  const settings = useSettings()
+  const { lists, setLists } = useLists()
+  const { save } = useSettingsPatch()
+  // Collect now words its own failure, by the campaign's name.
+  const [starting, setStarting] = useState('')
+  const { save: start } = useSettingsPatch({ failText: t.couldntStart(starting) })
+  const linkAccount = useLinkAccount()
+  const { askAgain } = useNeverLink()
   const [platform, setPlatform] = useState<PlatformChoice>('both')
   const [view, setView] = useState<CampaignsView>(storedView)
   /** Campaigns opened or closed by hand; the first running one is open until then. */
@@ -464,25 +553,80 @@ export function GamePage(props: {
     return <p className={styles['note']}>{data.loading ? t.loading : t.notFound}</p>
   }
 
-  const on = (p: PlatformCampaign['platform']): boolean => platform === 'both' || p === platform
+  const on = (p: Platform): boolean => platform === 'both' || p === platform
   const live = liveCampaigns(game.campaigns, times, now)
   const kept = past.filter((c) => gameKey(c.game) === game.key)
   const earlier = earlierCampaigns(game.campaigns, kept, live)
   const received = (data.drops ?? [])
     .filter((d) => gameKey(d.game) === game.key)
     .sort((a, b) => (b.claimedAt ?? '').localeCompare(a.claimedAt ?? ''))
-  const platforms = platformsOf(game)
   const seen = Math.max(game.seen, live.length + earlier.length)
   const running = live.filter((c) => c.state === 'active').length
+  const fresh = seen === 0
+  const shownSources = sources.filter((s) => s.present)
+  const platforms = shownSources.length ? shownSources.map((s) => s.platform) : PLATFORMS.slice()
+  const hasDrops = (p: Platform): boolean =>
+    [...live, ...earlier].some((c) => c.platform === p) || (game.seen > 0 && !!game.on[p]?.id)
 
-  const collecting = live
-    .map((c) => times.get(timesKey(c.platform, c.id)))
-    .find((x) => x?.state === 'collecting')
-  const nextDue = collecting?.current ? collecting.due.get(collecting.current) : undefined
   const watched = data.watched.get(game.key) ?? 0
-  const pagePlatform =
-    platform !== 'both' ? platform : (live[0]?.platform ?? platforms[0] ?? 'twitch')
-  const slug = game.on[pagePlatform]?.slug
+  const place = placeOf(lists, game.name)
+
+  const rowFor = (c: PlatformCampaign): Row | undefined => {
+    const source = sources.find((s) => s.platform === c.platform)
+    if (!settings) return undefined
+    const queue = source?.miner?.queue
+    const entry = [...(queue?.pieces ?? []), ...(queue?.excluded ?? [])]
+      .flatMap((piece) => piece.entries)
+      .find((e) => e.campaignId === c.id)
+    const mining = miningOf(settings, c.platform)
+    const watching = source?.miner?.watching
+    return rowOf({
+      campaign: c,
+      // With no live channel to watch, nothing in the queue has a start time.
+      times:
+        source?.expired ||
+        (source?.miner &&
+          stoppedOf({
+            platform: c.platform,
+            miner: source.miner,
+            expired: false,
+            paused: source.miner.userPaused === true
+          }) === 'nolive')
+          ? undefined
+          : times.get(timesKey(c.platform, c.id)),
+      expired: source?.expired ?? false,
+      notMined: entry?.notMined,
+      now,
+      channel: watching?.displayName ?? watching?.login,
+      game: game.name,
+      platformName: PLATFORM_INFO[c.platform].name,
+      excluded: place === EXCLUDED,
+      notSet: place === NOT_SET,
+      platformOff: !isCollectedOn(lists, game.name, c.platform),
+      skipped: queueOf(settings, c.platform).skipped?.includes(c.id) ?? false,
+      never: linkOf(sources, lists, game.name, c.platform).state === 'never',
+      owedUntil: owed(source?.miner, now).find((o) => o.campaign.id === c.id)?.claimUntil,
+      inGroup: place !== NOT_SET && place !== EXCLUDED,
+      enableUnlinked: mining.enableUnlinked,
+      enableBadges: mining.enableBadgesEmotes,
+      priorityOnly: mining.priorityMode === 'priorityOnly'
+    })
+  }
+  const timesOf = (c: PlatformCampaign): CampaignTimes | undefined => {
+    const state = rowFor(c)?.state
+    return state && leftOut(state) ? undefined : times.get(timesKey(c.platform, c.id))
+  }
+  const collecting = live.map(timesOf).find((x) => x?.state === 'collecting')
+  const nextDue = collecting?.current ? collecting.due.get(collecting.current) : undefined
+
+  const fix = (c: PlatformCampaign, kind: RowFix): void => {
+    if (kind === 'link' || kind === 'linkOwed') linkAccount(game.name, c.platform, c.linkUrl)
+    else if (kind === 'include') setLists(putGame(lists, game.name, NOT_SET))
+    else if (kind === 'turnOn') setLists(setCollectedOn(lists, game.name, c.platform, true))
+    else if (kind === 'askAgain') askAgain(game.name, c.platform)
+    else if (kind === 'settings') navigate({ page: 'settings' })
+    else if (settings) save(includePatch(settings, c.platform, c.id))
+  }
 
   const isOpen = (key: string, first: boolean): boolean => toggled[key] ?? first
   const toggle = (key: string, open: boolean): void => setToggled({ ...toggled, [key]: !open })
@@ -490,11 +634,15 @@ export function GamePage(props: {
   const shownEarlier = earlier.filter((c) => on(c.platform))
   const shownReceived = received.filter((d) => on(d.platform))
   const gallery = props.view === 'drops'
+  const art = letterCover(game.name)
 
   return (
     <>
       <div className={styles['banner']}>
-        <div className={styles['art']}>
+        <div
+          className={styles['art']}
+          style={game.boxArtUrl ? undefined : { background: art.background }}
+        >
           {game.boxArtUrl && <img src={imageSrc(game.boxArtUrl)} alt="" />}
         </div>
         <div className={styles['bannerInner']}>
@@ -504,6 +652,8 @@ export function GamePage(props: {
             width={78}
             height={104}
             radius={4}
+            letterSize={38}
+            letterPadding="8px 10px"
             alt={game.name}
             className={styles['bannerCover']}
           />
@@ -511,55 +661,32 @@ export function GamePage(props: {
             <h1 className={ui['cut']} title={game.name}>
               {game.name}
             </h1>
-            <div className={styles['seen']}>{t.seen(seen, running)}</div>
+            <div className={styles['seen']}>{fresh ? t.noCampaignsYet : t.seen(seen, running)}</div>
+          </div>
+          <div className={styles['lookUp']}>
+            <LookUpButtons game={game.name} look="buttons" />
           </div>
         </div>
       </div>
       <div className={styles['facts']}>
         <GroupMenu game={game} />
+        {platforms.map((p) => (
+          <PlatformBlock key={p} game={game} platform={p} sources={sources} has={hasDrops(p)} />
+        ))}
+        <span className={styles['divider']} aria-hidden="true" />
         <Stat label={t.nextDrop}>{nextDue === undefined ? NONE : hoursMinutes(nextDue)}</Stat>
         <Stat label={t.timeWatched}>{watched ? timeWatched(watched) : NONE}</Stat>
         <Stat label={t.dropsReceived}>{data.drops ? received.length : NONE}</Stat>
-        <Stat label={t.accounts}>
-          <span className={styles['accounts']}>
-            {platforms.length === 0 && NONE}
-            {platforms.map((p) => {
-              const own = game.campaigns.filter((c) => c.platform === p)
-              return (
-                <span key={p}>
-                  <PlatformMark platform={p} />
-                  <span className={ui['caps']}>
-                    {own.length ? t.account[accountOf({ ...game, campaigns: own })] : NONE}
-                  </span>
-                </span>
-              )
-            })}
-          </span>
-        </Stat>
         <span className={ui['grow']} />
-        <div className={styles['actions']}>
-          <button
-            type="button"
-            className={buttonClass()}
-            onClick={() => navigate({ page: 'priority', game: game.name })}
-          >
-            <Icon name="groups" size={13} />
-            {t.showInGroups}
-          </button>
-          <button
-            type="button"
-            className={`${ui['iconButton']} ${styles['external']}`}
-            aria-label={t.dropsPage(game.name)}
-            title={t.dropsPage(game.name)}
-            onClick={() =>
-              openExternal(
-                PLATFORM_INFO[pagePlatform].gameUrl({ name: game.name, ...(slug ? { slug } : {}) })
-              )
-            }
-          >
-            <Icon name="external" size={13} />
-          </button>
-        </div>
+        <button
+          type="button"
+          className={`${ui['iconButton']} ${styles['inGroups']}`}
+          aria-label={t.showInGroups}
+          title={t.showInGroups}
+          onClick={() => navigate({ page: 'priority', game: game.name })}
+        >
+          <Icon name="groups" />
+        </button>
       </div>
       <div className={styles['body']}>
         <div className={styles['toolbar']}>
@@ -589,7 +716,7 @@ export function GamePage(props: {
             onChange={setPlatform}
           />
           <span className={ui['grow']} />
-          {!gallery && (
+          {!gallery && !fresh && (
             <div className={ui['seg']} role="group" aria-label={t.view} data-keys="row">
               {iconViews.map((v) => (
                 <button
@@ -618,11 +745,11 @@ export function GamePage(props: {
           shownReceived.length > 0 ? (
             <Received drops={shownReceived} onBig={setBig} now={now} />
           ) : (
-            <p className={styles['empty']}>{data.drops ? t.noDrops : t.loading}</p>
+            <div className={styles['empty']}>{data.drops ? t.noDrops : t.loading}</div>
           )
         ) : (
           <div className={styles['campaigns']}>
-            {shownLive.length === 0 && <p className={styles['empty']}>{t.noCampaigns}</p>}
+            {fresh && <div className={styles['empty']}>{t.noCampaigns}</div>}
             {shownLive.map((c, i) => {
               const key = timesKey(c.platform, c.id)
               const open = isOpen(key, i === 0)
@@ -630,7 +757,14 @@ export function GamePage(props: {
                 <Live
                   key={key}
                   campaign={c}
-                  times={times.get(key)}
+                  row={rowFor(c)}
+                  game={game.name}
+                  times={timesOf(c)}
+                  onFix={(kind) => fix(c, kind)}
+                  onCollect={() => {
+                    setStarting(c.name)
+                    start(queuePatch(c.platform, { focus: c.id }))
+                  }}
                   open={open}
                   onToggle={() => toggle(key, open)}
                   view={view}
@@ -666,29 +800,7 @@ export function GamePage(props: {
           </div>
         )}
       </div>
-      {big && (
-        <DropDialog
-          wide
-          name={big.name}
-          imageUrl={big.imageUrl}
-          videoUrl={big.videoUrl}
-          onClose={() => setBig(undefined)}
-        >
-          <div className={styles['dialogText']}>
-            <div className={styles['dialogTop']}>
-              <span className={`${ui['cut']} ${ui['grow']} ${styles['dialogName']}`}>
-                {big.name}
-              </span>
-              <span className={`${styles['dialogWhen']} ${toneClass(big.tone)}`}>{big.when}</span>
-            </div>
-            <div className={styles['dialogFrom']}>
-              <span className={ui['grow']} />
-              <PlatformMark platform={big.platform} />
-              {big.campaign}
-            </div>
-          </div>
-        </DropDialog>
-      )}
+      {big && <DropCard big={big} onClose={() => setBig(undefined)} />}
     </>
   )
 }

@@ -42,7 +42,7 @@
             "name": "Why are my drops not progressing?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Make sure that platform isn’t paused and that the campaign hasn’t ended. If progress still doesn’t move, choose a different channel from the player."
+              "text": "Make sure that platform isn’t paused and that the campaign hasn’t ended. If progress still doesn’t move, change the channel."
             }
           },
           {
@@ -50,7 +50,7 @@
             "name": "Why isn’t a game being collected?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Check that its account is linked, that it isn’t in Excluded and that one of its campaigns is active. Up next shows the reason under each waiting game."
+              "text": "Check that it isn’t in Excluded and that one of its campaigns is running. Open the game in the Library to see why a campaign is waiting or not collected."
             }
           },
           {
@@ -58,7 +58,7 @@
             "name": "Why does it say a drop won’t finish?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "The campaign ends before you’d reach the required watch time. Move the game earlier in Up next to give it a better chance."
+              "text": "The campaign ends before you’d reach the required watch time. Choose Collect now, or move it earlier in Up next, to give it a better chance."
             }
           },
           {
@@ -122,7 +122,9 @@
         <a href="#sign-in">Sign in</a>
         <a href="#link">Link game accounts</a>
         <a href="#priority">Choose what comes first</a>
+        <a href="#steam">Import from Steam</a>
         <a href="#up-next">Follow your drops</a>
+        <a href="#mini">Use the mini player</a>
         <a href="#library">Browse the Library</a>
         <a href="#history">Check your History</a>
         <a href="#updates">Stay up to date</a>
@@ -140,8 +142,9 @@
               choose <strong>More info</strong>, then <strong>Run anyway</strong>.
             </li>
             <li>
-              <strong>macOS:</strong> drag the app to Applications. The first time, right-click it
-              and choose <strong>Open</strong>.
+              <strong>macOS:</strong> drag the app to Applications. If macOS blocks it the first
+              time, open <strong>System Settings</strong>, then
+              <strong>Privacy &amp; Security</strong>, and choose <strong>Open Anyway</strong>.
             </li>
             <li>
               <strong>Linux:</strong> make the AppImage executable and run it, or install the .deb
@@ -153,22 +156,28 @@
           <h2>Sign in</h2>
           <p>
             Choose <strong>Sign in with Twitch</strong>, <strong>Sign in with Kick</strong> or both.
-            You sign in on the platform’s own page, so the app never sees your password.
+            A window opens with the platform’s own sign-in page, so the app never sees your
+            password. Then choose <strong>Start</strong>.
           </p>
           <p>
-            That’s all you need to start. With both connected, the app earns Twitch and Kick drops
-            at the same time. To add the other one later, open <strong>Accounts</strong> at the top
-            right.
+            That’s all you need. With both connected, the app earns Twitch and Kick drops at the
+            same time. To add the other one later, open the menu under the arrow at the top right
+            and choose <strong>Sign in to Twitch</strong> or <strong>Sign in to Kick</strong>.
           </p>
         </section>
         <section id="link">
           <h2>Link game accounts</h2>
           <p>
             Most games deliver rewards only to a linked account. If a game says
-            <strong>not linked</strong>, open it and choose <strong>Link account</strong>, then
-            connect your game account on the page that opens.
+            <strong>Not linked</strong>, choose <strong>Link account</strong>, then connect your
+            game account on the page that opens in your browser.
           </p>
-          <p>The app never claims a drop for a game account you haven’t linked.</p>
+          <p>
+            The app still collects games that aren’t linked, and you can claim the drops after you
+            link. Drops you’ve earned that are waiting show under <strong>Link to claim</strong> on
+            the <strong>Drops</strong> page, with the date to link by. To skip these games, turn off
+            <strong>Collect games that aren’t linked</strong> in <strong>Settings</strong>.
+          </p>
         </section>
         <section id="priority">
           <h2>Choose what comes first</h2>
@@ -179,24 +188,38 @@
           <img
             class="shot"
             src="media/shots/priority.webp"
-            alt="The Priority page with groups of numbered games"
+            alt="The Priority groups page with groups of numbered games"
             width="1440"
             height="810"
             loading="lazy"
           />
           <ol>
-            <li>Open the <strong>Library</strong> and choose <strong>Edit priority</strong>.</li>
-            <li>
-              Drag the games you want first into <strong>Priority</strong>, in the order you want.
-            </li>
+            <li>Open the <strong>Library</strong> and choose <strong>Priority groups</strong>.</li>
+            <li>Choose <strong>New group</strong> and name it.</li>
+            <li>Drag games into your groups, in the order you want.</li>
             <li>
               Drag games you never want into <strong>Excluded</strong>. The app won’t collect them.
             </li>
-            <li>To sort your games further, choose <strong>New group</strong> and name it.</li>
           </ol>
           <p>
-            The app works through your groups from the top, then collects everything else. Twitch
-            and Kick share the same groups.
+            The app works through your groups from the top, then collects the games in
+            <strong>Not set</strong>. Twitch and Kick share the same groups. You can also
+            right-click a game to move it.
+          </p>
+          <p>
+            When a new game gets its first drops, you get one notification in the app. Open
+            <strong>New games</strong> in the Library to put each one in a group, leave it in
+            <strong>Not set</strong> or exclude it.
+          </p>
+        </section>
+        <section id="steam">
+          <h2>Import from Steam</h2>
+          <p>
+            In the <strong>Library</strong>, choose <strong>Add games</strong>, then
+            <strong>Import from Steam</strong>, and sign in through Steam in your browser. The app
+            reads your games list, so <strong>Game details</strong> must be set to
+            <strong>Public</strong> in your Steam privacy settings. Pick the games you want, and
+            they go into a group called <strong>My Steam Games</strong>, unless you choose another.
           </p>
         </section>
         <section id="up-next">
@@ -204,30 +227,37 @@
           <img
             class="shot"
             src="media/shots/drops.webp"
-            alt="Up next, with the Twitch and Kick players along the bottom"
+            alt="The Drops page, with what’s being collected on Twitch and Kick"
             width="1440"
             height="810"
             loading="lazy"
           />
           <p>
-            <strong>Up next</strong> shows what’s being collected now, then the games waiting their
-            turn, each with its drops and progress. Use the <strong>Sort</strong> menu to put
-            campaigns that end soonest first, or drag games into your own order.
+            The top of the <strong>Drops</strong> page shows what’s being collected on Twitch and
+            Kick, on a timeline of when each drop is due. Switch between the next few hours,
+            <strong>24 hours</strong> and <strong>Week</strong>. The bot lurks in each stream and
+            idles until the drop is ready, then claims it. You can pause either platform or change
+            its channel.
           </p>
           <p>
-            Switch to <strong>Timeline</strong> to see when each game starts and when each drop is
-            due.
+            <strong>Up next</strong>, below, lists the campaigns waiting their turn. Use
+            <strong>Sort</strong> to put the ones ending soonest first, drag them into your own
+            order, or choose <strong>Collect now</strong>. <strong>Excluded</strong> games and other
+            things the app is leaving out appear when you choose <strong>Show excluded</strong>.
           </p>
           <p>
-            To collect more, link your game accounts. Games under <strong>Not linked</strong> have a
-            <strong>Link account</strong> button, and join your queue once they’re linked.
-          </p>
-          <p>
-            The players along the bottom show what’s being collected on Twitch and Kick right now.
-            The bot lurks in each stream and idles until the drop is ready, then claims it. You can
-            pause either one or pick a different channel.
+            On other pages, and when you scroll down, a bar along the bottom shows what’s being
+            collected.
           </p>
           <p>You can close the window. The app keeps collecting in the tray.</p>
+        </section>
+        <section id="mini">
+          <h2>Use the mini player</h2>
+          <p>
+            For a small window that shows your progress, choose the mini player button on the
+            <strong>Drops</strong> page, or <strong>Mini player</strong> in the top right menu or
+            the tray. You can keep it on top, make it smaller or change channels from it.
+          </p>
         </section>
         <section id="library">
           <h2>Browse the Library</h2>
@@ -241,8 +271,8 @@
           />
           <p>
             The <strong>Library</strong> lists games from both platforms. Search for a game, open it
-            to see its drops, or switch to <strong>Drops</strong> for a gallery of everything you’ve
-            claimed.
+            to see its campaigns and drops, or switch to <strong>Drops</strong> for a gallery of
+            everything you’ve claimed.
           </p>
         </section>
         <section id="history">
@@ -257,8 +287,8 @@
           />
           <p>
             <strong>History</strong> shows each reward you claimed, how long the app watched and
-            which campaigns you finished or missed. Filter it by platform, or search for a game,
-            reward or channel.
+            which campaigns you finished or missed. Filter it by platform or time range, or search
+            for a game, drop or channel.
           </p>
         </section>
         <section id="updates">
@@ -269,7 +299,7 @@
           </p>
           <p>
             You can turn automatic updates off in <strong>Settings</strong>, under
-            <strong>Updates</strong>.
+            <strong>Updates</strong>. <strong>What’s new</strong> lists the changes in each version.
           </p>
         </section>
         <section id="faq">
@@ -279,21 +309,21 @@
               <h3>Why are my drops not progressing?</h3>
               <p>
                 Make sure that platform isn’t paused and that the campaign hasn’t ended. If progress
-                still doesn’t move, choose a different channel from the player.
+                still doesn’t move, change the channel.
               </p>
             </div>
             <div>
               <h3>Why isn’t a game being collected?</h3>
               <p>
-                Check that its account is linked, that it isn’t in Excluded and that one of its
-                campaigns is active. Up next shows the reason under each waiting game.
+                Check that it isn’t in Excluded and that one of its campaigns is running. Open the
+                game in the Library to see why a campaign is waiting or not collected.
               </p>
             </div>
             <div>
               <h3>Why does it say a drop won’t finish?</h3>
               <p>
-                The campaign ends before you’d reach the required watch time. Move the game earlier
-                in Up next to give it a better chance.
+                The campaign ends before you’d reach the required watch time. Choose Collect now, or
+                move it earlier in Up next, to give it a better chance.
               </p>
             </div>
             <div>

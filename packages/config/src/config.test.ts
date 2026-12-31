@@ -53,7 +53,11 @@ describe('loadSettingsFile', () => {
       settings: { mining: older, kickMining: older }
     })
     expect(problems).toEqual([])
-    expect(settings.mining).toMatchObject({ ...older, enableUnlinked: true })
+    expect(settings.mining).toMatchObject({
+      ...older,
+      enableUnlinked: true,
+      enableUnfinishable: true
+    })
     expect(settings.kickMining).toMatchObject({ ...older, enableUnlinked: true })
     const off = { version: SETTINGS_VERSION, settings: { mining: { enableUnlinked: false } } }
     expect(loadSettingsFile(off).settings.mining.enableUnlinked).toBe(false)

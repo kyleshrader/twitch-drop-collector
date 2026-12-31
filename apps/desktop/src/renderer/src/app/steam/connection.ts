@@ -7,7 +7,7 @@ export const STEAM_SETTINGS_URL = 'https://steamcommunity.com/my/edit/settings'
 
 export type SteamRowState =
   /** As usual: connected, or not. */
-  | { kind: 'normal' | 'browser' | 'reading' | 'private' | 'failed' }
+  | { kind: 'normal' | 'browser' | 'reading' | 'private' | 'refused' | 'failed' }
   | { kind: 'busy'; minutes: number }
 
 export function steamRow(view: SteamView | undefined, now: number): SteamRowState {
@@ -19,15 +19,24 @@ export function steamRow(view: SteamView | undefined, now: number): SteamRowStat
   return { kind: status === 'idle' || status === 'cancelled' ? 'normal' : status }
 }
 
-/**
- * Waiting to open the import window: `after` is when the list that was there when connecting
- * started had been read ('' for none). Null when nothing is waiting.
- */
-export type ImportWait = { after: string } | null
+/** What the Import from Steam window shows (the design's App-Steam, then the list). */
+export type ImportStage = 'connect' | 'waiting' | 'reading' | 'private' | 'nothing' | 'list'
 
-/** A newer list than the one there was has arrived. */
-export const importReady = (wait: ImportWait, view: SteamView | undefined): boolean =>
-  wait !== null &&
-  view?.account !== undefined &&
-  view.account.readAt !== wait.after &&
-  view.connecting.status === 'idle'
+/**
+ * `changedFrom`: set once the user asked for another profile, to when the list there was then had
+ * been read ('' for none). That list stays hidden until a newer one arrives.
+ */
+export function importStage(
+  view: SteamView | undefined,
+  changedFrom: string | undefined
+): ImportStage {
+  const status = view?.connecting.status ?? 'idle'
+  if (status === 'browser') return 'waiting'
+  if (status === 'reading' || status === 'private') return status
+  const account = view?.account
+  if (!account) return 'connect'
+  if (changedFrom !== undefined) {
+    if (account.readAt === changedFrom || status !== 'idle') return 'connect'
+  }
+  return account.games.length === 0 ? 'nothing' : 'list'
+}

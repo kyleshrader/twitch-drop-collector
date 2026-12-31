@@ -1,7 +1,12 @@
 // The Kick session: Kick's own sign-in page in a window, the token it leaves, and restoring it.
 import { KickSessionError, type KickUser } from '@tdc/api'
 import { AbortError, createEmitter, type Logger } from '@tdc/kernel'
-import type { AuthState, LoginWindow, SessionStore } from '../auth/auth-service'
+import {
+  signInFailure,
+  type AuthState,
+  type LoginWindow,
+  type SessionStore
+} from '../auth/auth-service'
 
 const RESTORE_TIMEOUT_MS = 30_000
 const EXPIRED_MESSAGE = 'Your Kick session expired. Sign in again.'
@@ -40,11 +45,22 @@ export function createKickAuth(deps: {
     state = next
     events.emit('change', next)
   }
-  const forget = async (message?: string): Promise<void> => {
+  /** With a message Kick refused the session: say whose it was. */
+  const forget = async (message?: string, was?: { id: string; login: string }): Promise<void> => {
+    // Signing out: a session that can't be cleared stays signed in.
+    if (message === undefined) await store.clear()
     token = undefined
     avatarUrl = undefined
-    await store.clear()
-    setState({ status: 'signedOut', ...(message ? { message } : {}) })
+    if (message !== undefined) {
+      await store
+        .clear()
+        .catch((error: unknown) => logger.warn('Could not clear the saved Kick session', { error }))
+    }
+    setState(
+      message
+        ? { status: 'signedOut', message, reason: 'expired', ...(was ? { user: was } : {}) }
+        : { status: 'signedOut' }
+    )
   }
 
   return {
@@ -70,7 +86,9 @@ export function createKickAuth(deps: {
           verified: true
         })
       } catch (error) {
-        if (error instanceof KickSessionError) return forget(EXPIRED_MESSAGE)
+        if (error instanceof KickSessionError) {
+          return forget(EXPIRED_MESSAGE, { id: stored.userId, login: stored.login })
+        }
         // Kick unreachable: keep the session; the first signed-in request checks it.
         logger.warn('Could not check the saved Kick session', { error: String(error) })
         setState({
@@ -85,6 +103,7 @@ export function createKickAuth(deps: {
       signingIn?.abort()
       const control = new AbortController()
       signingIn = control
+      const before = state
       setState({ status: 'signingIn', method: 'loginWindow' })
       try {
         token = await loginWindow.obtainToken(control.signal)
@@ -108,10 +127,17 @@ export function createKickAuth(deps: {
         token = undefined
         const cancelled = control.signal.aborted || error instanceof AbortError
         if (!cancelled) logger.warn('Kick sign-in failed', { error: String(error) })
-        setState({
-          status: 'signedOut',
-          ...(cancelled ? {} : { message: error instanceof Error ? error.message : String(error) })
-        })
+        // An expired session stays expired when signing in again is given up.
+        if (before.status === 'signedOut' && before.reason === 'expired') setState(before)
+        else if (control.signal.aborted) setState({ status: 'signedOut' })
+        else if (cancelled) setState({ status: 'signedOut', reason: 'closed' })
+        else {
+          setState({
+            status: 'signedOut',
+            reason: signInFailure(error),
+            message: error instanceof Error ? error.message : String(error)
+          })
+        }
       } finally {
         if (signingIn === control) signingIn = undefined
       }
@@ -121,15 +147,15 @@ export function createKickAuth(deps: {
 
     async signOut() {
       signingIn?.abort()
-      await forget()
       await loginWindow.forget()
+      await forget()
       logger.info('Signed out of Kick')
     },
 
     async expire() {
       if (state.status !== 'signedIn') return
       logger.warn('Kick no longer accepts the session')
-      await forget(EXPIRED_MESSAGE)
+      await forget(EXPIRED_MESSAGE, state.user)
     }
   }
 }

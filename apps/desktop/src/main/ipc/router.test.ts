@@ -72,6 +72,9 @@ function setup(overrides: Partial<InvokeHandlers> = {}): {
         view: () => ({ status: 'stopped', wanted: [], channels: [], campaigns: [] }),
         reload: () => {},
         selectChannel: () => {},
+        checkLink: () => {},
+        retryClaim: async () => ({ claimed: false }),
+        campaignChannels: async () => [],
         searchGames: async (query) => [{ id: '1', name: query.toUpperCase() }],
         apiCalls: () => [],
         checkApi: async () => [],
@@ -89,6 +92,10 @@ function setup(overrides: Partial<InvokeHandlers> = {}): {
         open: () => {},
         view: () => ({ status: 'stopped', wanted: [], channels: [], campaigns: [] }),
         selectChannel: () => {},
+        reload: () => {},
+        checkLink: () => {},
+        retryClaim: async () => ({ claimed: false }),
+        campaignChannels: async () => [],
         searchGames: async (query) => [{ id: '2', name: query }],
         history: () => ({ runningAtStart: 0, entries: [] }),
         pastCampaigns: () => [],
@@ -106,10 +113,25 @@ function setup(overrides: Partial<InvokeHandlers> = {}): {
       },
       apiHealth: { view: () => ({ days: [], outages: [] }) },
       redact: (value) => value,
+      quitGuard: { answer: () => false },
+      networkTest: async () => ({ twitch: { ok: false }, kick: { ok: false } }),
+      signInWindows: { twitch: () => false, kick: () => false },
+      kickIssues: {
+        log: {
+          view: () => ({ issues: [], errors: 0, warnings: 0, logFile: 'kick-api.log' }),
+          get: () => undefined,
+          dismiss: () => {}
+        },
+        health: { view: () => ({ days: [], outages: [] }) },
+        calls: { names: () => [], run: async () => [] },
+        redact: (value) => value
+      },
+      steamLookup: { find: async () => [] },
       updates: {
         view: () => UNSUPPORTED,
         check: async () => UNSUPPORTED,
         download: async () => UNSUPPORTED,
+        cancelDownload: () => UNSUPPORTED,
         install: () => false,
         dismiss: () => UNSUPPORTED,
         skip: async () => UNSUPPORTED

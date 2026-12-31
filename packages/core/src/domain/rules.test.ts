@@ -47,6 +47,23 @@ describe('eligibility', () => {
     expect(isEligible(campaign({ linked: false, stalled: true }), preferences())).toBe(false)
   })
 
+  it('leaves a campaign no drop of which can finish, only with that off', () => {
+    const ends = new Date(NOW.getTime() + 90 * 60_000)
+    const of = (...minutes: number[]) =>
+      campaign({
+        endsAt: ends,
+        drops: minutes.map((m) => drop({ id: `d${m}`, requiredMinutes: m, endsAt: ends }))
+      })
+    const off = ctx({ preferences: preferences({ enableUnfinishable: false }) })
+    expect(canEarnCampaign(of(15_000), ctx())).toBe(true)
+    expect(canEarnCampaign(of(15_000), off)).toBe(false)
+    expect(canEarnCampaignWithin(of(15_000), off, ends)).toBe(false)
+    // One that can finish keeps it, and so does one that may be done by the minute it ends.
+    expect(canEarnCampaign(of(60, 15_000), off)).toBe(true)
+    expect(canEarnCampaign(of(91), off)).toBe(true)
+    expect(canEarnCampaign(of(92), off)).toBe(false)
+  })
+
   it('never claims for an unlinked account, whatever is watched', () => {
     const finished = drop({ claimId: 'x', realMinutes: 60 })
     expect(canClaimDrop(finished, campaign({ linked: false, drops: [finished] }), NOW)).toBe(false)

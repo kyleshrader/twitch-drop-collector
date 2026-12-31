@@ -1,25 +1,27 @@
 # New UI design
 
-> **Since 2026-12-28 on the Kick branch, "One UI for both platforms" below is the current design.** Where the older sections after it differ (the Current banner, the Drops page's sections, the Library sidebar, the Steam look), it wins. They stay for the reasons behind the queue.
+> **"One UI for both platforms" below is the current design.** The older sections after it are history: where they differ, it wins. They stay for the reasons behind the queue.
 
 ## One UI for both platforms
 
 - **Look:** near-black surfaces, large box art, white primary buttons. Color is kept for the platforms (Twitch purple with a square, Kick green with a dot, never color alone), warnings and errors. Headings are Archivo, text is Inter; both are bundled.
-- **Top bar:** Up next (home), Library, History (Alt+1 to Alt+3), the bell, and Accounts, which signs in and out of each platform and has Settings.
-- **Players:** a bar along the bottom of every page, one half per platform: the drop being collected, its progress and time left, the channel, a channel menu, and Pause / Resume. Signed out, the half has that platform's sign-in.
-- **Up next:** first what each platform is collecting now, with every item in the campaign and its progress. Then the games in the order they start, as rows: each campaign has its items, when it starts and ends, and Collect now, with nothing to open first (more than seven items fold into "Show all"). Both queues are one list; each platform still collects its own. Below: Not set (when those aren't mined), Not linked (each with Link account; it folds), Waiting (not started) and Completed. **Timeline** adds the same queue by the clock above the rows (8 hours, 24 hours or a week, remembered): a lane per platform, a block per game, a mark per drop. A block goes to its game's row.
-- **Priority:** groups in order, and games in order inside them; numbers run through all of them. Shown as tiles or as a list, which is remembered. It has no tab: the Library and Settings link to it ("Edit priority"). Both move by dragging, or with buttons and menus. Not set and Excluded are fixed at the end.
-- **Library:** a list of every game down the left that stays put and scrolls on its own: search, sort and filter, and collapsible groups (remembered; Excluded starts collapsed). A game with active drops is bright, with a mark per platform; the rest are quiet. Beside it, covers by priority group (or another sort; the first 24 of each, then "Show all"), the Drops gallery, or a game's page. A group's name shows only its games. A game's page has a column per platform, its priority group, and Collect on: Both, Twitch or Kick.
+- **Top bar:** Library, Drops (home) and History (Alt+1 to Alt+3), the bell, an avatar for each signed-in platform, and a menu (F1) with sign in and out, Mini player, Settings, Priority groups, What's new and Quit.
+- **Bottom bar:** on Library and History, and on Drops once Current has scrolled away, one half per platform: the drop being collected, its progress and time left, the channel, and Pause / Resume.
+- **Drops page:** **Current**, a lane per platform on a time axis (as many hours as fit, 24 hours or Week), with the Mini player button; then Link to claim, **Up next** (both queues as one list in the order campaigns start, each platform still collecting its own, with Group by, Sort and Show excluded), Link accounts, Upcoming and Completed.
+- **Priority groups:** groups in order, and games in order inside them; numbers run through all of them. Shown as tiles or as a list, which is remembered. It has no tab: the Library, Settings, the menu and the sort menu link to it. Both move by dragging, or with buttons and menus. Not set and Excluded are fixed at the end.
+- **Library:** a list of every game down the left that scrolls on its own, with Home, New games, search, quick filters and collapsible headings. Beside it, covers (or small covers or a list) under the chosen grouping, the claimed drops gallery, New games, or a game's page. Add games searches Twitch and Kick or imports from Steam.
+- **Mini player:** a small window of its own.
+- **Signing in:** only in the app's own window for each platform.
 - **History:** one list for both, a platform filter, and totals per platform.
 - The smallest window is 920×400: nothing scrolls sideways there.
 
-Agreed with the user, 2026-11-04. The UI is built in `apps/desktop/src/renderer/src/next/`. It replaced the classic UI on 2026-11-14 (docs/decisions.md). Open points are listed at the end. The clickable mockup is [sample-ui-mockup.html](sample-ui-mockup.html); how Up next works, and the rules it can be set to while Twitch's behaviour is unconfirmed, are in [queue-rules.md](queue-rules.md). What is built so far, and what isn't yet, is in docs/decisions.md (2026-11-07).
+Agreed with the user, 2026-11-04. The UI is built in `apps/desktop/src/renderer/src/app/`. It replaced the classic UI on 2026-11-14 (docs/decisions.md). Open points are listed at the end. The clickable mockup is [sample-ui-mockup.html](sample-ui-mockup.html); how Up next works, and the rules it can be set to while Twitch's behaviour is unconfirmed, are in [queue-rules.md](queue-rules.md). What is built so far, and what isn't yet, is in docs/decisions.md (2026-11-07).
 
 ## Look
 
 - Steam's current client design is the model: its dark palette, spacing, type scale and layout. Not its assets: no Steam logos or brand marks, and Inter instead of Steam's proprietary font. Inter is bundled with the app (the CSP blocks font CDNs, and the app must work offline).
 - Steam-style dark is the primary theme. Light mode is a plain standard light theme, with little design work.
-- Icons come from lucide-react, through one mapping module (`next/icons`), so any icon can be swapped without touching the screens.
+- Icons come from lucide-react, through one mapping module (`app/ui/Icon.tsx`), so any icon can be swapped without touching the screens.
 - Twitch campaign art is portrait box art (285×380); there's no wide header art like Steam's. The Current banner uses the box art enlarged, blurred and darkened as its background, with the sharp cover and our own title for the game name over it.
 - Minimum window width as now. Layouts for smaller windows come later.
 

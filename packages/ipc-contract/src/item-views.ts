@@ -15,7 +15,10 @@ export const MAX_CLIP_SECONDS = 60
 export const ItemView = z.object({
   /** The drop picture this goes with, as drops give it. */
   imageUrl: z.string(),
-  videoUrl: z.string(),
+  /** Absent while the clip is still downloading. */
+  videoUrl: z.string().optional(),
+  /** The clip is on its way: the still picture says so until it's here. */
+  downloading: z.boolean().optional(),
   /** Absent until the sheets are made. */
   tileUrl: z.string().optional(),
   cardUrl: z.string().optional(),

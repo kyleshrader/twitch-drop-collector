@@ -6,8 +6,8 @@
 //   resources/icon.png (512)     the window and tray icon at run time
 // Run with Electron, which rasterises the SVG: yarn workspace @tdc/desktop icons
 //
-// The glyph is the new UI's brand icon (lucide's pickaxe, `brand` in src/renderer/src/next/
-// icons.ts), read from lucide's own icon data so the two can't drift apart.
+// The glyph is lucide's pickaxe,
+// read from lucide's own icon data.
 import { app, BrowserWindow } from 'electron'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'

@@ -10,7 +10,7 @@
   "redirects": [
     {
       "source": "/",
-      "destination": "https://kyleshrader.github.io/twitch-drop-collector/",
+      "destination": "https://kyleshrader.github.io/stream-drop-collector/",
       "permanent": false
     }
   ],

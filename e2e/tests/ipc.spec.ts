@@ -1,15 +1,21 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { launchApp } from './app'
+import { launchApp, openFromMenu, signIn, twitchEndpoints } from './app'
+import { startMockTwitch, type MockTwitch } from './mock-twitch'
 
 let app: ElectronApplication
 let page: Page
+let twitch: MockTwitch
 
 test.beforeAll(async () => {
-  ;({ app, window: page } = await launchApp())
+  twitch = await startMockTwitch()
+  ;({ app, window: page } = await launchApp(undefined, {
+    TDC_TWITCH_ENDPOINTS: JSON.stringify(twitchEndpoints(twitch.url))
+  }))
 })
 
 test.afterAll(async () => {
   await app.close()
+  await twitch.close()
 })
 
 /** Calls window.api.invoke from the renderer, exactly as page code would. */
@@ -25,9 +31,10 @@ function rawInvoke(channel: string, input?: unknown): Promise<unknown> {
 
 test('the renderer shows data from a real IPC round trip', async () => {
   const version = await app.evaluate(({ app }) => app.getVersion())
-  // The App updates page shows the version main reports.
-  await page.evaluate(() => (location.hash = '#/updates'))
-  await expect(page.getByTestId('app-version')).toContainText(`version ${version}`)
+  // Settings shows the version main reports.
+  await signIn(page)
+  await openFromMenu(page, 'Settings')
+  await expect(page.getByRole('region', { name: 'Updates' })).toContainText(`Version ${version}`)
 })
 
 test('main rejects an invalid payload sent from the renderer', async () => {

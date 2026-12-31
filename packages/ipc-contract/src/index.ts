@@ -37,6 +37,13 @@ export {
 } from './history'
 export { AuthStateView, SignInMethod } from './auth'
 export {
+  NetworkTestInput,
+  NetworkTestResult,
+  QuitAnswerInput,
+  QuitQuestion,
+  ShowInput
+} from './app-window'
+export {
   ITEM_SHEETS,
   ItemView,
   ItemViewList,
@@ -55,8 +62,13 @@ export { gameKey, GameSearchResult, SearchGamesInput } from './games'
 export { eventChannels, isEventChannel, type EventChannel, type EventPayload } from './events'
 export { IMAGE_ORIGIN, IMAGE_SCHEME, imageSrc, VIDEO_ORIGIN, VIDEO_SCHEME } from './images'
 export {
+  CampaignChannelsInput,
   CampaignView,
   ChannelView,
+  CheckLinkInput,
+  LinkCheckView,
+  RetryClaimInput,
+  RetryClaimResult,
   CollectedDropView,
   DropView,
   KnownGameView,
@@ -67,7 +79,7 @@ export {
   SelectChannelInput
 } from './miner'
 export { SettingsPatchInput, SettingsView } from './settings'
-export { UpdateStatus, UpdateView } from './updates'
+export { UpdateNotes, UpdateStatus, UpdateView } from './updates'
 export {
   IpcError,
   type IpcErrorCode,
@@ -84,6 +96,8 @@ export {
   steamCoverUrl,
   SteamGame,
   steamGameName,
+  SteamLookupInput,
+  SteamMatch,
   SteamPlatformsInput,
   SteamSaved,
   SteamView

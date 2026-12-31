@@ -38,7 +38,7 @@
 :where(.shell) p {
   margin: 0;
 }
-/* The focus ring; drop pictures and the old pages have their own offset. */
+/* The focus ring. */
 .shell :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -52,12 +52,6 @@
   position: relative;
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
-}
-
-/* The old pages keep their own look: their wrapper gives them its variables and fonts, and no
-   box of its own. */
-.shell .legacy {
-  display: contents;
 }
 
 /* Middle-click autoscroll's marker. */

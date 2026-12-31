@@ -1,6 +1,8 @@
 // Domain state → the plain views the renderer gets (dates as ISO strings, no class instances).
 import {
   awaitsConnection,
+  canClaimDrop,
+  claimUntil,
   currentMinutes,
   hasBadgeOrEmote,
   isActive,
@@ -75,7 +77,11 @@ export function dropView(
     ...(imageUrl ? { imageUrl } : {}),
     startsAt: d.startsAt.toISOString(),
     endsAt: d.endsAt.toISOString(),
-    ...(claimedAt ? { claimedAt: claimedAt.toISOString() } : {})
+    ...(claimedAt ? { claimedAt: claimedAt.toISOString() } : {}),
+    // Gone once it's claimed or can't be any more.
+    ...(d.claimFailed && canClaimDrop(d, c, now)
+      ? { claimFailed: { at: d.claimFailed.at.toISOString(), reason: d.claimFailed.reason } }
+      : {})
   }
 }
 
@@ -102,6 +108,7 @@ export function campaignView(
     ...(c.linkUrl ? { linkUrl: c.linkUrl } : {}),
     startsAt: c.startsAt.toISOString(),
     endsAt: c.endsAt.toISOString(),
+    claimUntil: claimUntil(c).toISOString(),
     allowListed: c.allowedChannels.length > 0,
     allowedChannels: c.allowedChannels.map((a) => a.displayName ?? a.login),
     allowedLogins: c.allowedChannels.map((a) => a.login),
@@ -171,10 +178,43 @@ export function toMinerView(
         }
       : {}),
     wanted: snapshot.wanted.map((g) => g.name),
+    ...(snapshot.loading ? { loading: snapshot.loading } : {}),
+    ...(snapshot.problem
+      ? {
+          problem: {
+            since: snapshot.problem.since.toISOString(),
+            message: snapshot.problem.message
+          }
+        }
+      : {}),
     ...(snapshot.selectedId ? { selected: snapshot.selectedId } : {}),
     channels: channels.map(view),
     campaigns: views,
     ...(history.seenByGame.size > 0 ? { seenByGame: Object.fromEntries(history.seenByGame) } : {})
+  }
+}
+
+/**
+ * Adds saved copies of campaigns the site no longer lists that still have a finished drop waiting
+ * for a link: after a restart, the copy is all there is until a day after the end.
+ */
+export function withOwed(view: MinerView, saved: readonly CampaignView[], now: Date): MinerView {
+  const listed = new Set(view.campaigns.map((c) => c.id))
+  const linked = new Set(
+    view.campaigns.filter((c) => c.linked && !c.linkUnknown).map((c) => c.game)
+  )
+  const owed = saved.filter(
+    (c) =>
+      !listed.has(c.id) &&
+      !linked.has(c.game) &&
+      c.claimUntil !== undefined &&
+      Date.parse(c.claimUntil) > now.getTime() &&
+      c.drops.some((d) => d.awaitsConnection)
+  )
+  if (owed.length === 0) return view
+  return {
+    ...view,
+    campaigns: [...view.campaigns, ...owed.map((c) => ({ ...c, state: 'expired' as const }))]
   }
 }
 

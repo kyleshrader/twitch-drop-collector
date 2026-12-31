@@ -1,6 +1,5 @@
 // The Library's text (the design's App-Library and App-Side). Curly apostrophes, US spelling.
-import type { DateBucket } from '../format'
-import type { Grouping } from './model'
+import type { Grouping, RecentBucket } from './model'
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
@@ -9,25 +8,22 @@ const groupings: Record<Grouping, { menu: string; button: string; side: string }
   ending: { menu: 'Ending soonest', button: 'Ending soonest', side: 'By end date' },
   linked: { menu: 'Linked', button: 'Linked', side: 'By link' },
   az: { menu: 'A to Z', button: 'A to Z', side: 'A to Z' },
-  // Not drawn, kept from the app before.
-  seen: { menu: 'Recently seen', button: 'Recently seen', side: 'By date seen' },
-  claimed: { menu: 'Recently claimed', button: 'Recently claimed', side: 'By date claimed' }
+  seen: { menu: 'Recently seen', button: 'Recently seen', side: 'Recently seen' },
+  claimed: { menu: 'Recently claimed', button: 'Recently claimed', side: 'Recently claimed' }
 }
 
-const buckets: Record<DateBucket, string> = {
+const recent: Record<RecentBucket, string> = {
   today: 'Today',
-  yesterday: 'Yesterday',
-  thisWeek: 'This week',
-  lastWeek: 'Last week',
-  thisMonth: 'This month',
-  lastMonth: 'Last month',
-  older: 'Older'
+  week: 'This week',
+  month: 'This month',
+  earlier: 'Earlier'
 }
 
 export const strings = {
   home: 'Home',
   sidebar: 'Games',
   search: 'Search games',
+  searchTip: 'Search games (Ctrl+F)',
   searchAll: 'Search your library, Twitch and Kick',
   filterRunning: 'Running now',
   filterReceived: 'With drops received',
@@ -48,8 +44,12 @@ export const strings = {
   importSteam: 'Import from Steam',
   priorityGroups: 'Priority groups',
 
-  buckets,
-  never: 'Never claimed',
+  recent,
+  unseen: 'No campaigns yet',
+  never: 'No drops yet',
+  seen: (bucket: RecentBucket): string => `Seen ${recent[bucket].toLowerCase()}`,
+  claimed: (bucket: RecentBucket): string => `Claimed ${recent[bucket].toLowerCase()}`,
+  nothingClaimed: 'Nothing claimed',
   next24: 'Next 24 hours',
   thisWeek: 'This week',
   later: 'Later',
@@ -101,12 +101,66 @@ export const strings = {
   close: 'Close',
   videoOf: (name: string): string => `Video of ${name}`,
 
-  // Plain lines where the page would otherwise be blank; the designer is drawing these.
-  loading: 'Loading…',
-  noGames: 'No games yet.',
-  noGamesMatch: 'No games match.',
-  searching: 'Searching Twitch and Kick…',
-  searchFailed: (platforms: string[]): string => `Couldn’t search ${platforms.join(' or ')}.`,
-  noDrops: 'No drops received yet.',
-  noDropsMatch: 'No drops match.'
+  loading: 'Loading your games',
+  noGames: 'No games yet',
+  noGamesText:
+    'Games show up here when Twitch or Kick has a campaign for them. You can also add your own.',
+  noGamesOn: (platform: string): string => `No games on ${platform}`,
+  showBoth: 'Show both',
+  searching: 'Searching…',
+  searchFailed: (platform: string): string => `Couldn’t search ${platform}`,
+  tryAgain: 'Try again',
+  noResults: (query: string): string => `No game called “${query}” on Twitch or Kick`,
+  noMatch: 'No match',
+  noDrops: 'No drops yet. The ones you claim show up here',
+  noDropsMatch: 'No drops match.',
+
+  newGames: 'New games',
+  toSort: (n: number): string => `${n} to sort`,
+
+  newPage: {
+    title: 'New games',
+    platform: 'Platform',
+    both: 'Both',
+    sort: 'Sort',
+    newest: 'Newest',
+    ending: 'Ending soonest',
+    endingShort: 'Ending',
+    leaveAll: 'Leave all in Not set',
+    leaveAllShort: 'Leave all',
+    selectAll: 'Select all',
+    select: (game: string): string => `Select ${game}`,
+    selected: (n: number): string => `${n} selected`,
+    putIn: 'Put them in',
+    sortSelected: 'Sort the selected games',
+    sortGame: (game: string): string => `Sort ${game}`,
+    clear: 'Clear selection',
+    notSet: 'Not set',
+    leaveNotSet: 'Leave in Not set',
+    exclude: 'Exclude',
+    keyed: (label: string, key: string): string => `${label} (${key})`,
+    moreGroups: 'More groups',
+    moreGroupsFor: (game: string): string => `More groups for ${game}`,
+    menu: (game: string): string => `${game} menu`,
+    notLinked: 'Not linked. You can claim the drops after you link your account',
+    campaigns: (n: number): string => `${n} campaigns`,
+    drops: (n: number): string => `${n} ${n === 1 ? 'drop' : 'drops'}`,
+    endsIn: (time: string): string => `ends in ${time}`,
+    startsIn: (time: string): string => `starts in ${time}`,
+    yesterday: 'Yesterday',
+    undo: 'Undo',
+    addedTo: (group: string): string => `Added to ${group}`,
+    leftNotSet: 'Left in Not set',
+    wontCollect: 'Won’t be collected',
+    manyAddedTo: (n: number, group: string): string => `${n} games added to ${group}`,
+    manyLeftNotSet: (n: number): string => `${n} games left in Not set`,
+    manyWontCollect: (n: number): string => `${n} games won’t be collected`,
+    sorted: 'Sorted',
+    showSorted: 'Show sorted games',
+    lastDays: 'New in the last 7 days',
+    change: (game: string, group: string): string => `${game}, ${group}. Change the group`,
+    allSorted: 'You’ve sorted every new game.',
+    noneNew: 'No new games.',
+    when: 'A game shows up here for 7 days when Twitch or Kick has its first campaign'
+  }
 }

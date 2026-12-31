@@ -651,7 +651,7 @@ One entry per decision: date, decision, alternatives considered, reason. Newest 
 
 ## 2026-12-28 · Update notes in the app
 
-- Every version has an entry in `apps/desktop/src/renderer/src/next/notes/versions.ts`. The popup, Settings → Update notes and the GitHub release all come from it, so the whole history works offline. **Alternative:** load the notes from GitHub.
+- Every version has an entry in `apps/desktop/src/renderer/src/app/notes/versions.ts`. The popup, Settings → Update notes and the GitHub release all come from it, so the whole history works offline. **Alternative:** load the notes from GitHub.
 - The popup opens once, the first time the window opens after an update. If versions were skipped it shows each of them, newest first. The last version shown is a hidden setting, `internal.notesSeen`; a new install starts with its own version there, so it gets no popup. Versions before 1.0.0 didn't keep track, so coming from one shows the newest only.
 - **To release a version,** add its entry at the top with the release day. A test fails when the app's version has no entry. `scripts/release-notes.mjs` writes the GitHub text with the download links, and stops the release when the entry or its date is missing.
 
@@ -716,3 +716,30 @@ One entry per decision: date, decision, alternatives considered, reason. Newest 
 - A shared key needs protecting: limits that grow with each strike, per address and per SteamID, and a daily budget for Steam calls, all in Redis. Without Redis, game lists are refused.
 - Each request logs its time, step, result, timing, country, SteamID and a keyed hash of the address, for 7 days, so the maintainer can ban either by adding a Redis key. **Why keyed:** there are few enough IPv4 addresses to reverse a plain hash by trying them all. Responses are not logged. Hourly request counts are kept with the daily ones, for good since they are tiny and name nobody; only what happened is stored, so an absent count, hour or day means none.
 - The folder has no dependencies and deploys alone, so lint rule 9 keeps workspace and npm imports out of it, and its scripts use the root's TypeScript and Vitest.
+
+## 2026-12-30 · The shell for the second design
+
+- Quitting while something is collected asks in the main window (`main/shell/quit-guard.ts`). It only ever stops one try: a second quit, a system shutdown and an update install go through, as does a quit when the page is gone. With the mini player open, closing the main window hides it rather than destroying it, so it can still ask.
+- Desktop notifications are decided in `main/shell/notifications.ts`; what was said about links is kept in `notifications.json`. The notification about a Twitch API change was removed: the design lists none, and the bell has it.
+- Kick checks watch the Kick client’s HTTP requests and compare answers with the client’s own schemas (`KICK_SHAPES`), so the client didn’t need a monitor of its own.
+- Games are looked up with Steam’s public store search and app details, one request at a time, kept in `steam-lookup.json` for 30 days. **Alternative:** the games-list service; a lookup needs no key or sign-in.
+- Test connection sends one `HEAD` to each site through a session of its own (`network-test`), so the settings in use don’t change.
+
+## 2026-12-30 · The engine for the second design
+
+- A move is forgotten when its campaign ends, is fully claimed or is skipped, not when it starts being collected; dropping it then would send the miner straight back. A move whose target has gone is pointed at what followed it.
+- Collect now keeps the campaign it stopped in `queue.interrupted`, so it comes next, also after canceling. Arranging the queue by hand clears it.
+- A campaign that can't give any more drops is left out of the miner's ranking. Watch time counts for another campaign of the same game only when the channel is known to count for both.
+- After Link account, Twitch is asked with one campaign-list request every 30 seconds for 3 minutes and when the window gets the focus. Kick runs its normal check.
+- With nothing live, Kick channels are looked for every 5 minutes and progress isn't asked for, to keep requests few; Check now looks at once. The design says every minute, so Kick's text says "Checking every 5 minutes". Twitch is still checked every minute. Kick has no loading counts: its campaigns come in one request.
+- Each account's name and picture address are kept in the renderer's own storage (`app/faces.ts`), so the top bar shows them before a session has been checked. Signing out removes them. Nothing secret is stored there.
+- Signing out clears the saved session first. If that fails, the account stays signed in and the message bar says so.
+- Steam's Select all skips games already in a group or in Excluded: importing doesn't move them unless they're ticked one by one.
+- The Steam service sends `error=failed` when Steam didn't confirm the sign-in, and `error=unreachable` when it couldn't ask Steam.
+- The hours timeline on Drops leaves off drops that would finish after their campaign ends (`timelineOf`), as the engine moves on after the last one it can finish. An upcoming campaign that can finish none has no block; Up next still lists it. The current campaign says how many next to its end time.
+- "Collect campaigns that can’t finish" (`enableUnfinishable`, on by default) covers both platforms. On, a campaign no drop of which can finish is watched only when nothing else is left. Off, it's left out of the queue with its reason. It judges by watching from now, so a campaign that is only late in line isn't left out.
+- A drop that needs 10 hours or more shows its progress in whole hours everywhere, not only in the lane (`progressText`), so the same drop never reads two ways.
+
+## 2026-12-31 · License
+
+- The project is under the [MIT license](../LICENSE), Kyle's choice. The site already called it open source, but it had no license.

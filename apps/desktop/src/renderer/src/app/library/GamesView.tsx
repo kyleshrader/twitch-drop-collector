@@ -1,6 +1,6 @@
 // The Library's games: covers or a list under the grouping's headings, the wide cards of the next
 // 24 hours, and what a search found.
-import { memo, type ReactNode } from 'react'
+import { memo, useRef, type ReactNode } from 'react'
 import { useLists } from '../data'
 import { clockTime, duration, NONE } from '../format'
 import { EXCLUDED, NOT_SET, placeOf, putGame, type Lists, type Place } from '../lists'
@@ -14,15 +14,27 @@ import { groupOptions } from '../ui/group-options'
 import { GroupPill } from '../ui/GroupPill'
 import { Icon } from '../ui/Icon'
 import { MenuItem, MenuLabel } from '../ui/menu'
+import { Placeholder } from '../ui/Placeholder'
 import { PlatformMark } from '../ui/PlatformMark'
 import { Popover } from '../ui/Popover'
+import { Spinner } from '../ui/Spinner'
 import ui from '../ui/ui.module.css'
 import { headingOf } from './headings'
 import styles from './Library.module.css'
-import { needsLink, running, type GameRow, type Section } from './model'
+import {
+  needsLink,
+  neverSeen,
+  recentBucket,
+  running,
+  type GameRow,
+  type Grouping,
+  type Section
+} from './model'
 import { timesKey, type CampaignTimes } from './queue'
 import type { FoundGame } from './search'
 import { strings } from './strings'
+import { Windowed } from './Windowed'
+import { useWindowed } from './windowing'
 
 const t = strings
 
@@ -33,18 +45,35 @@ const hrefOf = (row: GameRow): string => routeHref({ page: 'library', gameId: ro
 const endsText = (row: GameRow): string =>
   row.endsIn === undefined ? t.nothingRunning : t.endsIn(duration(row.endsIn))
 
+/** The line under a cover says what the grouping is about. */
+function captionOf(row: GameRow, grouping: Grouping, now: number): string {
+  if (grouping === 'seen') {
+    if (neverSeen(row)) return t.unseen
+    if (row.seenAt !== undefined) return t.seen(recentBucket(row.seenAt, now))
+  }
+  if (grouping === 'claimed') {
+    return row.claimedAt === undefined
+      ? t.nothingClaimed
+      : t.claimed(recentBucket(row.claimedAt, now))
+  }
+  return endsText(row)
+}
+
 const Tile = memo(function Tile(props: {
+  at: number
   row: GameRow
   /** The text under it: none on small covers. */
   caption: string | undefined
   shadow?: boolean
 }): ReactNode {
-  const { row, caption, shadow = true } = props
+  const { row, caption, at, shadow = true } = props
   const small = caption === undefined
   return (
     <a
       className={styles['tile']}
       href={hrefOf(row)}
+      data-at={at}
+      data-game={row.name}
       title={small ? row.name : undefined}
       aria-label={[row.name, caption].filter(Boolean).join(', ')}
     >
@@ -98,18 +127,29 @@ export function Covers(props: {
   sections: readonly Section[]
   lists: Lists
   small: boolean
+  grouping: Grouping
+  now: number
 }): ReactNode {
-  const { sections, lists, small } = props
+  const { sections, lists, small, grouping, now } = props
   return sections.map((s) => {
     const label = headingOf(s.by, lists)
     return (
       <section key={s.key} className={styles['section']} aria-label={label}>
         <Heading title={label} count={s.rows.length} />
-        <div className={small ? styles['smallTiles'] : styles['tiles']} data-keys="grid">
-          {s.rows.map((r) => (
-            <Tile key={r.key} row={r} caption={small ? undefined : endsText(r)} />
-          ))}
-        </div>
+        <Windowed
+          items={s.rows}
+          className={small ? styles['smallTiles'] : styles['tiles']}
+          keys="grid"
+        >
+          {(r, at) => (
+            <Tile
+              key={r.key}
+              at={at}
+              row={r}
+              caption={small ? undefined : captionOf(r, grouping, now)}
+            />
+          )}
+        </Windowed>
       </section>
     )
   })
@@ -230,8 +270,69 @@ export function NextDay(props: {
   )
 }
 
+function line(row: GameRow, at: number): ReactNode {
+  return (
+    <tr key={row.key} data-at={at}>
+      <th scope="row">
+        <a className={styles['cellGame']} href={hrefOf(row)} data-game={row.name}>
+          <Cover
+            game={row.name}
+            url={row.game.boxArtUrl}
+            width={22}
+            height={29}
+            radius={2}
+            letterSize={13}
+          />
+          <span className={ui['cut']} title={row.name}>
+            {row.name}
+          </span>
+        </a>
+      </th>
+      <td>
+        <GroupPill game={row.name} />
+      </td>
+      <td>
+        <span className={styles['badges']}>
+          {row.badges.map((b) => (
+            <CountBadge
+              key={b.platform}
+              platform={b.platform}
+              count={b.seen}
+              running={b.running > 0}
+            />
+          ))}
+        </span>
+      </td>
+      <td>
+        <span className={styles['cellText']} title={row.soonest?.name}>
+          {row.soonest?.name ?? NONE}
+        </span>
+      </td>
+      <td className={ui['num']}>{row.endsIn === undefined ? NONE : duration(row.endsIn)}</td>
+      <td className={ui['num']}>{row.received || NONE}</td>
+      <td className={ui['num']}>{row.watched ? duration(row.watched) : NONE}</td>
+    </tr>
+  )
+}
+
 export function GameTable(props: { rows: readonly GameRow[] }): ReactNode {
   const c = t.columns
+  const body = useRef<HTMLTableSectionElement>(null)
+  const drawn = useWindowed(body, props.rows.length)
+  const lines: ReactNode[] = []
+  let next = 0
+  for (const s of drawn.segments) {
+    if ('skipped' in s) {
+      lines.push(
+        <tr key={`space:${next}:${s.skipped}`} aria-hidden="true">
+          <td colSpan={7} style={{ height: drawn.space(s.skipped), padding: 0, borderBottom: 0 }} />
+        </tr>
+      )
+    } else {
+      for (let at = s.from; at < s.to; at++) lines.push(line(props.rows[at]!, at))
+      next = s.to
+    }
+  }
   return (
     <table className={styles['table']}>
       <thead>
@@ -253,49 +354,8 @@ export function GameTable(props: { rows: readonly GameRow[] }): ReactNode {
           ))}
         </tr>
       </thead>
-      <tbody data-keys="list">
-        {props.rows.map((row) => (
-          <tr key={row.key}>
-            <th scope="row">
-              <a className={styles['cellGame']} href={hrefOf(row)}>
-                <Cover
-                  game={row.name}
-                  url={row.game.boxArtUrl}
-                  width={22}
-                  height={29}
-                  radius={2}
-                  letterSize={13}
-                />
-                <span className={ui['cut']} title={row.name}>
-                  {row.name}
-                </span>
-              </a>
-            </th>
-            <td>
-              <GroupPill game={row.name} />
-            </td>
-            <td>
-              <span className={styles['badges']}>
-                {row.badges.map((b) => (
-                  <CountBadge
-                    key={b.platform}
-                    platform={b.platform}
-                    count={b.seen}
-                    running={b.running > 0}
-                  />
-                ))}
-              </span>
-            </td>
-            <td>
-              <span className={styles['cellText']} title={row.soonest?.name}>
-                {row.soonest?.name ?? NONE}
-              </span>
-            </td>
-            <td className={ui['num']}>{row.endsIn === undefined ? NONE : duration(row.endsIn)}</td>
-            <td className={ui['num']}>{row.received || NONE}</td>
-            <td className={ui['num']}>{row.watched ? duration(row.watched) : NONE}</td>
-          </tr>
-        ))}
+      <tbody ref={body} data-keys="list" onFocus={drawn.onFocus} onBlur={drawn.onBlur}>
+        {lines}
       </tbody>
     </table>
   )
@@ -347,63 +407,109 @@ export function SearchResults(props: {
   asked: boolean
   searching: boolean
   failed: readonly Platform[]
+  onRetry: () => void
 }): ReactNode {
   const { rows, found: others, added, asked, searching, failed } = props
-  const q = props.query.trim().toLowerCase()
+  const query = props.query.trim()
+  const q = query.toLowerCase()
   const { lists } = useLists()
   const mine = rows.filter((r) => !added.has(r.key) && r.name.toLowerCase().includes(q))
   return (
     <>
-      <section className={styles['mine']} aria-label={t.inLibrary}>
-        <Heading title={t.inLibrary} count={mine.length} />
-        <div className={styles['tiles']} data-keys="grid">
-          {mine.map((r) => (
-            <Tile key={r.key} row={r} caption={endsText(r)} shadow={false} />
-          ))}
-        </div>
-      </section>
-      <section aria-label={t.onBoth}>
-        <Heading title={t.onBoth} count={others.length} />
-        {asked && searching && others.length === 0 && (
-          <p className={styles['note']}>{t.searching}</p>
-        )}
-        {asked && failed.length > 0 && (
-          <p className={styles['note']}>
-            {t.searchFailed(failed.map((p) => PLATFORM_INFO[p].name))}
-          </p>
-        )}
-        <div className={styles['foundTiles']}>
-          {others.map((f) => (
-            <div key={f.key} className={styles['found']}>
-              <span className={styles['art']}>
-                <Cover
-                  game={f.name}
-                  url={f.boxArtUrl}
-                  width="100%"
-                  radius={4}
-                  letterSize={64}
-                  letterPadding="10px 14px"
-                />
-                <span className={styles['marks']}>
-                  {f.platforms.map((p) => (
-                    <span key={p} title={t.onPlatformMark(PLATFORM_INFO[p].name)}>
-                      <PlatformMark platform={p} />
-                    </span>
-                  ))}
-                </span>
-              </span>
-              <span className={styles['name']} title={f.name}>
-                {f.name}
-              </span>
-              <AddButton
-                game={f.name}
-                added={added.has(f.key) ? placeOf(lists, f.name) : undefined}
-                onAdd={() => props.onAdded(f.key)}
-              />
+      {mine.length > 0 && (
+        <section className={styles['mine']} aria-label={t.inLibrary}>
+          <Heading title={t.inLibrary} count={mine.length} />
+          <Windowed items={mine} className={styles['tiles']} keys="grid">
+            {(r, at) => <Tile key={r.key} at={at} row={r} caption={endsText(r)} shadow={false} />}
+          </Windowed>
+        </section>
+      )}
+      {asked && (
+        <section aria-label={t.onBoth}>
+          <div className={styles['head']}>
+            <h2>{t.onBoth}</h2>
+            {searching && (
+              <>
+                <Spinner style={{ color: 'var(--text-muted)' }} />
+                <span role="status">{t.searching}</span>
+              </>
+            )}
+            {others.length > 0 && <span>{t.gameCount(others.length)}</span>}
+          </div>
+          {failed.map((p) => (
+            <div key={p} className={styles['failed']} role="status">
+              <PlatformMark platform={p} decorative />
+              {t.searchFailed(PLATFORM_INFO[p].name)}
+              <button
+                type="button"
+                className={buttonClass('plain', styles['retry'])}
+                onClick={props.onRetry}
+              >
+                {t.tryAgain}
+              </button>
             </div>
           ))}
-        </div>
-      </section>
+          {!searching && failed.length === 0 && others.length === 0 && (
+            <div className={styles['none']}>{t.noResults(query)}</div>
+          )}
+          {searching && others.length === 0 && (
+            <div className={styles['foundTiles']} aria-busy="true">
+              {Array.from({ length: 6 }, (_, i) => (
+                <Placeholder key={i} width="100%" height="auto" style={{ aspectRatio: '3 / 4' }} />
+              ))}
+            </div>
+          )}
+          <div className={styles['foundTiles']}>
+            {others.map((f) => (
+              <div key={f.key} className={styles['found']}>
+                <span className={styles['art']}>
+                  <Cover
+                    game={f.name}
+                    url={f.boxArtUrl}
+                    width="100%"
+                    radius={4}
+                    letterSize={64}
+                    letterPadding="10px 14px"
+                  />
+                  <span className={styles['marks']}>
+                    {f.platforms.map((p) => (
+                      <span key={p} title={t.onPlatformMark(PLATFORM_INFO[p].name)}>
+                        <PlatformMark platform={p} onArt />
+                      </span>
+                    ))}
+                  </span>
+                </span>
+                <span className={styles['name']} title={f.name}>
+                  {f.name}
+                </span>
+                <AddButton
+                  game={f.name}
+                  added={added.has(f.key) ? placeOf(lists, f.name) : undefined}
+                  onAdd={() => props.onAdded(f.key)}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </>
+  )
+}
+
+/** The covers' shapes while the games load, in the view that's chosen. */
+export function LoadingCovers(props: { small: boolean }): ReactNode {
+  return (
+    <div aria-busy="true" aria-label={t.loading}>
+      <Placeholder width={130} height={14} style={{ margin: '6px 0 14px' }} />
+      <div className={props.small ? styles['smallTiles'] : styles['tiles']}>
+        {Array.from({ length: 14 }, (_, i) => (
+          <div key={i}>
+            <Placeholder width="100%" height="auto" style={{ aspectRatio: '3 / 4' }} />
+            <Placeholder width="70%" height={10} style={{ marginTop: 10 }} />
+            <Placeholder width="45%" height={9} style={{ margin: '8px 0 6px' }} />
+          </div>
+        ))}
+      </div>
+    </div>
   )
 }

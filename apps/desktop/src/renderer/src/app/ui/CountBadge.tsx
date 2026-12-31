@@ -1,5 +1,5 @@
-// How many campaigns a game has had on a platform, in that platform's color and shape. Solid
-// means one is running now.
+// How many campaigns a game has had on a platform: a rounded square in the platform's color,
+// Twitch first. Solid means one is running now.
 import type { ReactNode } from 'react'
 import { PLATFORM_INFO, type Platform } from '../platform'
 import { strings } from '../strings'

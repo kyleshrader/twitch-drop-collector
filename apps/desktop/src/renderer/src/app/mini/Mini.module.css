@@ -121,6 +121,11 @@
     rgba(18, 22, 28, 0.72)
   );
 }
+/* Nothing on the art to show: the plain panel, in the theme's colors. */
+.quiet {
+  background: var(--section);
+  color: var(--text-strong);
+}
 .laneRow {
   position: relative;
   display: flex;
@@ -184,6 +189,126 @@
   padding: 0;
 }
 
+/* The cover, with the item on its lower right corner. */
+.pair {
+  position: relative;
+  display: flex;
+  flex: none;
+  padding-right: 26px;
+}
+.pairSmall {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+}
+.coverButton,
+.itemButton {
+  display: block;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  line-height: 0;
+}
+.pair .itemButton {
+  position: absolute;
+  right: 0;
+  bottom: -2px;
+  border-radius: 5px;
+  box-shadow: 0 0 0 2px #20262e;
+}
+.name {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.mini button.name {
+  color: inherit;
+  font: inherit;
+}
+.laneName {
+  display: block;
+  max-width: 100%;
+}
+.unlinked {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-muted);
+}
+.lane:not(.quiet) .unlinked {
+  color: #b9c3ce;
+}
+.caps {
+  text-box: trim-both cap alphabetic;
+}
+.owed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 6px;
+  flex: none;
+  border: 0;
+  border-radius: 4px;
+  background: var(--fix);
+  color: #241a06;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.mini button.owed {
+  color: #241a06;
+}
+.owedShort {
+  padding: 0 5px;
+}
+.gift,
+.giftSmall {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 66px;
+  height: 66px;
+  border: 1px solid var(--tile-line);
+  border-radius: 5px;
+  background: var(--control);
+  color: var(--text-muted);
+}
+.giftSmall {
+  width: 28px;
+  height: 28px;
+}
+.spinner {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+.channelLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  font-size: 13px;
+  color: #f6c981;
+}
+.statusMuted {
+  color: var(--text-muted);
+}
+.laneRow .fix {
+  height: 30px;
+  padding: 0 10px;
+}
+
 /* The channel list, in the lanes' place. */
 .channels {
   position: absolute;
@@ -197,19 +322,23 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 36px;
+  height: 34px;
   flex: none;
   padding: 0 12px 0 6px;
   color: var(--text-strong);
   font-weight: 600;
 }
-.channelRows {
+.channelList {
   flex: 1;
   min-height: 0;
-  padding: 0 5px;
+  margin-top: -6px;
+  padding: 5px;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
+}
+.channelList > div {
+  width: auto;
 }
 
 /* The bottom line, and Up next under it. */
@@ -305,24 +434,41 @@
 .strip [role='progressbar'] > b {
   border-radius: 0;
 }
+.strip strong.trouble {
+  color: var(--warning-text);
+}
 .strip strong {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   color: var(--text-strong);
   font-size: 13.5px;
   font-weight: 600;
   white-space: nowrap;
 }
-.stripGame {
+.mini button.stripGame {
   flex: 0 1 auto;
   min-width: 0;
   color: var(--text-strong);
   font-size: 13.5px;
   font-weight: 600;
 }
-.stripDrop {
+.mini button.stripDrop {
   flex: 1 1 0;
   min-width: 0;
   color: var(--text-muted);
   font-size: 13px;
+}
+.stripQuiet {
+  min-width: 0;
+  color: var(--text-strong);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.strip .stripSignIn {
+  height: 25px;
+  margin-right: 4px;
+  padding: 0 9px;
 }
 .strip .stripPause {
   width: 28px;

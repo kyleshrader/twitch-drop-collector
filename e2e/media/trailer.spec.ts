@@ -14,6 +14,18 @@ async function drag(page: Page, from: Locator, to: Locator): Promise<void> {
   await page.mouse.up()
 }
 
+/** Drags a row of Up next straight up to another's place, held right of its pictures, so no popover opens. */
+async function dragRow(page: Page, from: Locator, to: Locator): Promise<void> {
+  const at = (await from.boundingBox())!
+  const x = at.x + 900
+  await glide(page, { x, y: at.y + at.height / 2 }, 700)
+  await page.mouse.down()
+  const box = (await to.boundingBox())!
+  await glide(page, { x, y: box.y + box.height / 4 }, 1000)
+  await hold(page, 350)
+  await page.mouse.up()
+}
+
 test('trailer scenes', async () => {
   const stage = await openStage()
   const { page } = stage
@@ -24,17 +36,17 @@ test('trailer scenes', async () => {
     await hold(page, 900)
   }
   try {
-    // 1 · Twitch and Kick at the same time: both players, and Twitch's channels.
+    // 1 · Twitch and Kick at the same time: both lanes of what's being collected, and Twitch's
+    // channels.
     await go('#/drops')
     await hold(page, 600)
     await record(stage, '1-both', async () => {
-      const players = ui.getByRole('contentinfo')
       await hold(page, 500)
-      const twitch = players.getByRole('region', { name: 'Twitch', exact: true })
-      const kick = players.getByRole('region', { name: 'Kick', exact: true })
-      await glide(page, twitch.getByRole('progressbar'), 700)
+      const twitch = main.getByRole('article', { name: 'Twitch', exact: true })
+      const kick = main.getByRole('article', { name: 'Kick', exact: true })
+      await glide(page, twitch.getByRole('progressbar').first(), 700)
       await hold(page, 500)
-      await glide(page, kick.getByRole('progressbar'), 800)
+      await glide(page, kick.getByRole('progressbar').first(), 800)
       await hold(page, 500)
       await press(page, twitch.getByRole('button', { name: 'Change Twitch channel' }), 700)
       await hold(page, 3000)
@@ -44,17 +56,21 @@ test('trailer scenes', async () => {
 
     // 2 · Up next, in your order: sort it, then drag a game up.
     await record(stage, '2-order', async () => {
-      await press(page, main.getByRole('button', { name: 'Sort Up next' }), 600)
-      await hold(page, 900)
-      await press(page, page.getByRole('radio', { name: /^Ending soonest/ }), 600)
+      const upNext = main.getByRole('region', { name: 'Up next', exact: true })
+      await glide(page, { x: 720, y: 600 }, 350)
+      // Up to the top of the page; the players slide in along the bottom.
+      await scrollBy(page, 325, 700)
+      await press(page, upNext.getByRole('button', { name: /^Sort/ }), 600)
       await hold(page, 500)
-      // One platform's queue at a time can be dragged into order.
-      await press(page, main.getByRole('button', { name: 'Twitch', exact: true }), 350)
-      await hold(page, 350)
-      const rows = main.getByTestId('queue-game')
-      await scrollBy(page, 260, 700)
-      await drag(page, rows.nth(3), rows.nth(1))
-      await hold(page, 1700)
+      await press(page, page.getByRole('button', { name: /^Ending soonest/ }), 450)
+      await hold(page, 300)
+      // One platform's queue on its own.
+      const platforms = upNext.getByRole('group', { name: 'Platform' })
+      await press(page, platforms.getByRole('button', { name: 'Twitch', exact: true }), 400)
+      await hold(page, 300)
+      const rows = upNext.getByTestId('queue-row')
+      await dragRow(page, rows.nth(3), rows.nth(1))
+      await hold(page, 1100)
     })
 
     // 3 · Your games come first: move a game between groups, then the list.
@@ -72,29 +88,29 @@ test('trailer scenes', async () => {
       await hold(page, 1900)
     })
 
-    // 4 · Every game in one library: look through it, then open a game.
+    // 4 · Every game in one library: look through it, then open a game and both its campaigns.
     await go('#/library')
     await record(stage, '4-library', async () => {
-      await hold(page, 900)
-      await glide(page, { x: 900, y: 420 }, 500)
-      await scrollBy(page, 640, 1500)
       await hold(page, 500)
-      await scrollBy(page, -640, 900)
-      await press(page, main.getByRole('link', { name: 'Marvel Rivals', exact: true }).first(), 700)
-      await hold(page, 2600)
+      await glide(page, { x: 900, y: 420 }, 500)
+      await scrollBy(page, 560, 1000)
+      await hold(page, 250)
+      await scrollBy(page, -560, 600)
+      await press(page, main.getByRole('link', { name: /^Marvel Rivals, / }), 700)
+      await hold(page, 800)
+      await press(page, main.getByRole('button', { name: /Heroes’ Week/ }).first(), 600)
+      await hold(page, 1200)
     })
 
     // 5 · A history of every reward: all of it, claimed only, then a search.
     await go('#/history')
-    await ui.getByRole('combobox', { name: 'Time range' }).selectOption('all')
-    await hold(page, 500)
     await record(stage, '5-history', async () => {
       await hold(page, 900)
       await glide(page, { x: 600, y: 480 }, 500)
       await scrollBy(page, 420, 1100)
       await hold(page, 300)
       await scrollBy(page, -420, 700)
-      const show = ui.getByRole('group', { name: 'Show' })
+      const show = main.getByRole('group', { name: 'Show' })
       await press(page, show.getByRole('button', { name: 'Claimed', exact: true }), 600)
       await hold(page, 1300)
       await press(page, main.getByRole('searchbox'), 700)
@@ -106,10 +122,10 @@ test('trailer scenes', async () => {
     await go('#/settings')
     await record(stage, '6-themes', async () => {
       await hold(page, 600)
-      const themes = ui.getByRole('group', { name: 'Theme' })
+      const themes = main.getByRole('group', { name: 'Theme' })
       await press(page, themes.getByRole('button', { name: 'Light' }), 700)
       await hold(page, 900)
-      await press(page, ui.getByRole('link', { name: 'Up next' }), 600)
+      await press(page, ui.getByRole('link', { name: 'Drops', exact: true }), 600)
       await hold(page, 1500)
     })
   } finally {

@@ -177,7 +177,8 @@ describe('Steam connect', () => {
 
   it.each([
     ['cancelled', 'cancelled'],
-    ['failed', 'failed'],
+    ['failed', 'refused'],
+    ['unreachable', 'failed'],
     ['busy', 'busy']
   ])('takes the service’s error=%s', async (error, wanted) => {
     const t = await setup(OLD)

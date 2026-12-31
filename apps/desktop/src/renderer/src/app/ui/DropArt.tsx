@@ -10,7 +10,10 @@ import {
   type ReactNode
 } from 'react'
 import { useItemView } from '../../live'
-import { draggedTime } from './item-frames'
+import { strings } from '../strings'
+import { Icon } from './Icon'
+import { draggedTime, turnOffset } from './item-frames'
+import { Spinner } from './Spinner'
 import { useReducedMotion, watchTurning } from './turning'
 import styles from './ui.module.css'
 
@@ -25,10 +28,12 @@ function Sheet(props: {
   src: string
   kind: 'tile' | 'card'
   seconds: number
+  /** Where in the turn it starts. */
+  offset: number
   onReady: () => void
   onFail: () => void
 }): ReactNode {
-  const { src, kind, seconds, onReady, onFail } = props
+  const { src, kind, seconds, offset, onReady, onFail } = props
   // A background says nothing about loading, so the picture is fetched beside it.
   const load = useEffectEvent((ok: boolean) => (ok ? onReady() : onFail()))
   useEffect(() => {
@@ -46,7 +51,8 @@ function Sheet(props: {
         className={`${styles['cell']} ${styles[`sheet-${kind}`]}`}
         style={{
           backgroundImage: `url("${src}")`,
-          animationDuration: `${seconds / ITEM_SHEETS[kind].rows}s, ${seconds}s`
+          animationDuration: `${seconds / ITEM_SHEETS[kind].rows}s, ${seconds}s`,
+          animationDelay: `-${offset}s`
         }}
       />
     </span>
@@ -92,6 +98,8 @@ export function DropArt(props: {
   /** Names the clip, where it's more than decoration. */
   label?: string
   turnable?: boolean
+  /** The drop's or item's name: its turn starts at a point of its own. */
+  name?: string | undefined
 }): ReactNode {
   const { url, size = 'tile', label, turnable = false } = props
   const view = useItemView(url)
@@ -106,7 +114,12 @@ export function DropArt(props: {
   const picture = url !== undefined && failed !== url
   return (
     <span
-      className={`${styles['art']} ${source && turnable ? styles['turnable'] : ''}`}
+      className={[
+        styles['art'],
+        source && turnable ? styles['turnable'] : '',
+        playing && size !== 'large' ? styles['rustArt'] : '',
+        view?.downloading ? styles['waitingArt'] : ''
+      ].join(' ')}
       ref={source ? watchTurning : undefined}
       {...(turnable ? drag : {})}
     >
@@ -119,6 +132,11 @@ export function DropArt(props: {
           draggable={false}
           onError={() => setFailed(url)}
         />
+      )}
+      {!picture && !playing && (
+        <span className={styles['noPicture']}>
+          <Icon name="gift" />
+        </span>
       )}
       {source && (
         <span className={`${styles['motion']} ${playing ? '' : styles['covered']}`}>
@@ -145,10 +163,18 @@ export function DropArt(props: {
               src={source}
               kind={size}
               seconds={view!.seconds!}
+              offset={turnOffset(props.name ?? url ?? source)}
               onReady={() => setReady(source)}
               onFail={() => setBroken(source)}
             />
           )}
+        </span>
+      )}
+      {/* The viewer (turnable) says it in its own size. */}
+      {size === 'large' && !turnable && !props.video && view?.downloading && (
+        <span className={styles['getting']} role="status">
+          <Spinner size={12} />
+          {strings.picture.getting}
         </span>
       )}
     </span>

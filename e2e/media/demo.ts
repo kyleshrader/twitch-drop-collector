@@ -251,6 +251,7 @@ export const KICK_CAMPAIGNS: readonly MockKickCampaign[] = KICK.map(
     rewards: drops.map(([drop, minutes], k) => ({
       id: `DEMO${i}-${k}`,
       name: drop,
+      image_url: `${find(name).art}-144x192.jpg`,
       required_units: minutes,
       in_app_reward_type: 'none'
     }))
@@ -262,6 +263,13 @@ export function addTwitchCampaigns(twitch: MockTwitch): void {
   /* eslint-disable @typescript-eslint/no-explicit-any -- the fixtures are untyped GraphQL answers */
   const KEPT = new Set(['Black Desert', 'Overwatch'])
   let base: any
+  // The fixtures' Black Desert campaign ends within hours; give it the better part of a week, so
+  // nothing on screen warns that it won't finish.
+  const later = inDays(6)
+  const extend = (c: any): void => {
+    c.endAt = later
+    for (const drop of c.timeBasedDrops ?? []) drop.endAt = later
+  }
   twitch.adjust = (operation, variables, data: any) => {
     if (operation === 'Inventory') {
       const { inventory } = data.currentUser
@@ -274,6 +282,7 @@ export function addTwitchCampaigns(twitch: MockTwitch): void {
     if (operation === 'ViewerDropsDashboard') {
       const { currentUser } = data
       const kept = currentUser.dropCampaigns.filter((c: any) => KEPT.has(c.game.displayName))
+      for (const c of kept) if (c.game.displayName === 'Black Desert') extend(c)
       base ??= kept.find((c: any) => c.status === 'ACTIVE')
       currentUser.dropCampaigns = [
         ...kept.filter((c: any) => c.status === 'ACTIVE'),
@@ -295,7 +304,13 @@ export function addTwitchCampaigns(twitch: MockTwitch): void {
     }
     if (operation === 'DropCampaignDetails') {
       const i = TWITCH.findIndex((_, n) => uuid(1, n) === variables['dropID'])
-      if (i < 0) return data
+      if (i < 0) {
+        const mine = data.user?.dropCampaign
+        if (mine?.id !== MINING_CAMPAIGN) return data
+        const copy = structuredClone(data)
+        extend(copy.user.dropCampaign)
+        return copy
+      }
       const [name, campaign, days, drops] = TWITCH[i]!
       const copy = structuredClone(campaignDetails(base.id)) as any
       const c = copy.user.dropCampaign
@@ -597,7 +612,7 @@ export function writeDemoData(dir: string, theme: 'dark' | 'light'): void {
     JSON.stringify({
       version: 3,
       settings: {
-        general: { theme, trayNotifications: false },
+        general: { theme, trayNotifications: false, askBeforeQuit: false },
         lists: { groups: GROUPS, exclude: EXCLUDED, added: [], skipOn: [] },
         internal: { dataMigration: 1, notesSeen: '1.0.0' }
       }

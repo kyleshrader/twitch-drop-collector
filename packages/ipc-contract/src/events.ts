@@ -2,6 +2,7 @@
 // payload before sending; the preload only forwards events in this list.
 import { z } from 'zod'
 import { ApiIssuesView } from './api-issues'
+import { QuitQuestion, ShowInput } from './app-window'
 import { AuthStateView } from './auth'
 import { ItemViewList } from './item-views'
 import { MinerView } from './miner'
@@ -19,11 +20,14 @@ export const eventChannels = {
   'steam:state': SteamView,
   'updates:state': UpdateView,
   'apiIssues:state': ApiIssuesView,
+  'kickIssues:state': ApiIssuesView,
   /** Every settings change, so the app's windows agree. */
   'settings:state': SettingsView,
   'miniPlayer:state': MiniPlayerView,
-  /** The main window should show the Drops page. */
-  'app:showDrops': z.null()
+  /** The main window should show this page. */
+  'app:show': ShowInput,
+  /** Quit was asked for while collecting: ask, then app:quitAnswer. */
+  'app:askQuit': QuitQuestion
 } as const satisfies Record<string, z.ZodType>
 
 export type EventChannel = keyof typeof eventChannels

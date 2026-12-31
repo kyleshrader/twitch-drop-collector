@@ -26,7 +26,17 @@ export type SteamSaved = z.infer<typeof SteamSaved>
 
 /** Where signing in to Steam and reading the games has got to. Kept in memory only. */
 export const SteamConnecting = z.object({
-  status: z.enum(['idle', 'browser', 'reading', 'private', 'cancelled', 'failed', 'busy']),
+  /** refused: Steam answered, but didn't sign the user in. failed: anything that couldn't be reached. */
+  status: z.enum([
+    'idle',
+    'browser',
+    'reading',
+    'private',
+    'cancelled',
+    'refused',
+    'failed',
+    'busy'
+  ]),
   /** With 'busy': when to try again. */
   retryAt: z.string().optional()
 })
@@ -51,6 +61,19 @@ export const GamePlatforms = z.object({
   kick: z.boolean().optional()
 })
 export type GamePlatforms = z.infer<typeof GamePlatforms>
+
+export const SteamLookupInput = SteamPlatformsInput
+/** A game looked up on Steam's store by name; kept for 30 days. */
+export const SteamMatch = z.object({
+  /** As asked. */
+  game: z.string(),
+  /** exact: one result, with the same name. */
+  result: z.enum(['exact', 'unsure', 'none']),
+  appId: z.number().int().positive().optional(),
+  /** Steam's one-line description; only for exact. */
+  description: z.string().max(1000).optional()
+})
+export type SteamMatch = z.infer<typeof SteamMatch>
 
 /** Steam's portrait art for a game; some have none. */
 export const steamCoverUrl = (appId: number): string =>

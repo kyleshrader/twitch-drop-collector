@@ -15,7 +15,9 @@ export interface Connectivity {
   stop(): void
 }
 
-export const ONLINE_CHECK_MS = 5_000
+export const ONLINE_CHECK_MS = 1_000
+/** A hiccup shorter than this stays off the screen. */
+export const OFFLINE_AFTER_MS = 5_000
 
 export function createConnectivity(deps: {
   /** False is reliable; true only means "maybe" (Electron's net.isOnline). */
@@ -31,11 +33,22 @@ export function createConnectivity(deps: {
   })
   let asleep = false
   let current: ConnectivityState = 'online'
+  /** How long there's been no connection, counted in checks. */
+  let goneMs = 0
   let running: AbortController | undefined
   let offPower: (() => void)[] = []
 
-  const update = (): void => {
-    const next: ConnectivityState = asleep ? 'asleep' : isOnline() ? 'online' : 'offline'
+  const update = (elapsed = 0): void => {
+    const online = !asleep && isOnline()
+    goneMs = asleep || online ? 0 : goneMs + elapsed
+    // Just woken or just dropped: it stays as it was until the connection is gone for a while.
+    const next: ConnectivityState = asleep
+      ? 'asleep'
+      : online
+        ? 'online'
+        : goneMs >= OFFLINE_AFTER_MS
+          ? 'offline'
+          : current
     if (next === current) return
     logger.info('Connectivity changed', { from: current, to: next })
     current = next
@@ -49,7 +62,7 @@ export function createConnectivity(deps: {
       } catch {
         return
       }
-      update()
+      update(checkEveryMs)
     }
   }
 
@@ -69,7 +82,8 @@ export function createConnectivity(deps: {
           update()
         })
       ]
-      update()
+      // Nothing to keep on screen at a start without a connection.
+      update(OFFLINE_AFTER_MS)
       void poll(running.signal)
     },
     stop() {

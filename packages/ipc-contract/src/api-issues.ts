@@ -2,7 +2,7 @@
 // by main (redacted) and shown on the Twitch API page.
 import { z } from 'zod'
 
-export const ApiIssueSeverity = z.enum(['error', 'warning'])
+export const ApiIssueSeverity = z.enum(['error', 'warning', 'info'])
 export type ApiIssueSeverity = z.infer<typeof ApiIssueSeverity>
 
 export const ApiCheckView = z.object({
@@ -21,7 +21,7 @@ export type ApiCheckView = z.infer<typeof ApiCheckView>
 export const ApiIssueView = z.object({
   id: z.string(),
   severity: ApiIssueSeverity,
-  source: z.enum(['gql', 'pubsub', 'identity']),
+  source: z.enum(['gql', 'pubsub', 'identity', 'kick']),
   /** The GQL operation, PubSub topic or identity endpoint. */
   endpoint: z.string(),
   kind: z.enum(['shape', 'error', 'http', 'partial', 'retried']),

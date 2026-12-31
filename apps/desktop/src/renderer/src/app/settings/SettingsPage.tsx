@@ -1,30 +1,31 @@
 // The design's App-Settings: the sections on the left, which scroll and follow the settings.
 import { useMutation } from '@tanstack/react-query'
-import type { SettingsPatchInput, SettingsView } from '@tdc/ipc-contract'
+import type { SettingsPatchInput, SettingsView, UpdateView } from '@tdc/ipc-contract'
 import { useRef, useState, type ReactNode } from 'react'
 import { invoke } from '../../ipc'
-import { useApiIssues, useSteam, useUpdates } from '../../live'
-import { VERSION_NOTES } from '../../next/notes/versions'
-import { useNow, useOpenExternal, useSettingsPatch } from '../data'
-import { ago, whenLabel } from '../format'
+import { useUpdates } from '../../live'
+import { useChecks } from '../checks/data'
+import { useNow, useSettingsPatch } from '../data'
 import { longDay } from '../notes/format'
-import { CALLS, PLATFORM_INFO } from '../platform'
+import { useUpdateAction } from '../notes/update-action'
+import { checkedWhen, updateButtons, updateLine, updateState } from '../notes/update-state'
+import { VERSION_NOTES } from '../notes/versions'
+import type { Platform } from '../platform'
 import { routeHref } from '../router'
 import type { PlatformState } from '../sources'
-import { useSteamActions } from '../steam/connect'
-import { steamRow, STEAM_SETTINGS_URL } from '../steam/connection'
-import { SteamImport } from '../steam/SteamImport'
 import { Button } from '../ui/Button'
 import { buttonClass } from '../ui/button-class'
-import { Face } from '../ui/Face'
 import { Icon, type IconName } from '../ui/Icon'
 import { PlatformMark } from '../ui/PlatformMark'
 import { Segmented } from '../ui/Segmented'
+import { Spinner } from '../ui/Spinner'
+import { AccountRow, SteamRow } from './AccountRows'
 import { validProxy } from './proxy'
+import { Row, SwitchRow } from './Row'
 import styles from './Settings.module.css'
 import { text as t } from './text'
 
-const LEVELS = ['info', 'debug', 'warn', 'error'] as const
+const LEVELS = ['error', 'warn', 'info', 'debug'] as const
 const QUALITY = [1, 2, 3, 4, 5, 6] as const
 const THEMES = ['system', 'dark', 'light'] as const
 
@@ -37,233 +38,26 @@ const SECTIONS = [
   { id: 'diagnostics', icon: 'activity' }
 ] as const satisfies readonly { id: keyof typeof t.sections; icon: IconName }[]
 
-function Row(props: {
-  title: string
-  note?: ReactNode
-  /** Before the title, for an account or a platform. */
-  mark?: ReactNode
-  face?: ReactNode
-  children?: ReactNode
-}): ReactNode {
-  const { title, note, mark, face, children } = props
+/** Its own saves, so only a proxy that couldn't be saved puts the field back. */
+function ProxySetting(props: { value: string }): ReactNode {
+  const { save, failed } = useSettingsPatch({ failText: t.saveFailed })
   return (
-    <div className={styles['row']}>
-      {face}
-      <div className={styles['grow']}>
-        <div className={styles['title']}>
-          {mark}
-          {title}
-        </div>
-        {note && <div className={styles['note']}>{note}</div>}
-      </div>
-      {children}
-    </div>
+    <ProxyRow
+      key={`${props.value}|${failed}`}
+      value={props.value}
+      onSave={(proxy) => save({ network: { proxy } })}
+    />
   )
 }
 
-function Switch(props: {
-  title: string
-  note?: string
-  on: boolean
-  onChange: (on: boolean) => void
-}): ReactNode {
-  return (
-    <Row title={props.title} note={props.note}>
-      <input
-        type="checkbox"
-        role="switch"
-        className={styles['switch']}
-        aria-label={props.title}
-        checked={props.on}
-        onChange={(event) => props.onChange(event.target.checked)}
-      />
-    </Row>
-  )
-}
-
-function AccountRow(props: { state: PlatformState; now: number }): ReactNode {
-  const { platform, auth, miner } = props.state
-  const { name, campaignsUrl } = PLATFORM_INFO[platform]
-  const signIn = useMutation({ mutationFn: CALLS[platform].signIn })
-  const cancel = useMutation({ mutationFn: CALLS[platform].cancelSignIn })
-  const signOut = useMutation({ mutationFn: CALLS[platform].signOut })
-  const openExternal = useOpenExternal()
-  const login = auth?.status === 'signedIn' ? auth.user.login : undefined
-  const faceClass = `${styles['face']} ${styles[platform]}`
-  const note =
-    login !== undefined
-      ? miner?.lastSyncAt
-        ? t.checked(login, ago(miner.lastSyncAt, props.now))
-        : login
-      : auth?.status === 'signingIn'
-        ? t.signingIn
-        : auth?.status === 'signedOut'
-          ? (auth.message ?? t.signedOut)
-          : undefined
-  return (
-    <Row
-      title={name}
-      note={
-        note && (
-          <span className={styles['cut']} title={note} role="status">
-            {note}
-          </span>
-        )
-      }
-      mark={<PlatformMark platform={platform} decorative />}
-      face={
-        login !== undefined ? (
-          <Face login={login} url={miner?.avatarUrl} className={faceClass} />
-        ) : (
-          <span className={faceClass} aria-hidden="true" />
-        )
-      }
-    >
-      <div className={styles['actions']}>
-        {login !== undefined ? (
-          <>
-            <Button
-              aria-label={t.accountAction(t.dropsPage, name)}
-              onClick={() => openExternal(campaignsUrl)}
-            >
-              <Icon name="external" size={13} />
-              {t.dropsPage}
-            </Button>
-            <Button
-              variant="ghost"
-              aria-label={t.accountAction(t.signOut, name)}
-              onClick={() => signOut.mutate()}
-            >
-              {t.signOut}
-            </Button>
-          </>
-        ) : auth?.status === 'signingIn' ? (
-          <Button
-            variant="ghost"
-            aria-label={t.accountAction(t.cancel, name)}
-            onClick={() => cancel.mutate()}
-          >
-            {t.cancel}
-          </Button>
-        ) : (
-          <Button
-            aria-label={t.accountAction(t.signIn, name)}
-            disabled={auth?.status !== 'signedOut' || signIn.isPending}
-            onClick={() => signIn.mutate()}
-          >
-            {t.signIn}
-          </Button>
-        )}
-      </div>
-    </Row>
-  )
-}
-
-function SteamRow(props: { sources: readonly PlatformState[] }): ReactNode {
-  const view = useSteam()
-  const account = view?.account
-  // Each second, so "Try again in N min" ends on time.
-  const row = steamRow(view, useNow(1000))
-  const steam = useSteamActions()
-  const openExternal = useOpenExternal()
-  const [importing, setImporting] = useState(false)
-
-  const connect = (disabled = false): ReactNode => (
-    <Button
-      aria-label={t.accountAction(t.connect, t.steam)}
-      disabled={disabled}
-      onClick={() => steam.connect()}
-    >
-      {t.connect}
-    </Button>
-  )
-  const cancel = (
-    <Button variant="ghost" aria-label={t.accountAction(t.cancel, t.steam)} onClick={steam.cancel}>
-      {t.cancel}
-    </Button>
-  )
-  const note =
-    row.kind === 'browser'
-      ? t.steamBrowser
-      : row.kind === 'reading'
-        ? t.steamReading
-        : row.kind === 'private'
-          ? t.steamPrivate
-          : row.kind === 'failed'
-            ? t.steamFailed
-            : row.kind === 'busy'
-              ? t.steamBusy(row.minutes)
-              : undefined
-  const busy = row.kind === 'busy'
-
-  return (
-    <Row
-      title={t.steam}
-      note={
-        note !== undefined ? (
-          <span role="status">{note}</span>
-        ) : account ? (
-          <span className={styles['cut']} title={account.name}>
-            {t.steamAccount(account.name, account.games.length)}
-          </span>
-        ) : (
-          t.notConnected
-        )
-      }
-      face={
-        <span className={`${styles['face']} ${styles['steam']}`} aria-hidden="true">
-          <Icon name="steam" />
-        </span>
-      }
-    >
-      <div className={styles['actions']}>
-        {row.kind === 'browser' ? (
-          cancel
-        ) : row.kind === 'private' ? (
-          <>
-            <Button onClick={() => openExternal(STEAM_SETTINGS_URL)}>
-              <Icon name="external" size={13} />
-              {t.openSteamSettings}
-            </Button>
-            <Button onClick={steam.checkAgain}>{t.checkAgain}</Button>
-            {/* With an account to go back to. */}
-            {account && cancel}
-          </>
-        ) : row.kind === 'reading' ? null : account ? (
-          <>
-            {(row.kind === 'failed' || busy) && connect(busy)}
-            <Button
-              aria-label={t.accountAction(t.importGames, t.steam)}
-              onClick={() => setImporting(true)}
-            >
-              <Icon name="steam" size={13} />
-              {t.importGames}
-            </Button>
-            <Button
-              variant="ghost"
-              aria-label={t.accountAction(t.disconnect, t.steam)}
-              onClick={steam.disconnect}
-            >
-              {t.disconnect}
-            </Button>
-          </>
-        ) : (
-          connect(busy)
-        )}
-      </div>
-      {importing && account && (
-        <SteamImport sources={props.sources} onClose={() => setImporting(false)} />
-      )}
-    </Row>
-  )
-}
-
-/** The proxy address: saved when it's valid and you leave the field or press Enter. */
+/** The proxy address: checked and saved when you leave the field or press Enter. */
 function ProxyRow(props: { value: string; onSave: (value: string) => void }): ReactNode {
   const [draft, setDraft] = useState(props.value)
-  const trimmed = draft.trim()
-  const valid = validProxy(trimmed)
+  const [wrong, setWrong] = useState(false)
   const commit = (): void => {
+    const trimmed = draft.trim()
+    const valid = validProxy(trimmed)
+    setWrong(!valid)
     if (valid && trimmed !== props.value) props.onSave(trimmed)
   }
   return (
@@ -272,23 +66,27 @@ function ProxyRow(props: { value: string; onSave: (value: string) => void }): Re
       note={
         <>
           {t.proxyNote}
-          {!valid && (
-            <span className={styles['error']} role="alert">
+          {wrong && (
+            <span className={styles['wrong']} role="alert">
+              <Icon name="circleX" size={13} />
               {t.proxyInvalid}
             </span>
           )}
         </>
       }
     >
-      <span className={styles['field']}>
+      <span className={`${styles['field']} ${wrong ? styles['bad'] : ''}`}>
         <input
           type="text"
           spellCheck={false}
           placeholder={t.proxyPlaceholder}
           aria-label={t.proxy}
-          aria-invalid={!valid}
+          aria-invalid={wrong}
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value)
+            setWrong(false)
+          }}
           onBlur={commit}
           onKeyDown={(event) => {
             if (event.key === 'Enter') commit()
@@ -299,22 +97,81 @@ function ProxyRow(props: { value: string; onSave: (value: string) => void }): Re
   )
 }
 
-/** "Checked today, 9:12 AM" */
-const checkedAt = (at: number, now: number): string =>
-  t.lastChecked(
-    whenLabel(new Date(at).toISOString(), now).replace(/^(Today|Yesterday)/, (day) =>
-      day.toLowerCase()
-    )
+/** "3 problems, last one today, 1:52 PM", and the way to the checks page. */
+function ChecksRow(props: { platform: Platform; title: string; now: number }): ReactNode {
+  const { platform, title, now } = props
+  const issues = useChecks(platform)?.issues
+  const last = issues?.[0]
+  return (
+    <Row
+      title={title}
+      mark={<PlatformMark platform={platform} decorative />}
+      note={
+        issues &&
+        (last ? (
+          <span className={`${styles['line']} ${styles['warnNote']}`}>
+            <Icon name="warn" size={13} />
+            {t.problems(issues.length, checkedWhen(Date.parse(last.lastAt), now))}
+          </span>
+        ) : (
+          t.noProblems
+        ))
+      }
+    >
+      <a
+        className={buttonClass()}
+        href={routeHref({ page: platform === 'kick' ? 'kickApi' : 'twitchApi' })}
+        aria-label={t.accountAction(t.open, title)}
+      >
+        <Icon name="activity" size={13} />
+        {t.open}
+      </a>
+    </Row>
   )
+}
+
+/** The update's state in one line, with the card's main button. */
+function UpdateRow(props: { updates: UpdateView | undefined; now: number }): ReactNode {
+  const { updates, now } = props
+  const act = useUpdateAction()
+  if (!updates) return <Row title={t.appUpdates} />
+  const state = updateState(updates)
+  const failed = state === 'failed' || state === 'checkFailed'
+  return (
+    <Row
+      title={t.appUpdates}
+      note={
+        <span className={`${styles['line']} ${failed ? styles['badNote'] : ''}`}>
+          {state === 'checking' && <Spinner size={12} />}
+          <span role="status">{updateLine(updates, now)}</span>
+        </span>
+      }
+    >
+      <div className={styles['actions']}>
+        {state === 'available' && (
+          <a className={buttonClass('ghost')} href={routeHref({ page: 'updateNotes' })}>
+            {t.whatsNew}
+          </a>
+        )}
+        {updateButtons(state)
+          .filter((b) => b.channel !== 'updates:skip')
+          .map((b) => (
+            <Button key={b.label} variant={b.variant} onClick={() => act(b.channel)}>
+              {b.label}
+            </Button>
+          ))}
+      </div>
+    </Row>
+  )
+}
 
 export function SettingsPage(props: {
   settings: SettingsView
   sources: readonly PlatformState[]
 }): ReactNode {
   const { settings, sources } = props
-  const { save, failed } = useSettingsPatch()
+  const { save } = useSettingsPatch({ failText: t.saveFailed })
   const openLogs = useMutation({ mutationFn: () => invoke('app:openLogsFolder') })
-  const issues = useApiIssues()
   const updates = useUpdates()
   const now = useNow()
 
@@ -348,13 +205,13 @@ export function SettingsPage(props: {
     save({ mining: patch, kickMining: patch })
   const mining = [settings.mining, settings.kickMining]
   const general = (
-    key: 'closeToTray' | 'launchAtLogin' | 'startMinimized' | 'trayNotifications',
+    key: 'closeToTray' | 'launchAtLogin' | 'startMinimized' | 'askBeforeQuit' | 'trayNotifications',
     title: string,
     note?: string
   ): ReactNode => (
-    <Switch
+    <SwitchRow
       title={title}
-      {...(note ? { note } : {})}
+      note={note}
       on={settings.general[key]}
       onChange={(on) => save({ general: { [key]: on } })}
     />
@@ -370,7 +227,7 @@ export function SettingsPage(props: {
         {sources.map((state) => (
           <AccountRow key={state.platform} state={state} now={now} />
         ))}
-        <SteamRow sources={sources} />
+        <SteamRow />
       </>
     ),
     general: (
@@ -386,6 +243,7 @@ export function SettingsPage(props: {
         {general('closeToTray', t.closeToTray)}
         {general('launchAtLogin', t.launchAtLogin)}
         {general('startMinimized', t.startMinimized, t.startMinimizedNote)}
+        {general('askBeforeQuit', t.askBeforeQuit, t.askBeforeQuitNote)}
         {general('trayNotifications', t.notifications, t.notificationsNote)}
       </>
     ),
@@ -401,23 +259,29 @@ export function SettingsPage(props: {
             {t.open}
           </a>
         </Row>
-        <Switch
+        <SwitchRow
           title={t.notSet}
           note={t.notSetNote}
           on={mining.every((m) => m.priorityMode !== 'priorityOnly')}
           onChange={(on) => both({ priorityMode: on ? 'endingSoonest' : 'priorityOnly' })}
         />
-        <Switch
+        <SwitchRow
           title={t.unlinked}
           note={t.unlinkedNote}
           on={mining.every((m) => m.enableUnlinked)}
           onChange={(enableUnlinked) => both({ enableUnlinked })}
         />
-        <Switch
+        <SwitchRow
           title={t.badges}
           note={t.badgesNote}
           on={mining.every((m) => m.enableBadgesEmotes)}
           onChange={(enableBadgesEmotes) => both({ enableBadgesEmotes })}
+        />
+        <SwitchRow
+          title={t.unfinishable}
+          note={t.unfinishableNote}
+          on={mining.every((m) => m.enableUnfinishable)}
+          onChange={(enableUnfinishable) => both({ enableUnfinishable })}
         />
       </>
     ),
@@ -433,36 +297,23 @@ export function SettingsPage(props: {
             {t.open}
           </a>
         </Row>
-        <Switch
+        <SwitchRow
           title={t.autoUpdate}
           note={t.autoUpdateNote}
           on={settings.updates.mode === 'auto'}
           onChange={(on) => save({ updates: { mode: on ? 'auto' : 'notify' } })}
         />
-        <Switch
+        <SwitchRow
           title={t.beta}
           on={settings.updates.prereleases}
           onChange={(prereleases) => save({ updates: { prereleases } })}
         />
-        <Row
-          title={t.appUpdates}
-          note={
-            updates && (updates.lastChecked ? checkedAt(updates.lastChecked, now) : t.neverChecked)
-          }
-        >
-          <a className={buttonClass()} href={routeHref({ page: 'updates' })}>
-            {t.checkNow}
-          </a>
-        </Row>
+        <UpdateRow updates={updates} now={now} />
       </>
     ),
     network: (
       <>
-        <ProxyRow
-          key={settings.network.proxy}
-          value={settings.network.proxy}
-          onSave={(proxy) => save({ network: { proxy } })}
-        />
+        <ProxySetting value={settings.network.proxy} />
         <Row title={t.connection} note={t.connectionNote}>
           <select
             className={styles['select']}
@@ -499,7 +350,7 @@ export function SettingsPage(props: {
             ))}
           </select>
         </Row>
-        <Switch
+        <SwitchRow
           title={t.crashReports}
           note={t.crashReportsNote}
           on={settings.general.crashReports}
@@ -511,30 +362,8 @@ export function SettingsPage(props: {
             {t.openFolder}
           </Button>
         </Row>
-        <Row
-          title={t.twitchChecks}
-          note={issues && t.problems(issues.errors, issues.warnings)}
-          mark={<PlatformMark platform="twitch" decorative />}
-        >
-          <a
-            className={buttonClass()}
-            href={routeHref({ page: 'twitchApi' })}
-            aria-label={t.accountAction(t.open, t.twitchChecks)}
-          >
-            <Icon name="activity" size={13} />
-            {t.open}
-          </a>
-        </Row>
-        <Row
-          title={t.kickChecks}
-          note={t.notAvailable}
-          mark={<PlatformMark platform="kick" decorative />}
-        >
-          <Button disabled aria-label={t.accountAction(t.open, t.kickChecks)}>
-            <Icon name="activity" size={13} />
-            {t.open}
-          </Button>
-        </Row>
+        <ChecksRow platform="twitch" title={t.twitchChecks} now={now} />
+        <ChecksRow platform="kick" title={t.kickChecks} now={now} />
       </>
     )
   }
@@ -561,11 +390,6 @@ export function SettingsPage(props: {
         className={styles['content']}
         onScroll={(event) => follow(event.timeStamp)}
       >
-        {failed && (
-          <p className={styles['error']} role="alert">
-            {t.saveFailed}
-          </p>
-        )}
         {SECTIONS.map(({ id }, i) => (
           <section
             key={id}
@@ -576,6 +400,7 @@ export function SettingsPage(props: {
           >
             <h2>{t.sections[id]}</h2>
             <div className={styles['card']}>{content[id]}</div>
+            {id === 'collecting' && <p className={styles['foot']}>{t.order}</p>}
           </section>
         ))}
       </div>

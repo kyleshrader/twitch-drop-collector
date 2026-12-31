@@ -7,6 +7,7 @@ import {
   gql,
   pubsubTopics,
   type ApiMonitor,
+  GqlError,
   type GqlClient,
   type RealtimeSource
 } from '@tdc/api'
@@ -47,7 +48,14 @@ export interface MinerSnapshot {
   wanted: readonly Game[]
   /** The channel the user picked, while the pick stands (it's followed only when watchable). */
   selectedId?: string
+  /** While the campaigns load for the first time: how many are in. */
+  loading?: { loaded: number; total: number }
+  /** Several tries in a row failed while there's a connection; still tried every so often. */
+  problem?: { since: Date; message: string }
 }
+
+/** Failed tries in a row before it's a problem, so a short hiccup doesn't show. */
+export const PROBLEM_AFTER_TRIES = 3
 
 export interface ClaimNotice {
   gameName: string
@@ -75,12 +83,16 @@ export interface MinerTiming {
   claimSettleMs: number
   claimPollMs: number
   claimPolls: number
+  /** After a failed claim: watching goes on this long before asking Twitch again. */
+  claimAgainAfterMs: number
   /** Without progress for this long, ask Twitch, then estimate. */
   progressStaleMs: number
   /** Full reload interval (upstream: hourly). */
   reloadEveryMs: number
   /** Wait before retrying a failed reload. */
   retryAfterMs: number
+  /** How often channels are looked at again while none of them counts. */
+  idleCheckMs: number
 }
 
 export const DEFAULT_TIMING: MinerTiming = {
@@ -88,9 +100,11 @@ export const DEFAULT_TIMING: MinerTiming = {
   claimSettleMs: 4_000,
   claimPollMs: 2_000,
   claimPolls: 8,
+  claimAgainAfterMs: 5 * 60_000,
   progressStaleMs: 60_000,
   reloadEveryMs: 60 * 60 * 1000,
-  retryAfterMs: 5 * 60 * 1000
+  retryAfterMs: 60 * 1000,
+  idleCheckMs: 60 * 1000
 }
 
 export function createMiner(deps: {
@@ -110,6 +124,10 @@ export function createMiner(deps: {
   timing?: Partial<MinerTiming>
   /** Told about PubSub messages that suggest Twitch changed them. */
   monitor?: ApiMonitor
+  /** False while there's no connection, so failures then aren't counted. */
+  online?: () => boolean
+  /** Twitch answered 401: the session needs checking. */
+  onSessionRejected?: () => void
 }): Miner {
   const { inventory, channels, watch, realtime, clock, scheduler, logger } = deps
   const timing = { ...DEFAULT_TIMING, ...deps.timing }
@@ -127,7 +145,17 @@ export function createMiner(deps: {
   let looked: { id: string; at: number } | undefined
   let running: AbortController | undefined
   let maintenance: AbortController | undefined
+  let hourly: AbortController | undefined
+  let idleCheck: AbortController | undefined
+  let failures = 0
+  let failingSince: Date | undefined
+  let problem: MinerSnapshot['problem']
+  let loading: MinerSnapshot['loading']
+  /** Campaigns are in since this start: later reloads happen quietly. */
+  let loadedOnce = false
   const pendingOnline = new Map<string, AbortController>()
+  /** Drops whose failed claim is looked at again in a while. */
+  const pendingClaims = new Set<string>()
   const channelTopics = new Map<string, () => void>()
   const unsubscribeUser: (() => void)[] = []
 
@@ -151,7 +179,9 @@ export function createMiner(deps: {
       ...(channel ? { watching: channel } : {}),
       ...(campaign ? { active: { campaign, ...(drop ? { drop } : {}) } } : {}),
       wanted,
-      ...(selectedId ? { selectedId } : {})
+      ...(selectedId ? { selectedId } : {}),
+      ...(loading ? { loading } : {}),
+      ...(problem ? { problem } : {})
     }
   }
   const publish = (): void => events.emit('change', snapshot())
@@ -171,10 +201,32 @@ export function createMiner(deps: {
       } catch (error) {
         if (error instanceof AbortError || !running) return
         logger.error(`Miner task failed: ${name}`, { error })
-        setStatus('error', error instanceof Error ? error.message : String(error))
-        scheduleRetry()
+        failed(error)
       }
     })
+  }
+
+  const succeeded = (): void => {
+    failures = 0
+    failingSince = undefined
+    problem = undefined
+  }
+
+  const failed = (error: unknown): void => {
+    if (error instanceof GqlError && error.message.endsWith('HTTP 401')) deps.onSessionRejected?.()
+    const why = error instanceof Error ? error.message : String(error)
+    loading = undefined
+    if (deps.online?.() !== false) {
+      failingSince ??= clock.now()
+      failures++
+    }
+    if (failures >= PROBLEM_AFTER_TRIES) {
+      problem = { since: failingSince!, message: why }
+      setStatus('error', why)
+    } else {
+      publish()
+    }
+    scheduleRetry()
   }
 
   /** Sleeps unless the miner stops (or `extra` aborts). False when cut short. */
@@ -206,6 +258,8 @@ export function createMiner(deps: {
     if (pick.channel) {
       if (pick.channel.id !== current?.id) lastProgressAt = clock.now().getTime()
       watch.watch(pick.channel)
+      idleCheck?.abort()
+      idleCheck = undefined
       setStatus('watching')
     } else {
       watch.watch(undefined)
@@ -213,7 +267,19 @@ export function createMiner(deps: {
         'idle',
         wanted.length === 0 ? 'No campaigns to mine right now' : 'No channel to watch right now'
       )
+      if (wanted.length > 0) checkAgainSoon()
     }
+  }
+
+  /** A channel going live in a directory sends nothing, so idle channels are looked at again. */
+  const checkAgainSoon = (): void => {
+    if (idleCheck) return
+    const control = new AbortController()
+    idleCheck = control
+    void sleep(timing.idleCheckMs, control.signal).then((due) => {
+      if (idleCheck === control) idleCheck = undefined
+      if (due) enqueue('idle check', gamesUpdate)
+    })
   }
 
   const syncChannelTopics = (): void => {
@@ -248,6 +314,12 @@ export function createMiner(deps: {
         if (due) enqueue('maintenance', gamesUpdate)
       })
     }
+  }
+
+  const scheduleReload = (): void => {
+    hourly?.abort()
+    const control = new AbortController()
+    hourly = control
     void sleep(timing.reloadEveryMs, control.signal).then((due) => {
       if (due) enqueue('hourly reload', reloadTask)
     })
@@ -273,6 +345,7 @@ export function createMiner(deps: {
     await channels.refresh({ campaigns, wanted, ctx: ctx() }, signal)
     if (signal.aborted) return
     syncChannelTopics()
+    succeeded()
     switchChannel()
     scheduleMaintenance()
   }
@@ -280,11 +353,20 @@ export function createMiner(deps: {
   const reloadTask = async (): Promise<void> => {
     const signal = running?.signal
     if (!signal) return
-    setStatus('loading')
-    await inventory.refresh(signal)
+    // While failing, the tries stay quiet: the view keeps saying what it said.
+    if (!loadedOnce && !problem) setStatus('loading')
+    await inventory.refresh(signal, (loaded, total) => {
+      if (loadedOnce || total === 0) return
+      loading = { loaded, total }
+      publish()
+    })
     if (signal.aborted) return
+    loading = undefined
+    loadedOnce = true
+    scheduleReload()
     for (const drop of await inventory.claimAll(signal)) announceClaim(drop.id)
     if (signal.aborted) return
+    recheckFailedClaims()
     await gamesUpdate()
   }
 
@@ -354,9 +436,47 @@ export function createMiner(deps: {
     })
   }
 
+  /**
+   * A claim that failed: Twitch may have counted it after all, or need a little longer. Watching
+   * goes on for a few minutes, then the drop's status is read again and, still unclaimed, claimed
+   * once more. If that fails too, the miner moves on; the user can still try again.
+   */
+  const recheckFailedClaims = (): void => {
+    const waiting = inventory
+      .campaigns()
+      .flatMap((c) => c.drops.filter((d) => d.claimFailed && !d.claimFailed.final && !d.claimed))
+    for (const { id } of waiting) {
+      if (pendingClaims.has(id)) continue
+      pendingClaims.add(id)
+      void sleep(timing.claimAgainAfterMs).then((due) => {
+        pendingClaims.delete(id)
+        if (due) enqueue('claim again', () => claimAgain(id))
+      })
+    }
+  }
+
+  const claimAgain = async (dropId: string): Promise<void> => {
+    const signal = running?.signal
+    if (!signal || inventory.find(dropId)?.drop.claimed) return
+    await inventory.refresh(signal)
+    if (signal.aborted) return
+    const found = inventory.find(dropId)
+    if (found && !found.drop.claimed) {
+      const { claimed } = await inventory.retryClaim(dropId, signal)
+      if (signal.aborted) return
+      if (claimed) announceClaim(dropId)
+      else {
+        inventory.stopWaitingForClaim(dropId)
+        logger.warn('Still couldn’t claim a drop; moving on', { drop: found.drop.name })
+      }
+    }
+    await gamesUpdate()
+  }
+
   const claimFlow = async (dropId: string, claimId: string): Promise<void> => {
     inventory.setClaimId(dropId, claimId)
     if (await inventory.claim(dropId, running?.signal)) announceClaim(dropId)
+    recheckFailedClaims()
     // The next drop can start once Twitch moves the session off the claimed drop.
     if (!(await sleep(timing.claimSettleMs))) return
     const channel = watching()
@@ -511,6 +631,8 @@ export function createMiner(deps: {
     start() {
       if (running) return
       running = new AbortController()
+      succeeded()
+      loadedOnce = false
       const userId = deps.userId()
       unsubscribeUser.push(
         realtime.subscribe(pubsubTopics.userDrops(userId), onDropEvent),
@@ -536,6 +658,11 @@ export function createMiner(deps: {
       running = undefined
       looked = undefined
       maintenance?.abort()
+      hourly?.abort()
+      idleCheck?.abort()
+      idleCheck = undefined
+      loading = undefined
+      succeeded()
       for (const control of pendingOnline.values()) control.abort()
       pendingOnline.clear()
       for (const off of [...unsubscribeUser.splice(0), ...channelTopics.values()]) off()

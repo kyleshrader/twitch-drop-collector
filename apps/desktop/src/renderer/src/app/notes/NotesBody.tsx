@@ -1,10 +1,11 @@
 // One version's notes, the same in the popup and on the page.
 import type { ReactNode } from 'react'
-import type { Highlight, VersionNotes } from '../../next/notes/versions'
 import { Cover } from '../ui/Cover'
 import { Icon } from '../ui/Icon'
+import { PlatformMark } from '../ui/PlatformMark'
 import styles from './Notes.module.css'
 import { text as t } from './text'
+import type { Highlight, VersionNotes } from './versions'
 
 function Art(props: {
   art: Highlight['art']
@@ -15,8 +16,8 @@ function Art(props: {
     <span className={styles['art']} aria-hidden="true">
       {art === 'platforms' ? (
         <>
-          <span className={styles['twitch']} />
-          <span className={styles['kick']} />
+          <PlatformMark platform="twitch" size={22} onArt decorative />
+          <PlatformMark platform="kick" size={22} onArt decorative />
         </>
       ) : art === 'groups' && covers.length === 3 ? (
         covers.map(({ game, url }) => (
@@ -42,14 +43,27 @@ function Art(props: {
   )
 }
 
+export function NoteList(props: { items: readonly string[] }): ReactNode {
+  return (
+    <ul>
+      {props.items.map((item) => (
+        <li key={item}>{item}</li>
+      ))}
+    </ul>
+  )
+}
+
 export function NotesBody(props: {
   notes: VersionNotes
   covers: readonly { game: string; url: string }[]
 }): ReactNode {
   const { notes, covers } = props
+  const lists = [
+    { title: t.changed, items: notes.changes },
+    { title: t.fixed, items: notes.fixed ?? [] }
+  ].filter((list) => list.items.length > 0)
   return (
     <>
-      {notes.intro && <p className={styles['intro']}>{notes.intro}</p>}
       {notes.highlights?.map((h) => (
         <div key={h.title} className={styles['highlight']}>
           <Art art={h.art} covers={covers} />
@@ -59,16 +73,12 @@ export function NotesBody(props: {
           </div>
         </div>
       ))}
-      {notes.changes.length > 0 && (
-        <div className={styles['list']}>
-          <h3>{t.changed}</h3>
-          <ul>
-            {notes.changes.map((change) => (
-              <li key={change}>{change}</li>
-            ))}
-          </ul>
+      {lists.map(({ title, items }) => (
+        <div key={title} className={styles['list']}>
+          <h3>{title}</h3>
+          <NoteList items={items} />
         </div>
-      )}
+      ))}
     </>
   )
 }

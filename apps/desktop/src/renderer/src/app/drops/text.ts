@@ -1,13 +1,18 @@
 // The page's lines that are worked out from a campaign.
 import type { CampaignView } from '@tdc/ipc-contract'
-import { clockTime, minutesUntil, shortDate, timeWatched, hoursMinutes } from '../format'
+import { clockTime, duration, minutesUntil, shortDate, timeWatched, hoursMinutes } from '../format'
 import { strings } from '../strings'
+import { listStrings } from './lists-strings'
 
 const t = strings.drops
 
 /** The warning on a campaign that ends before it can be finished. */
-export const wontFinishText = (need: number, endsIn: number, startsIn: number): string =>
-  t.wontFinishInTime(hoursMinutes(need), hoursMinutes(Math.max(0, endsIn - startsIn)))
+export function wontFinishText(need: number, endsIn: number, startsIn: number): string {
+  const after = Math.round(endsIn - startsIn)
+  return after > 0
+    ? t.wontFinishInTime(hoursMinutes(need), hoursMinutes(after))
+    : t.wontFinishBeforeTurn(hoursMinutes(need))
+}
 
 /** Which channels count: "Any channel", or the list in short (all of it as a tooltip). */
 export function channelRule(campaign: Pick<CampaignView, 'allowedChannels'>): {
@@ -35,6 +40,24 @@ export function whenShort(iso: string, now: number): string {
 
 /** "28 m" and "3 h", then "1 d 4 h", and whole days from 48 hours. */
 export function startsIn(minutes: number): string {
-  if (minutes >= 2880) return t.days(Math.round(minutes / 1440))
+  if (minutes >= 2880) return t.days(Math.floor(minutes / 1440))
   return minutes >= 1440 ? timeWatched(minutes) : hoursMinutes(minutes)
+}
+
+/** "Ends in": whole hours from 10 hours, and whole days from 48. */
+export function endsText(minutes: number): string {
+  return minutes >= 600 && minutes < 2880 ? `${Math.floor(minutes / 60)} h` : duration(minutes)
+}
+
+const WEEKDAY_DATE = new Intl.DateTimeFormat('en-US', {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric'
+})
+
+/** "9:00 PM today", "Wed 6:00 PM" within the week, then "Sat, Jan 9". */
+export function linkByText(at: number, now: number): string {
+  const time = clockTime(at, now)
+  if (new Date(at).toDateString() === new Date(now).toDateString()) return listStrings.today(time)
+  return at - now < 7 * 86_400_000 ? time : WEEKDAY_DATE.format(at)
 }

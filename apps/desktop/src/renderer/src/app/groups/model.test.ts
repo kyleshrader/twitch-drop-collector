@@ -5,7 +5,8 @@ import {
   dropGame,
   dropGroup,
   gamesOf,
-  nudge,
+  keyMove,
+  ordinal,
   runningNotSet,
   searchPicks,
   sectionsOf
@@ -42,7 +43,9 @@ const lists: Lists = {
   ],
   exclude: ['Roblox'],
   added: [],
-  skipOn: []
+  skipOn: [],
+  neverLink: [],
+  sorted: []
 }
 
 const games = gamesOf(
@@ -101,21 +104,32 @@ describe('moves', () => {
     const [first] = sectionsOf(lists, games)
     expect(dropGame(lists, 'Hunt', first!, 1).groups[0]!.games).toEqual(['Rust', 'Hunt', 'Apex'])
     expect(dropGame(lists, 'Rust', first!, 2).groups[0]!.games).toEqual(['Apex', 'Rust'])
-    expect(dropGame(lists, 'Rust', first!, 1)).toEqual(lists)
+    expect(dropGame(lists, 'Rust', first!, 1).groups).toEqual(lists.groups)
   })
 
-  it('drops a group after one below it and before one above', () => {
-    expect(dropGroup(lists, 'a', 'b').groups.map((g) => g.id)).toEqual(['b', 'a'])
+  it('drops into Excluded at its start', () => {
+    const excluded = sectionsOf(lists, games).at(-1)!
+    expect(dropGame(lists, 'Hunt', excluded, 1).exclude).toEqual(['Hunt', 'Roblox'])
+  })
+
+  it('moves a group before another or last', () => {
+    expect(dropGroup(lists, 'a', undefined).groups.map((g) => g.id)).toEqual(['b', 'a'])
     expect(dropGroup(lists, 'b', 'a').groups.map((g) => g.id)).toEqual(['b', 'a'])
   })
 
-  it('steps by keyboard through the groups, Not set and Excluded', () => {
-    const down = nudge(lists, 'Hunt', 1)!
-    expect(placeOf(down, 'Hunt')).toBe(NOT_SET)
-    expect(placeOf(nudge(down, 'Hunt', 1)!, 'Hunt')).toBe(EXCLUDED)
-    expect(placeOf(nudge(down, 'Hunt', -1)!, 'Hunt')).toBe('b')
-    expect(nudge(lists, 'Rust', -1)).toBeUndefined()
-    expect(nudge(lists, 'Roblox', 1)).toBeUndefined()
+  it('moves with the arrows, within a group and on to the next', () => {
+    const move = (from: Lists, game: string, arrow: string, list = false) =>
+      keyMove(from, sectionsOf(from, games), game.toLowerCase(), arrow, list)
+    expect(move(lists, 'Rust', 'ArrowRight')!.groups[0]!.games).toEqual(['Apex', 'Rust'])
+    expect(move(lists, 'Rust', 'ArrowLeft')).toBeUndefined()
+    expect(move(lists, 'Rust', 'ArrowDown')!.groups[1]!.games).toEqual(['Rust', 'Hunt'])
+    expect(move(lists, 'Rust', 'ArrowDown', true)!.groups[0]!.games).toEqual(['Apex', 'Rust'])
+    expect(move(lists, 'Hunt', 'ArrowUp')!.groups[0]!.games).toEqual(['Rust', 'Apex', 'Hunt'])
+    expect(placeOf(move(lists, 'Hunt', 'ArrowDown', true)!, 'Hunt')).toBe(NOT_SET)
+  })
+
+  it('numbers places in words', () => {
+    expect([1, 2, 3, 4, 11, 22].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '22nd'])
   })
 
   it('switches either platform off, both too, and keeps the game’s place', () => {

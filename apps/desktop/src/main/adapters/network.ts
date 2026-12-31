@@ -16,9 +16,11 @@ export function createNetFetch(
     maxBytes?: number
     /** 'error' for a request that mustn't be sent on anywhere else. */
     redirect?: 'follow' | 'error'
+    /** Sends through this session instead of the default one. */
+    session?: Session
   } = {}
 ): FetchLike {
-  const { maxBytes = Infinity, redirect = 'follow' } = options
+  const { maxBytes = Infinity, redirect = 'follow', session } = options
   return (url, init) =>
     new Promise<Response>((resolve, reject) => {
       const signal = init.signal ?? undefined
@@ -34,6 +36,7 @@ export function createNetFetch(
         method: init.method ?? 'GET',
         url,
         redirect,
+        ...(session ? { session } : {}),
         ...(origin ? { origin } : {}),
         ...(referer ? { referrerPolicy: 'unsafe-url' as const } : {})
       })

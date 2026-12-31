@@ -32,6 +32,24 @@
   background: var(--accent-soft);
   color: var(--accent-text);
 }
+/* Right under Home, closer than the rest. */
+.newGames {
+  margin-top: -6px;
+}
+.toSort {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  flex: none;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--control);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
 .search {
   display: flex;
   align-items: center;
@@ -121,9 +139,6 @@
   padding: 0 5px 0 4px;
   border-radius: 5px;
   font-size: 13px;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 32px;
-  overflow-clip-margin: 3px;
 }
 .row {
   text-decoration: none;
@@ -138,4 +153,34 @@
 }
 .row:focus-visible {
   outline-offset: -2px;
+}
+
+.bones {
+  padding-top: 8px;
+}
+.bone {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 32px;
+  padding: 0 4px;
+}
+.none {
+  padding: 12px 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.noMatch {
+  padding: 4px 5px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.failed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 5px;
+  font-size: 12.5px;
+  color: var(--text-muted);
 }

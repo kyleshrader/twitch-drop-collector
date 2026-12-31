@@ -54,6 +54,7 @@ function setup(
     campaigns?: KickCampaign[]
     channels?: KickLiveChannel[]
     enableUnlinked?: boolean
+    enableUnfinishable?: boolean
   } = {}
 ) {
   const time = createManualTime(NOW.getTime())
@@ -89,7 +90,8 @@ function setup(
   const mining = {
     ...DEFAULT_SETTINGS.kickMining,
     priority: ['Rust'],
-    enableUnlinked: options.enableUnlinked ?? true
+    enableUnlinked: options.enableUnlinked ?? true,
+    enableUnfinishable: options.enableUnfinishable ?? true
   }
   miner = createKickMiner({
     client,
@@ -107,13 +109,18 @@ function setup(
         options: queueOptions(DEFAULT_SETTINGS.kickQueue),
         ctx: { now: time.clock.now(), preferences: mining }
       }).rank,
+    // Retries on the same beat as checks, so the tests can count reads.
+    timing: { retryAfterMs: KICK_TIMING.checkEveryMs },
     clock: time.clock,
     scheduler: time.scheduler,
     logger: testLogger(),
     onClaim,
     onSessionEnded
   })
-  const nextCheck = (): Promise<void> => time.advance(KICK_TIMING.checkEveryMs)
+  const nextCheck = (): Promise<void> =>
+    time.advance(
+      miner?.snapshot().status === 'idle' ? KICK_TIMING.idleEveryMs : KICK_TIMING.checkEveryMs
+    )
   return { miner, client, state, watched, onClaim, onSessionEnded, nextCheck, time }
 }
 const status = (m: KickMiner, expected: string) =>
@@ -201,6 +208,28 @@ describe('Kick miner', () => {
     await vi.waitFor(() => expect(watched.at(-1)?.slug).toBe('chan2'))
   })
 
+  it('keeps a finished drop when Kick drops the campaign from one answer before the other', async () => {
+    const { miner, state, nextCheck } = setup()
+    state.progress = [
+      {
+        id: 'C1',
+        progress_units: 60,
+        user_app_connected: false,
+        rewards: [{ id: 'R1', progress: 1, claimed: false }]
+      }
+    ]
+    miner.start('mine')
+    await vi.waitFor(() => expect(miner.campaigns()).toHaveLength(1))
+    const finished = (): number | undefined => miner.campaigns()[0]?.drops[0]?.realMinutes
+    expect(finished()).toBe(60)
+
+    // The list is still the one read earlier.
+    state.progress = []
+    await nextCheck()
+    expect(finished()).toBe(60)
+    expect(miner.campaigns()[0]?.linked).toBe(false)
+  })
+
   it('claims a finished drop once and goes on with the next', async () => {
     const { miner, state, client, onClaim } = setup()
     state.progress = [
@@ -234,6 +263,25 @@ describe('Kick miner', () => {
     miner.start('mine')
     await status(miner, 'idle')
     expect(client.claim).not.toHaveBeenCalled()
+  })
+
+  it('watches a campaign it can’t finish as a last resort, unless that is off', async () => {
+    const [knife] = kickCampaign().rewards
+    const campaigns = [
+      kickCampaign({
+        ends_at: new Date(NOW.getTime() + 5 * 3_600_000).toISOString(),
+        rewards: [{ ...knife!, required_units: 15_000 }]
+      })
+    ]
+    const on = setup({ campaigns })
+    on.miner.start('mine')
+    await status(on.miner, 'watching')
+    await on.miner.stop()
+
+    const off = setup({ campaigns, enableUnfinishable: false })
+    off.miner.start('mine')
+    await status(off.miner, 'idle')
+    expect(off.client.liveChannels).not.toHaveBeenCalled()
   })
 
   const unlinked = (units: number, first = 0): KickProgress => ({
@@ -331,16 +379,23 @@ describe('Kick miner', () => {
       const all = setup({ campaigns })
       all.miner.start('mine')
       await status(all.miner, 'watching')
+      const stalled = () => all.miner.campaigns()[0]!.stalled
       let reads = 1
       const checks = async (n: number): Promise<void> => {
         for (let i = 0; i < n; i++) {
+          const skips = all.miner.snapshot().status === 'idle' && !stalled()
           await all.nextCheck()
+          if (skips) {
+            // With nothing to watch, progress is only read along with the campaign list.
+            await all.time.advance(0)
+            reads = all.client.progress.mock.calls.length
+            continue
+          }
           reads++
           await vi.waitFor(() => expect(all.client.progress).toHaveBeenCalledTimes(reads))
         }
         await all.time.advance(0)
       }
-      const stalled = () => all.miner.campaigns()[0]!.stalled
       return { ...all, checks, stalled }
     }
     it('is left after 15 watched minutes without any progress, for the next one', async () => {
@@ -429,6 +484,38 @@ describe('Kick miner', () => {
     await nextCheck()
     await vi.waitFor(() => expect(client.progress).toHaveBeenCalledTimes(2))
     expect(client.claim).toHaveBeenCalledOnce()
+    // Five minutes later it asks once more, then not for half an hour.
+    for (let i = 3; i <= 10; i++) {
+      await nextCheck()
+      await vi.waitFor(() => expect(client.progress).toHaveBeenCalledTimes(i))
+    }
+    expect(client.claim).toHaveBeenCalledTimes(2)
+  })
+
+  it('looks for a channel every five minutes while none is live, and asks nothing else', async () => {
+    const { miner, state, client, time, watched } = setup({ channels: [] })
+    miner.start('mine')
+    await status(miner, 'idle')
+    expect(client.liveChannels).toHaveBeenCalledTimes(1)
+    await time.advance(4 * 60_000)
+    expect(client.liveChannels).toHaveBeenCalledTimes(1)
+    await time.advance(60_000)
+    await vi.waitFor(() => expect(client.liveChannels).toHaveBeenCalledTimes(2))
+    expect(client.progress).toHaveBeenCalledTimes(1)
+    // Checking for a link still reads the account.
+    await miner.checkNow()
+    expect(client.progress).toHaveBeenCalledTimes(2)
+    // A finished drop that only waits for a link: the account is read each time.
+    state.progress = [{ ...unlinked(60), rewards: [{ id: 'R1', progress: 1 }] }]
+    await miner.checkNow()
+    await time.advance(5 * 60_000)
+    await vi.waitFor(() => expect(client.progress).toHaveBeenCalledTimes(4))
+    state.channels = [live('1')]
+    miner.reload()
+    await status(miner, 'watching')
+    expect(watched.at(-1)?.slug).toBe('chan1')
+    await time.advance(2 * 60_000)
+    await vi.waitFor(() => expect(client.progress).toHaveBeenCalledTimes(6))
   })
 
   it('leaves a channel that brings no progress', async () => {

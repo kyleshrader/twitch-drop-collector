@@ -1,7 +1,7 @@
 // What the Library and its sidebar show about each game, and the headings they go under. Pure, so
 // it's tested apart from the pages.
 import { gameKey } from '@tdc/ipc-contract'
-import { DATE_BUCKETS, dateBucket, minutesUntil, type DateBucket } from '../format'
+import { minutesUntil } from '../format'
 import { EXCLUDED, NOT_SET, placeOf, type Lists, type Place } from '../lists'
 import { PLATFORMS, type Platform, type PlatformCampaign, type PlatformChoice } from '../platform'
 import type { LibraryGame, SeenByGame } from './library'
@@ -11,9 +11,9 @@ export const GROUPINGS: readonly Grouping[] = [
   'priority',
   'ending',
   'linked',
-  'az',
   'seen',
-  'claimed'
+  'claimed',
+  'az'
 ]
 
 export interface Badge {
@@ -36,6 +36,9 @@ export interface GameRow {
   endsIn: number | undefined
   /** A campaign that is running or coming up needs the game account linked. */
   notLinked: boolean
+  /** When a campaign for it was last running, and when a drop of it was last claimed. */
+  seenAt: number | undefined
+  claimedAt: number | undefined
   /** Drops received from it, and minutes watched of it. */
   received: number
   watched: number
@@ -56,6 +59,32 @@ export const needsLink = (c: PlatformCampaign): boolean =>
 
 export const isRunning = (c: PlatformCampaign, now: number): boolean =>
   c.state === 'active' && !c.archived && Date.parse(c.endsAt) > now
+
+/** The last moment one of these campaigns was running: now, while one still is. */
+export function lastRunning(
+  campaigns: readonly PlatformCampaign[],
+  now: number
+): number | undefined {
+  let last: number | undefined
+  for (const c of campaigns) {
+    if (Date.parse(c.startsAt) > now) continue
+    const at = Math.min(Date.parse(c.endsAt), now)
+    if (last === undefined || at > last) last = at
+  }
+  return last
+}
+
+/** The headings of Recently seen and Recently claimed. */
+export type RecentBucket = 'today' | 'week' | 'month' | 'earlier'
+export const RECENT_BUCKETS: readonly RecentBucket[] = ['today', 'week', 'month', 'earlier']
+
+export function recentBucket(at: number, now: number): RecentBucket {
+  const today = new Date(now).setHours(0, 0, 0, 0)
+  if (at >= today) return 'today'
+  const day = DAY_MINUTES * 60_000
+  if (at >= today - 6 * day) return 'week'
+  return at >= today - 29 * day ? 'month' : 'earlier'
+}
 
 export function badgesOf(game: LibraryGame, seenByGame: SeenByGame, now: number): Badge[] {
   return PLATFORMS.flatMap((platform) => {
@@ -101,6 +130,8 @@ export function rowsOf(
         soonest,
         endsIn: soonest && minutesUntil(soonest.endsAt, now),
         notLinked: own.some(needsLink),
+        seenAt: lastRunning(own, now),
+        claimedAt: game.lastClaimedAt === undefined ? undefined : Date.parse(game.lastClaimedAt),
         received: received.get(game.key) ?? 0,
         watched: watched.get(game.key) ?? 0
       }
@@ -117,14 +148,18 @@ export const DAY_MINUTES = 1440
 export type SectionKey =
   | { kind: 'group'; place: Place }
   | { kind: 'next24' | 'thisWeek' | 'later' | 'nothing' | 'notLinked' | 'linked' | 'all' }
-  | { kind: 'date'; bucket: DateBucket }
-  | { kind: 'never' }
+  | { kind: 'recent'; bucket: RecentBucket }
+  /** No campaign seen yet; no drop claimed yet. */
+  | { kind: 'unseen' | 'never' }
 
 export interface Section {
   key: string
   by: SectionKey
   rows: GameRow[]
 }
+
+/** The app has never seen a campaign for it. */
+export const neverSeen = (r: GameRow): boolean => r.badges.length === 0
 
 const byName = (a: GameRow, b: GameRow): number => a.name.localeCompare(b.name)
 
@@ -136,19 +171,17 @@ export const running = (rows: readonly GameRow[]): GameRow[] =>
 
 function byTime(
   rows: readonly GameRow[],
-  timeOf: (r: GameRow) => string | undefined,
+  timeOf: (r: GameRow) => number | undefined,
   missing: SectionKey,
   now: number
 ): [SectionKey, GameRow[]][] {
-  const sorted = [...rows].sort(
-    (a, b) => (timeOf(b) ?? '').localeCompare(timeOf(a) ?? '') || byName(a, b)
-  )
+  const sorted = [...rows].sort((a, b) => (timeOf(b) ?? 0) - (timeOf(a) ?? 0) || byName(a, b))
   return [
-    ...DATE_BUCKETS.map((bucket): [SectionKey, GameRow[]] => [
-      { kind: 'date', bucket },
+    ...RECENT_BUCKETS.map((bucket): [SectionKey, GameRow[]] => [
+      { kind: 'recent', bucket },
       sorted.filter((r) => {
         const at = timeOf(r)
-        return at !== undefined && dateBucket(at, now) === bucket
+        return at !== undefined && recentBucket(at, now) === bucket
       })
     ]),
     [missing, sorted.filter((r) => timeOf(r) === undefined)]
@@ -187,16 +220,25 @@ export function sectionsOf(
       case 'az':
         return [[{ kind: 'all' }, [...rows].sort(byName)]]
       case 'seen':
-        return byTime(rows, (r) => r.game.lastSeenAt, { kind: 'date', bucket: 'older' }, now)
+        // One without a date that has had campaigns was seen before the ones kept.
+        return [
+          ...byTime(
+            rows.filter((r) => !neverSeen(r)),
+            (r) => r.seenAt,
+            { kind: 'recent', bucket: 'earlier' },
+            now
+          ),
+          [{ kind: 'unseen' }, rows.filter(neverSeen).sort(byName)]
+        ]
       case 'claimed':
-        return byTime(rows, (r) => r.game.lastClaimedAt, { kind: 'never' }, now)
+        return byTime(rows, (r) => r.claimedAt, { kind: 'never' }, now)
     }
   }
   const sections: Section[] = []
   for (const [by, list] of make()) {
     if (list.length === 0) continue
-    const key = by.kind === 'group' ? by.place : by.kind === 'date' ? by.bucket : by.kind
-    // "Older" can come from the dated games and the undated ones.
+    const key = by.kind === 'group' ? by.place : by.kind === 'recent' ? by.bucket : by.kind
+    // "Earlier" can come from the dated games and the undated ones.
     const same = sections.find((s) => s.key === key)
     if (same) same.rows.push(...list)
     else sections.push({ key, by, rows: list })

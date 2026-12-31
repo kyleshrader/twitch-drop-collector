@@ -77,6 +77,21 @@ export type Choices = ReadonlyMap<number, boolean>
 export const isTicked = (row: SteamRow, choices: Choices): boolean =>
   choices.get(row.appId) ?? row.place === NOT_SET
 
+/**
+ * Select all: every game that isn't in a group or excluded already. Those stay where they are
+ * unless they're ticked one by one. Unticking leaves none.
+ */
+export function tickAll(rows: readonly SteamRow[], choices: Choices, on: boolean): Choices {
+  const next = new Map(choices)
+  for (const row of rows) if (!on || row.place === NOT_SET) next.set(row.appId, on)
+  return next
+}
+
+export function allTicked(rows: readonly SteamRow[], choices: Choices): boolean {
+  const free = rows.filter((row) => row.place === NOT_SET)
+  return free.length > 0 && free.every((row) => isTicked(row, choices))
+}
+
 /** The names to add: each ticked game once, in the rows' order. */
 export function tickedNames(rows: readonly SteamRow[], choices: Choices): string[] {
   const names = new Map<string, string>()

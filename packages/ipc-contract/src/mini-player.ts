@@ -5,13 +5,16 @@ export const MiniPlayerView = z.object({
   open: z.boolean(),
   /** The smallest size: a row per platform. */
   compact: z.boolean(),
-  onTop: z.boolean()
+  onTop: z.boolean(),
+  /** Remembered between starts. */
+  upNextOpen: z.boolean().optional()
 })
 export type MiniPlayerView = z.infer<typeof MiniPlayerView>
 
 export const MiniPlayerChangeInput = z.strictObject({
   compact: z.boolean().optional(),
-  onTop: z.boolean().optional()
+  onTop: z.boolean().optional(),
+  upNextOpen: z.boolean().optional()
 })
 
 /** The height the content wants; main keeps it on screen. */

@@ -1,8 +1,7 @@
-// Under Up next: Upcoming, Not linked and Completed. Each folds.
+// Under Up next: Upcoming and Completed. Each folds.
 import { memo, type ReactNode } from 'react'
-import { useLocalSet, useOpenExternal, useStoredFlag } from '../data'
-import { duration, hoursMinutes, minutesUntil } from '../format'
-import { PLATFORM_INFO } from '../platform'
+import { useLocalSet, useStoredFlag } from '../data'
+import { hoursMinutes, minutesUntil } from '../format'
 import { strings } from '../strings'
 import { Button, IconButton } from '../ui/Button'
 import { Cover } from '../ui/Cover'
@@ -13,8 +12,9 @@ import { PlatformMark } from '../ui/PlatformMark'
 import { SectionHeading } from '../ui/SectionHeading'
 import ui from '../ui/ui.module.css'
 import { boxArtOf } from './art'
-import styles from './Drops.module.css'
-import { endsIn, type Done, type Listed, type Side } from './model'
+import styles from './Lists.module.css'
+import { listStrings } from './lists-strings'
+import type { Done, Listed, Side } from './model'
 import { startsIn, whenShort } from './text'
 
 const t = strings.drops
@@ -62,9 +62,7 @@ export const Upcoming = memo(function Upcoming(props: {
                 data-key-card
                 data-target={campaign.id}
               >
-                <span className={`${styles['num']} ${styles['wide']}`}>
-                  {whenShort(campaign.startsAt, now)}
-                </span>
+                <span className={styles['wideStart']}>{whenShort(campaign.startsAt, now)}</span>
                 <Mark platform={platform} />
                 <div className={`${styles['card']} ${styles['upcoming']}`}>
                   <Cover game={campaign.game} url={artOf(sides, item)} width={33} height={44} />
@@ -82,10 +80,7 @@ export const Upcoming = memo(function Upcoming(props: {
                   >
                     {campaign.name}
                   </span>
-                  <div
-                    className={`${styles['row']} ${styles['grow']} ${styles['soon']}`}
-                    style={{ gap: 4, overflow: 'hidden' }}
-                  >
+                  <div className={`${styles['grow']} ${styles['soon']}`}>
                     {sorted(campaign).map((d) => (
                       <DropPicture
                         key={d.id}
@@ -131,92 +126,9 @@ export const Upcoming = memo(function Upcoming(props: {
   )
 })
 
-export const NotLinked = memo(function NotLinked(props: {
-  items: readonly Listed[]
-  sides: readonly Side[]
-  now: number
-  folded: boolean
-  onFold: (folded: boolean) => void
-  anchor: (el: HTMLElement | null) => void
-}): ReactNode {
-  const { items, sides, now, folded, anchor } = props
-  const openExternal = useOpenExternal()
-  return (
-    <section aria-labelledby="d-links" ref={anchor}>
-      <SectionHeading
-        title={t.notLinked}
-        id="d-links"
-        count={items.length}
-        open={!folded}
-        onToggle={() => props.onFold(!folded)}
-        marginBottom={8}
-      />
-      {!folded && (
-        <div className={styles['grid']} data-keys="cards">
-          {items.map((item) => {
-            const { platform, campaign } = item
-            const url = campaign.linkUrl
-            const line = `${campaign.name} · ${t.endsIn(duration(endsIn(campaign, now)))}`
-            return (
-              <div
-                key={`${platform}:${campaign.id}`}
-                className={`${styles['card']} ${styles['unlinked']}`}
-                data-key-card
-                data-target={campaign.id}
-              >
-                <Cover game={campaign.game} url={artOf(sides, item)} width={42} height={56} />
-                <div className={styles['grow']}>
-                  <div className={styles['row']} style={{ gap: 7 }}>
-                    <PlatformMark platform={platform} />
-                    <span
-                      className={`${styles['cut']} ${styles['strong']}`}
-                      style={{ fontWeight: 600 }}
-                      title={campaign.game}
-                    >
-                      {campaign.game}
-                    </span>
-                  </div>
-                  <div
-                    className={`${styles['cut']} ${styles['muted']}`}
-                    style={{ fontSize: 12.5, lineHeight: '17px' }}
-                    title={line}
-                  >
-                    {line}
-                  </div>
-                  <div
-                    className={styles['row']}
-                    style={{ gap: 3, marginTop: 2, overflow: 'hidden' }}
-                  >
-                    {sorted(campaign).map((d) => (
-                      <DropPicture
-                        key={d.id}
-                        name={d.name}
-                        imageUrl={d.imageUrl}
-                        state="waiting"
-                        size={20}
-                        radius={3}
-                      />
-                    ))}
-                  </div>
-                </div>
-                <Button
-                  disabled={!url}
-                  aria-label={t.linkAccountFor(campaign.game, PLATFORM_INFO[platform].name)}
-                  onClick={() => openExternal(url!)}
-                >
-                  <Icon name="link" size={13} />
-                  {t.linkAccount}
-                </Button>
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </section>
-  )
-})
-
 const HIDDEN_KEY = 'tdc.next.completedHidden'
+/** What was cleared since the app started, which Undo brings back. */
+const cleared = new Set<string>()
 
 export const Completed = memo(function Completed(props: {
   items: readonly Done[]
@@ -226,22 +138,46 @@ export const Completed = memo(function Completed(props: {
   const hidden = useLocalSet(HIDDEN_KEY)
   const [folded, setFolded] = useStoredFlag('tdc.next.collapsed.completed')
   const shown = items.filter((d) => !hidden.has(d.key))
-  if (shown.length === 0) return null
+  const undoable = items.filter((d) => hidden.has(d.key) && cleared.has(d.key))
+  if (shown.length === 0 && undoable.length === 0) return null
+  const hide = (keys: readonly string[]): void => {
+    keys.forEach((key) => cleared.add(key))
+    hidden.add(keys)
+  }
   return (
     <section aria-labelledby="d-done">
       <SectionHeading
         title={t.completed}
         id="d-done"
-        count={shown.length}
+        {...(shown.length ? { count: shown.length } : {})}
         open={!folded}
         onToggle={() => setFolded(!folded)}
       >
         <span className={styles['grow']} />
-        <Button variant="ghost" onClick={() => hidden.add(shown.map((d) => d.key))}>
-          {t.clearAll}
-        </Button>
+        {undoable.length > 0 && (
+          <>
+            <span className={styles['muted']} style={{ fontSize: 13 }}>
+              {listStrings.hidden(undoable.length)}
+            </span>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                hidden.remove(undoable.map((d) => d.key))
+                cleared.clear()
+              }}
+            >
+              <Icon name="undo" size={13} />
+              {listStrings.undo}
+            </Button>
+          </>
+        )}
+        {shown.length > 0 && (
+          <Button variant="ghost" onClick={() => hide(shown.map((d) => d.key))}>
+            {t.clearAll}
+          </Button>
+        )}
       </SectionHeading>
-      {!folded && (
+      {!folded && shown.length > 0 && (
         <div data-keys="cards">
           {shown.map(({ key, platform, campaign, drop }) => {
             const sub = `${campaign.game}, ${campaign.name}`
@@ -252,11 +188,8 @@ export const Completed = memo(function Completed(props: {
                 data-key-card
                 data-target={drop.id}
               >
-                <span
-                  className={`${styles['num']} ${styles['wide']}`}
-                  style={{ lineHeight: '50px' }}
-                >
-                  {drop.claimedAt ? whenShort(drop.claimedAt, now) : '–'}
+                <span className={styles['wideStart']} style={{ lineHeight: '50px' }}>
+                  {drop.claimedAt ? whenShort(drop.claimedAt, now) : listStrings.unknown}
                 </span>
                 <Mark platform={platform} className={styles['doneNode']} />
                 <div className={`${styles['card']} ${styles['done']}`}>
@@ -288,7 +221,7 @@ export const Completed = memo(function Completed(props: {
                     label={t.clear(drop.name)}
                     icon="x"
                     iconSize={13}
-                    onClick={() => hidden.add([key])}
+                    onClick={() => hide([key])}
                   />
                 </div>
               </div>

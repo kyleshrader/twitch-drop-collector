@@ -204,6 +204,20 @@ export function inKind(e: HistoryRow, kind: Kind): boolean {
 export const isAppWide = (e: HistoryRow): boolean =>
   e.kind === 'list' || (e.kind === 'app' && (e.event === 'updated' || e.platforms.length > 1))
 
+/**
+ * The one platform the whole history is from, if it is from one; the page then drops the other
+ * side. It depends on what was recorded, not on who is signed in now.
+ */
+export function onlyPlatform(rows: readonly HistoryRow[]): Platform | undefined {
+  const seen = new Set<Platform>()
+  for (const e of rows) {
+    if (isAppWide(e)) continue
+    for (const p of e.platforms) seen.add(p)
+    if (seen.size > 1) return undefined
+  }
+  return [...seen][0]
+}
+
 export interface Day<T> {
   /** Local midnight. */
   start: number

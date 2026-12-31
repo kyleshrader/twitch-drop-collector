@@ -109,7 +109,7 @@
   margin-bottom: 14px;
 }
 .section.lifted {
-  opacity: 0.5;
+  opacity: 0.4;
 }
 .head {
   gap: 8px;
@@ -133,9 +133,22 @@
 }
 .grip {
   display: flex;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
   color: var(--text-muted);
   opacity: 0.7;
   cursor: grab;
+}
+.empty {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  color: var(--text-muted);
 }
 .name {
   display: flex;
@@ -167,67 +180,175 @@
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(94px, 1fr));
-  gap: 10px;
+  gap: 12px;
   min-height: 40px;
 }
 .cell {
   min-width: 0;
 }
-/* Off-screen tiles and rows aren't laid out or painted: a group can hold thousands. */
 .tile {
+  position: relative;
   border-radius: 5px;
   cursor: grab;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 94px auto 150px;
-  overflow-clip-margin: 4px;
 }
 .tile.faded {
   opacity: 0.3;
 }
-.excluded {
-  opacity: 0.6;
+.tile.open {
+  z-index: 60;
 }
-.focused.tile {
+.tile.focused {
   box-shadow:
     0 0 0 2px var(--accent),
     0 0 18px 2px rgba(var(--glow), 0.5);
 }
 .art {
-  position: relative;
   display: block;
+  border-radius: 5px;
   text-decoration: none;
 }
-.platforms {
-  display: flex;
-  height: 25px;
-  border-radius: 0 0 4px 4px;
+.picture {
+  display: block;
+  aspect-ratio: 3 / 4;
   overflow: hidden;
+  border-radius: 5px;
   background: var(--control);
 }
-.platforms button,
-.platforms .place {
-  flex: 1;
+.picture > * {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  transition:
+    filter 0.12s,
+    opacity 0.12s;
+}
+.picture > img {
+  display: block;
+  object-fit: cover;
+}
+.picture.grey > * {
+  filter: grayscale(1);
+  opacity: 0.42;
+}
+/* The number and the platforms keep a dark backing of their own on any cover. */
+.place,
+.chip,
+.tile .dots {
+  background: rgba(15, 19, 24, 0.88);
+  color: #fff;
+}
+.place,
+.chip {
+  position: absolute;
+  height: 22px;
+  border-radius: 5px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+.place {
+  left: 5px;
+  top: 5px;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0;
-  border: 0;
-  background: none;
-}
-.platforms button + button,
-.platforms .place + button {
-  border-left: 1px solid var(--window);
-}
-.platforms button:hover {
-  background: var(--control-hover);
-}
-.platforms button:focus-visible {
-  outline-offset: -2px;
-}
-.platforms .place {
+  min-width: 22px;
+  padding: 0 6px;
   font-size: 12px;
   font-weight: 700;
-  color: var(--text-strong);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.chip {
+  right: 5px;
+  bottom: 5px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+}
+.chipOff {
+  font-size: 12px;
+  font-weight: 600;
+}
+/* The switches, in place of the chip while the cover is pointed at or has the focus. */
+.switches {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 5px;
+  padding: 22px 5px 5px;
+  border-radius: 0 0 5px 5px;
+  background: linear-gradient(transparent, rgba(15, 19, 24, 0.86));
+  opacity: 0;
+  pointer-events: none;
+}
+.switches [role='switch']:hover {
+  filter: brightness(1.15);
+}
+.switches [role='switch']:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+.never {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  background: rgba(15, 19, 24, 0.92);
+  color: #cfd6de;
+}
+.tile .dots {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  opacity: 0;
+}
+.tile:hover .switches,
+.tile:focus-within .switches,
+.tile.open .switches {
+  opacity: 1;
+  pointer-events: auto;
+}
+.tile:hover .dots,
+.tile:focus-within .dots,
+.tile.open .dots {
+  opacity: 1;
+}
+.tile:hover .chip,
+.tile:focus-within .chip,
+.tile.open .chip {
+  opacity: 0;
+}
+/* No switching by accident while something is dragged. */
+.dragging .dots,
+.dragging .switches {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.dragging .chip {
+  opacity: 1 !important;
+}
+.coverMenu {
+  position: absolute;
+  left: 0;
+  top: 32px;
+  z-index: 60;
+  display: block;
+  width: 214px;
+  cursor: default;
 }
 .slot {
   border: 2px dashed var(--accent);
@@ -236,12 +357,12 @@
 }
 .tileSlot {
   height: 100%;
-  min-height: 148px;
+  min-height: 126px;
 }
 .more {
   width: 100%;
   height: 100%;
-  min-height: 148px;
+  min-height: 126px;
 }
 button.more {
   font-size: 15px;
@@ -263,7 +384,7 @@ button.more {
 .columns {
   gap: 12px;
   height: 28px;
-  padding: 0 12px 0 74px;
+  padding: 0 12px 0 calc(54px + var(--rank, 20px));
   font-size: 12.5px;
   font-weight: 600;
 }
@@ -300,9 +421,11 @@ button.more {
   height: 40px;
   padding: 0 12px 0 8px;
   border-top: 1px solid var(--line);
-  content-visibility: auto;
-  contain-intrinsic-size: auto 40px;
-  overflow-clip-margin: 4px;
+}
+.out {
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--text-muted);
 }
 .line.faded {
   opacity: 0.3;
@@ -318,7 +441,7 @@ button.more {
   margin-right: -4px;
 }
 .rank {
-  width: 20px;
+  min-width: var(--rank, 20px);
   flex: none;
   font-size: 13px;
   text-align: right;
@@ -336,38 +459,6 @@ button.more {
 }
 .value {
   font-size: 13px;
-}
-.switch {
-  position: relative;
-  width: 36px;
-  height: 20px;
-  margin: 0;
-  border-radius: 10px;
-  background: var(--control-hover);
-  appearance: none;
-  cursor: pointer;
-  flex: none;
-  transition: background 0.15s;
-}
-.switch::after {
-  content: '';
-  position: absolute;
-  left: 3px;
-  top: 3px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #fff;
-  transition: left 0.15s;
-}
-.switch:checked::after {
-  left: 19px;
-}
-.switch.twitch:checked {
-  background: var(--twitch-solid);
-}
-.switch.kick:checked {
-  background: var(--kick-switch);
 }
 .lineSlot {
   height: 38px;
@@ -511,7 +602,7 @@ button.add {
   height: 32px;
 }
 
-/* The lifted game under the pointer. */
+/* What's dragged, under the pointer. */
 .ghost {
   position: fixed;
   z-index: 50;
@@ -535,4 +626,27 @@ button.add {
   box-shadow:
     0 16px 36px rgba(0, 0, 0, 0.6),
     0 0 0 2px var(--accent);
+}
+.ghostGroup {
+  width: 330px;
+  height: 40px;
+  gap: 9px;
+  padding: 0 12px 0 8px;
+  transform: rotate(1deg);
+  border-radius: 6px;
+  background: var(--control);
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.6),
+    0 0 0 2px var(--accent);
+}
+.ghostName {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.noteIcon {
+  color: var(--accent-text);
+}
+.noteText {
+  padding-right: 10px;
 }

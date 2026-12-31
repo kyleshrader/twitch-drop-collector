@@ -11,9 +11,12 @@ const left = { x: -1280, y: 0, width: 1280, height: 984 }
 const screens = [primary, left]
 
 describe('where the mini player goes', () => {
-  it('starts at the bottom right of the work area', () => {
-    const { bounds } = placeWindow(undefined, 246, screens, primary)
-    expect(bounds).toEqual({ x: 1920 - MINI_WIDTH, y: 794, width: 400, height: 246 })
+  it('starts 16 from the lower right of the work area', () => {
+    const { bounds, anchor } = placeWindow(undefined, 246, screens, primary)
+    expect(bounds).toEqual({ x: 1920 - MINI_WIDTH - 16, y: 778, width: 400, height: 246 })
+    // Nothing is remembered until the user moves it, so it stays in that corner.
+    expect(anchor).toBeUndefined()
+    expect(placeWindow(anchor, 493, screens, primary).bounds.y).toBe(1040 - 493 - 16)
   })
 
   it('stays where it was left, on any screen', () => {
@@ -23,10 +26,10 @@ describe('where the mini player goes', () => {
     })
   })
 
-  it('goes to the bottom right when its place is off every screen', () => {
+  it('goes back to the lower right when its place is off every screen', () => {
     const { anchor, bounds } = placeWindow({ x: 5000, y: 3000 }, 246, screens, primary)
-    expect(anchor).toEqual({ x: 1520, y: 794 })
-    expect(bounds).toMatchObject(anchor)
+    expect(anchor).toBeUndefined()
+    expect(bounds).toMatchObject({ x: 1504, y: 778 })
   })
 
   it('grows upward near the bottom edge and goes back when shorter', () => {
@@ -60,7 +63,7 @@ describe('dragging a row', () => {
 
 describe('the saved file', () => {
   it('has defaults for a new or broken file', () => {
-    const start = { position: undefined, compact: false, onTop: true }
+    const start = { position: undefined, compact: false, onTop: true, upNextOpen: false }
     expect(parseSaved(undefined)).toEqual(start)
     expect(parseSaved('nonsense')).toEqual(start)
   })
@@ -69,12 +72,15 @@ describe('the saved file', () => {
     expect(parseSaved({ x: 5, y: 'a', compact: true, onTop: 3 })).toEqual({
       position: undefined,
       compact: true,
-      onTop: true
+      onTop: true,
+      upNextOpen: false
     })
-    expect(parseSaved({ x: 5, y: 6, compact: false, onTop: false })).toEqual({
+    const saved = { x: 5, y: 6, compact: false, onTop: false, upNextOpen: true }
+    expect(parseSaved(saved)).toEqual({
       position: { x: 5, y: 6 },
       compact: false,
-      onTop: false
+      onTop: false,
+      upNextOpen: true
     })
   })
 })
@@ -87,7 +93,7 @@ describe('what the window may ask', () => {
     }
   })
 
-  it('takes only the size and keep on top, and no positions', () => {
+  it('takes only the size, keep on top and Up next, and no positions', () => {
     expect(MiniPlayerChangeInput.safeParse({ compact: true }).success).toBe(true)
     expect(MiniPlayerChangeInput.safeParse({ x: 1 }).success).toBe(false)
     expect(MiniPlayerDragInput.safeParse({ dragging: true }).success).toBe(true)

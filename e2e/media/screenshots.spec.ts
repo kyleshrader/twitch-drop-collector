@@ -30,16 +30,20 @@ for (const theme of ['dark', 'light'] as const) {
       await hold(page, 900)
     }
     try {
+      // Current across the top, a row of what's coming for each platform.
       await go('#/drops')
-      await shot(page, name('drops'))
-      await ui.getByRole('button', { name: 'Timeline' }).click()
       await shot(page, name('timeline'))
+      // Scrolled to Up next, with both players along the bottom.
+      await ui.getByRole('main').evaluate((main) => {
+        const next = main.querySelector('#d-next')!.closest('section')!
+        main.scrollTop += next.getBoundingClientRect().top - main.getBoundingClientRect().top - 8
+      })
+      await shot(page, name('drops'))
       await go('#/library')
       await shot(page, name('library'))
       await go('#/priority')
       await shot(page, name('priority'))
       await go('#/history')
-      await ui.getByRole('combobox', { name: 'Time range' }).selectOption('all')
       await ui
         .getByRole('group', { name: 'Show' })
         .getByRole('button', { name: 'Claimed', exact: true })

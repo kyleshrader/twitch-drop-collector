@@ -2,23 +2,24 @@
 // what it shows.
 import '@fontsource-variable/inter'
 import { useMutation } from '@tanstack/react-query'
+import type { MiniPlayerView, ShowInput } from '@tdc/ipc-contract'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { invoke } from '../../ipc'
 import { useMiniPlayer, useSettings } from '../../live'
-import { queueOf } from '../data'
+import { barStrings } from '../bar-strings'
+import { queueOf, useNow } from '../data'
 import { sidesOf } from '../drops/model'
 import type { Platform } from '../platform'
 import { useSources } from '../sources'
-import { strings } from '../strings'
 import tokens from '../tokens.module.css'
 import { IconButton } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import { ChannelList, Lane, Strip } from './Lanes'
 import styles from './Mini.module.css'
-import { miniLanes } from './model'
+import { halvesOf } from './model'
 import { NextUp } from './NextUp'
 
-const t = strings.mini
+const t = barStrings.mini
 
 /** Tells main how tall the content is, whenever that changes. */
 function useReportHeight(): (el: HTMLElement | null) => (() => void) | undefined {
@@ -41,14 +42,18 @@ export function MiniPlayer(): ReactNode {
   const sources = useSources()
   const settings = useSettings()
   const player = useMiniPlayer()
+  const now = useNow()
   const change = useMutation({
-    mutationFn: (patch: { compact?: boolean; onTop?: boolean }) =>
+    mutationFn: (patch: Partial<Pick<MiniPlayerView, 'compact' | 'onTop' | 'upNextOpen'>>) =>
       invoke('miniPlayer:change', patch)
   })
   const close = useMutation({ mutationFn: () => invoke('miniPlayer:close') })
-  const openFull = useMutation({ mutationFn: () => invoke('miniPlayer:openFullWindow') })
+  const openMain = useMutation({
+    mutationFn: (show: ShowInput) => invoke('miniPlayer:openFullWindow', show)
+  })
   const root = useReportHeight()
-  const [nextOpen, setNextOpen] = useState(false)
+  // Shown at once; main remembers it for the next start.
+  const [nextOpen, setNextOpen] = useState<boolean>()
   // The platform whose channel list is open, and the button to go back to.
   const [channelsFor, setChannelsFor] = useState<Platform>()
   const returnTo = useRef<Platform>(undefined)
@@ -59,27 +64,29 @@ export function MiniPlayer(): ReactNode {
     returnTo.current = undefined
   }, [channelsFor])
 
+  // Resized by keyboard, the pressed button is gone: the focus moves to its opposite.
+  const resizedByKey = useRef(false)
+  const size = player?.compact
+  useEffect(() => {
+    if (size === undefined || !resizedByKey.current) return
+    resizedByKey.current = false
+    const label = size ? t.larger : t.smaller
+    document.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.focus()
+  }, [size])
+
   const paused = settings && {
     twitch: queueOf(settings, 'twitch').paused,
     kick: queueOf(settings, 'kick').paused
   }
-  const lanes = paused && miniLanes(sources, paused)
+  const halves = settings && paused && halvesOf(sources, paused, settings.lists, now)
   // Nothing until there is something true to show: main shows the window on the first height.
-  if (!settings || !paused || !lanes || !player) return null
+  if (!settings || !paused || !halves || !player) return null
 
-  const signedOut = lanes.length === 0
+  const signedOut = halves.length === 0
   // Signed out, the smallest size has nowhere to open the full window from.
   const compact = player.compact && !signedOut
-  const choosing = lanes.find((l) => l.platform === channelsFor && l.now)
-  const closeButton = (
-    <IconButton
-      label={t.close}
-      icon="x"
-      iconSize={13}
-      className={styles['barButton']}
-      onClick={() => close.mutate()}
-    />
-  )
+  const choosing = halves.find((h) => h.platform === channelsFor && h.kind === 'lane')
+  const open = (show: ShowInput): void => openMain.mutate(show)
   return (
     <div
       ref={root}
@@ -87,13 +94,14 @@ export function MiniPlayer(): ReactNode {
       data-theme={settings.general.theme}
       data-testid="mini-player"
       role="region"
-      aria-label={strings.drops.miniPlayer}
+      aria-label={t.label}
     >
       {compact ? (
-        lanes.map((lane, i) => (
+        halves.map((half, i) => (
           <Strip
-            key={lane.platform}
-            lane={lane}
+            key={half.platform}
+            half={half}
+            open={open}
             windowButtons={
               i === 0 && (
                 <span className={styles['reveal']}>
@@ -101,10 +109,14 @@ export function MiniPlayer(): ReactNode {
                     label={t.larger}
                     icon="maximize"
                     iconSize={13}
-                    onClick={() => change.mutate({ compact: false })}
+                    onClick={(event) => {
+                      resizedByKey.current = event.detail === 0
+                      change.mutate({ compact: false })
+                    }}
                   />
                   <IconButton
-                    label={t.close}
+                    label={t.hide}
+                    title={t.hideTip}
                     icon="x"
                     iconSize={13}
                     onClick={() => close.mutate()}
@@ -135,7 +147,8 @@ export function MiniPlayer(): ReactNode {
               iconSize={13}
               className={styles['barButton']}
               disabled={signedOut}
-              onClick={() => {
+              onClick={(event) => {
+                resizedByKey.current = event.detail === 0
                 // The smallest size has no channel list to come back to.
                 returnTo.current = undefined
                 back()
@@ -147,9 +160,16 @@ export function MiniPlayer(): ReactNode {
               icon="maximize"
               iconSize={13}
               className={`${styles['barButton']} ${styles['openFull']}`}
-              onClick={() => openFull.mutate()}
+              onClick={() => open({ page: 'drops' })}
             />
-            {closeButton}
+            <IconButton
+              label={t.hide}
+              title={t.hideTip}
+              icon="x"
+              iconSize={13}
+              className={styles['barButton']}
+              onClick={() => close.mutate()}
+            />
           </div>
           {signedOut ? (
             <div className={styles['next']}>
@@ -159,24 +179,36 @@ export function MiniPlayer(): ReactNode {
             <>
               <div className={`${styles['lanes']} ${choosing ? styles['choosing'] : ''}`}>
                 <div inert={choosing !== undefined}>
-                  {lanes.map((lane) => (
+                  {halves.map((half) => (
                     <Lane
-                      key={lane.platform}
-                      lane={lane}
+                      key={half.platform}
+                      half={half}
+                      open={open}
                       onChannels={() => {
-                        returnTo.current = lane.platform
-                        setChannelsFor(lane.platform)
+                        returnTo.current = half.platform
+                        setChannelsFor(half.platform)
                       }}
                     />
                   ))}
                 </div>
-                {choosing && <ChannelList lane={choosing} onBack={back} />}
+                {choosing?.kind === 'lane' && <ChannelList half={choosing} onBack={back} />}
               </div>
               <NextUp
                 settings={settings}
-                sides={sidesOf(sources, paused)}
-                open={nextOpen}
-                onOpen={setNextOpen}
+                // A platform still loading or with nothing has no rows.
+                sides={sidesOf(sources, paused).filter((s) =>
+                  halves.some(
+                    (h) =>
+                      h.platform === s.platform &&
+                      h.kind !== 'wait' &&
+                      !(h.kind === 'idle' && h.why === 'empty')
+                  )
+                )}
+                open={nextOpen ?? player.upNextOpen ?? false}
+                onOpen={(value) => {
+                  setNextOpen(value)
+                  change.mutate({ upNextOpen: value })
+                }}
               />
             </>
           )}

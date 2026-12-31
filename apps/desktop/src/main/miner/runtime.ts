@@ -12,26 +12,31 @@ import {
 } from '@tdc/api'
 import type { Settings, SettingsService } from '@tdc/config'
 import {
+  awaitsConnection,
   buildQueue,
   createChannelService,
   createInventoryService,
   createMiner,
   createWatchService,
   hasBadgeOrEmote,
+  watchBlocker,
   withoutImageSize,
   queueOptions,
   type AuthService,
   type AuthState,
   type Campaign,
   type CampaignRank,
+  type Channel,
   type ClaimNotice,
   type Connectivity,
+  type Drop,
   type InventoryService,
   type Queue
 } from '@tdc/core'
 import { createRateLimiter, gameKey, systemClock, type Logger } from '@tdc/kernel'
 import type {
   CampaignView,
+  ChannelView,
   CollectedDropView,
   GameSearchResult,
   HistoryView,
@@ -42,11 +47,24 @@ import { buildHistory } from '../history/history'
 import { accountFacts } from './account-facts'
 import { collectedDrops } from './collected'
 import { createGameInfoService } from './game-info'
+import { interruptedAfter } from './interrupted'
+import { createLinkChecks } from './link-checks'
 import { listChanges } from './list-changes'
+import { createOutageWatch } from './outage'
 import { pastCampaigns, snapshotOf } from './past-campaigns'
 import { createPausedRefresh } from './paused-refresh'
+import { platformPreferences } from './preferences'
 import { pruneQueueMoves } from './prune-moves'
-import { campaignView, queueView, toMinerView, withGameInfo, type ViewHistory } from './views'
+import { stalledStore } from './stalled-store'
+import {
+  campaignView,
+  channelView,
+  queueView,
+  toMinerView,
+  withGameInfo,
+  withOwed,
+  type ViewHistory
+} from './views'
 
 /** How many games a search returns. */
 const SEARCH_RESULTS = 12
@@ -58,6 +76,7 @@ const SNAPSHOT_EVERY_MS = 10 * 60_000
 const MAX_HISTORY_CLAIMS = 5000
 /** The Library shows every claim; this only bounds a damaged database. */
 const MAX_COLLECTED = 100_000
+const SESSION_CHECK_EVERY_MS = 10 * 60_000
 /** How often saved game info is checked for games due a look-up (game-info.ts says when). */
 const GAME_INFO_REFRESH_MS = 6 * 60 * 60 * 1000
 
@@ -74,7 +93,15 @@ export interface MiningRuntime {
   /** Called (throttled by the caller) whenever anything in the view may have changed. */
   onChange(listener: () => void): () => void
   reload(): void
-  selectChannel(channelId: string | undefined): void
+  /** With `campaignId`, that campaign also goes first until it's done (Collect now). */
+  selectChannel(channelId: string | undefined, campaignId?: string): void | Promise<void>
+  /** The user pressed Link account: look for the link (view().linkChecks). */
+  checkLink(game: string): void
+  retryClaim(dropId: string): Promise<{ claimed: boolean; reason?: string }>
+  /** Every channel known for a campaign, with why the ones that don't count don't. */
+  campaignChannels(campaignId: string): Promise<ChannelView[]>
+  /** The app's window got the focus: a link being looked for is checked. */
+  windowFocused(): void
   /** Twitch games whose name matches, best match first. */
   searchGames(query: string): Promise<GameSearchResult[]>
   /** Whether Twitch has each game. Rejects when Twitch can't be asked. */
@@ -111,6 +138,12 @@ export function createMiningRuntime(deps: {
   const clock = systemClock
   const scheduler = systemScheduler
 
+  const outage = createOutageWatch({
+    monitor: deps.monitor,
+    clock,
+    online: () => deps.connectivity.state() === 'online',
+    onChange: () => notify()
+  })
   const gql = createGqlClient({
     http,
     auth: auth.gqlAuth,
@@ -119,7 +152,7 @@ export function createMiningRuntime(deps: {
     limiter: createRateLimiter({ capacity: 5, windowMs: 1000, clock, scheduler }),
     scheduler,
     logger: logger.child('gql'),
-    monitor: deps.monitor
+    monitor: outage.monitor
   })
   const realtime = createPubSub({
     url: endpoints.pubsub,
@@ -127,7 +160,7 @@ export function createMiningRuntime(deps: {
     accessToken: () => auth.accessToken(),
     scheduler,
     logger: logger.child('pubsub'),
-    monitor: deps.monitor
+    monitor: outage.monitor
   })
   const userId = (): string => {
     const state = auth.state()
@@ -138,15 +171,18 @@ export function createMiningRuntime(deps: {
     userId,
     claims: storage.claims,
     clock,
-    logger: logger.child('inventory')
+    logger: logger.child('inventory'),
+    stalled: stalledStore(storage, logger)
   })
   let syncedAt: Date | undefined
   const inventory: InventoryService = {
     ...loader,
-    async refresh(signal) {
-      const list = await loader.refresh(signal)
+    async refresh(signal, onProgress) {
+      const { positions } = queueOf()
+      const list = await loader.refresh(signal, onProgress)
       syncedAt = clock.now()
-      pruneQueueMoves('queue', list, { settings, storage, now: syncedAt, logger })
+      pruneQueueMoves('queue', list, { settings, storage, now: syncedAt, logger, positions })
+      links.refreshed((game) => list.some((c) => c.game.name === game && c.linked))
       notify()
       return list
     }
@@ -167,13 +203,17 @@ export function createMiningRuntime(deps: {
     logger: logger.child('watch')
   })
   // The Up next queue (docs/new-ui/queue-rules.md): it ranks what the miner watches.
-  const queueOf = (current?: Campaign): Queue => {
+  const preferences = (): ReturnType<typeof platformPreferences> =>
+    platformPreferences(settings.get(), 'twitch')
+  const queueOf = (current?: Campaign, watching?: Channel): Queue => {
+    const own = preferences()
     return buildQueue({
       campaigns: inventory.campaigns(),
-      preferences: settings.get().mining,
+      preferences: own,
       options: queueOptions(settings.get().queue),
-      ctx: { now: clock.now(), preferences: settings.get().mining },
-      ...(current ? { current } : {})
+      ctx: { now: clock.now(), preferences: own },
+      ...(current ? { current } : {}),
+      ...(watching ? { watching } : {})
     })
   }
   // The app's own history: when campaigns were first seen and how each stands (recorded as the
@@ -366,13 +406,15 @@ export function createMiningRuntime(deps: {
     realtime,
     gql,
     userId,
-    preferences: () => settings.get().mining,
+    preferences,
     queueRank,
+    online: () => connectivity.state() === 'online',
+    onSessionRejected: () => recheckSession(),
     clock,
     scheduler,
     logger: logger.child('miner'),
     onClaim: deps.onClaim,
-    monitor: deps.monitor
+    monitor: outage.monitor
   })
   /** When the channel being watched was picked. */
   let watched: { id: string; since: number } | undefined
@@ -397,6 +439,55 @@ export function createMiningRuntime(deps: {
     logger: logger.child('inventory')
   })
 
+  /** Twitch refused a request: ask whether the session still stands. Not more than now and then. */
+  let checkedSessionAt = 0
+  const recheckSession = (): void => {
+    if (clock.now().getTime() - checkedSessionAt < SESSION_CHECK_EVERY_MS) return
+    checkedSessionAt = clock.now().getTime()
+    void auth.start()
+  }
+
+  const linkedDrops = (game: string): number =>
+    inventory
+      .campaigns()
+      .filter((c) => c.game.name === game)
+      .reduce((n, c) => n + c.drops.filter((d) => d.claimed).length, 0)
+  const announce = (drop: Drop): void => {
+    const found = inventory.find(drop.id)
+    if (!found) return
+    deps.onClaim({
+      gameName: found.campaign.game.name,
+      dropName: found.drop.name,
+      rewards: found.drop.benefits.map((b) => b.name)
+    })
+  }
+  const links = createLinkChecks({
+    clock,
+    scheduler,
+    logger: logger.child('link'),
+    onChange: () => notify(),
+    async check(game, progress, signal) {
+      if (auth.state().status !== 'signedIn') return false
+      const waiting = inventory
+        .campaigns()
+        .filter((c) => c.game.name === game)
+        .flatMap((c) => c.drops.filter((d) => awaitsConnection(d, c, clock.now()))).length
+      if (!(await inventory.checkLink(game, signal))) return false
+      recordEvent('linked', { game })
+      const before = linkedDrops(game)
+      progress(waiting, 0)
+      // Paused collects nothing, claims included: they follow when it's resumed.
+      if (!settings.get().queue.paused) {
+        // The claim IDs may only come with a fresh read.
+        await inventory.refresh(signal)
+        for (const drop of await inventory.claimAll(signal)) announce(drop)
+        miner.refreshGames()
+      }
+      progress(waiting, linkedDrops(game) - before)
+      return true
+    }
+  })
+
   // Mine while signed in and connected; stop on sign-out, pause while offline or asleep. Every
   // start is a fresh one (full reload), so nothing stale survives a pause.
   const { connectivity } = deps
@@ -416,6 +507,7 @@ export function createMiningRuntime(deps: {
       miner.start()
     } else if (!shouldMine && mining && state.status !== 'signingIn') {
       mining = false
+      outage.clear()
       logger.info('Stopping the miner', {
         reason:
           state.status !== 'signedIn'
@@ -453,13 +545,26 @@ export function createMiningRuntime(deps: {
   }
 
   /** What of the settings ranks channels: the queue (all but pausing). */
-  const queueDrives = (s: Settings): string => JSON.stringify({ ...s.queue, paused: undefined })
+  const queueDrives = (s: Settings): string =>
+    JSON.stringify([{ ...s.queue, paused: undefined }, s.lists.neverLink, s.lists.skipOn])
   const offSettings = settings.subscribe((next, previous) => {
     if (next.queue.paused !== previous.queue.paused) {
       recordEvent(next.queue.paused ? 'paused' : 'resumed')
       if (next.queue.paused) countBeforePause()
       follow(auth.state())
     }
+    const interrupted = interruptedAfter(
+      next.queue,
+      previous.queue,
+      miner.snapshot().active?.campaign.id
+    )
+    if (interrupted !== undefined) {
+      void settings
+        .update({ queue: { interrupted } })
+        .catch((error: unknown) => logger.warn('Saving the queue failed', { error }))
+    }
+    // A channel picked for Collect now goes with it.
+    if (previous.queue.focus && !next.queue.focus) miner.selectChannel(undefined)
     // List changes, for the History page: where each changed game ended up.
     for (const change of listChanges(next.mining, previous.mining)) recordEvent('list', change)
     const changed =
@@ -541,14 +646,23 @@ export function createMiningRuntime(deps: {
         snapshot,
         inventory.campaigns(),
         channels.channels(),
-        { now: clock.now(), preferences: settings.get().mining },
+        { now: clock.now(), preferences: preferences() },
         historyNow()
       )
-      const view = { ...base, campaigns: withGameInfo(base.campaigns, gameInfo.known()) }
+      let view: MinerView = { ...base, campaigns: withGameInfo(base.campaigns, gameInfo.known()) }
+      if (auth.state().status === 'signedIn') {
+        const listed = new Set(inventory.campaigns().map((c) => c.id))
+        view = withOwed(view, pastCampaigns(storage.snapshots.all(), listed), clock.now())
+      }
+      const checks = links.list()
+      if (checks.length > 0) view = { ...view, linkChecks: checks }
+      const down = outage.problem()
+      if (down && !view.problem) view = { ...view, problem: down }
       const message = paused()
       const userPaused = settings.get().queue.paused
       if (message === undefined) {
-        return { ...view, ...extras(), queue: queueView(queueOf(snapshot.active?.campaign)) }
+        const queue = queueView(queueOf(snapshot.active?.campaign, snapshot.watching))
+        return { ...view, ...extras(), queue }
       }
       // Paused: nothing is being watched, whatever the stopped miner last reported.
       return {
@@ -557,6 +671,7 @@ export function createMiningRuntime(deps: {
         wanted: view.wanted,
         channels: view.channels,
         campaigns: view.campaigns,
+        ...(view.linkChecks ? { linkChecks: view.linkChecks } : {}),
         ...(userPaused ? { userPaused } : {}),
         ...extras(),
         queue: queueView(queueOf())
@@ -579,10 +694,48 @@ export function createMiningRuntime(deps: {
       return () => offs.forEach((off) => off())
     },
     reload: () => {
-      miner.reload()
+      // A request being retried holds everything behind it up: start over, to try now.
+      if (mining && outage.problem()) {
+        outage.clear()
+        void miner.stop().then(() => mining && miner.start())
+      } else miner.reload()
       browse.now()
     },
-    selectChannel: (channelId) => miner.selectChannel(channelId),
+    async selectChannel(channelId, campaignId) {
+      if (campaignId) {
+        // Saved first: the pick has to be read against a queue that already wants the campaign.
+        const { skipped } = settings.get().queue
+        await settings.update({
+          queue: { focus: campaignId, skipped: skipped.filter((id) => id !== campaignId) }
+        })
+      }
+      miner.selectChannel(channelId)
+    },
+    checkLink: (game) => links.start(game),
+    windowFocused: () => links.focused(),
+    async retryClaim(dropId) {
+      if (auth.state().status !== 'signedIn') {
+        return { claimed: false, reason: 'Sign in to Twitch first' }
+      }
+      const before = inventory.find(dropId)?.drop.claimed
+      const result = await inventory.retryClaim(dropId)
+      const found = inventory.find(dropId)
+      if (result.claimed && !before && found) announce(found.drop)
+      notify()
+      return result
+    },
+    async campaignChannels(campaignId) {
+      const campaign = inventory.campaigns().find((c) => c.id === campaignId)
+      if (!campaign || auth.state().status !== 'signedIn') return []
+      const found = await channels.lookUp(campaign)
+      // Judged for this campaign alone, whether or not it's being left out.
+      const context = {
+        now: clock.now(),
+        preferences: { enableBadgesEmotes: true, enableUnlinked: true }
+      }
+      const only = { ...campaign, stalled: false }
+      return found.map((c) => channelView(c, watchBlocker(c, [only], [campaign.game], context)))
+    },
     async searchGames(query) {
       const data = await gql.request(operations.SearchGames, { query, first: SEARCH_RESULTS })
       return (data.searchCategories?.edges ?? []).flatMap(({ node }) =>
@@ -655,6 +808,7 @@ export function createMiningRuntime(deps: {
       }),
     async stop() {
       clearInterval(watchTimer)
+      links.stop()
       offAuth()
       offConnectivity()
       offSettings()

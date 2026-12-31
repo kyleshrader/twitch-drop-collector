@@ -40,15 +40,21 @@
   min-height: 0;
   overflow-y: auto;
   display: flex;
+  flex-direction: column;
   padding: 20px;
   background: radial-gradient(circle at 50% 40%, var(--section), var(--window) 62%);
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: auto 0;
+}
 .card {
   width: 420px;
-  height: max-content;
-  margin: auto;
+  max-width: 100%;
   padding: 24px;
   background: var(--card);
   border: 1px solid var(--line);
@@ -74,8 +80,23 @@
 .lead {
   color: var(--text-muted);
 }
-.account {
-  margin-bottom: 8px;
+.accounts {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  align-items: start;
+}
+.accounts > * {
+  min-width: 0;
+}
+/* A short window puts the two platforms side by side. */
+@media (max-height: 519.98px) {
+  .card {
+    width: 700px;
+  }
+  .accounts {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 .signedIn {
   display: flex;
@@ -131,18 +152,58 @@
   border-color: var(--kick);
   background: #2f5a44;
 }
-.signRow {
+.waiting {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  height: 48px;
+  padding: 0 6px 0 14px;
+  border-radius: 5px;
+  background: var(--section);
+  box-shadow: inset 0 0 0 1px var(--twitch);
+}
+.waiting.kick {
+  box-shadow: inset 0 0 0 1px var(--kick);
+}
+.spinner {
+  display: flex;
+  color: var(--twitch);
+}
+.waiting.kick .spinner {
+  color: var(--kick);
+}
+.waitingText {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  color: var(--text-strong);
+}
+.show {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-muted);
+}
+.show:hover {
+  background: var(--control-hover);
+  color: var(--text-strong);
 }
 .signIn {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  flex: 1;
-  min-width: 0;
+  width: 100%;
   height: 48px;
   border: 0;
   border-radius: 5px;
@@ -152,32 +213,42 @@
 .signIn.twitch {
   background: var(--twitch-solid);
   color: #fff;
-  --mark-radius: 3px;
 }
 .signIn.kick {
   background: var(--kick-solid);
   color: #08240e;
-  --mark-radius: 50%;
 }
 .signIn:disabled {
   opacity: 0.45;
   cursor: default;
 }
-.dot {
-  width: 13px;
-  height: 13px;
-  border-radius: var(--mark-radius);
-  background: currentColor;
-}
 .message {
-  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 18px;
+  margin: 6px 2px 2px;
   font-size: 13px;
+  line-height: 18px;
+  color: var(--text-muted);
+}
+.message.bad {
   color: var(--error-text);
+}
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .start {
   width: 100%;
   height: 44px;
-  margin-top: 12px;
+  margin-top: 20px;
   border: 0;
   border-radius: 5px;
   background: var(--go);
@@ -193,4 +264,8 @@
   background: var(--go);
   opacity: 0.4;
   cursor: default;
+}
+.stack .networkButton {
+  margin-top: 14px;
+  color: var(--text-muted);
 }

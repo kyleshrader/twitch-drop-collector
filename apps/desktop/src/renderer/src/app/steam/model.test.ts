@@ -5,10 +5,12 @@ import { EXCLUDED, NOT_SET, type Lists } from '../lists'
 import { steamArt } from './art'
 import {
   addToOptions,
+  allTicked,
   inFilter,
   isTicked,
   searched,
   steamRows,
+  tickAll,
   tickedNames,
   type Choices
 } from './model'
@@ -19,7 +21,9 @@ const lists: Lists = {
   groups: [{ id: 'a', name: 'Must have', games: ['Rust'] }],
   exclude: ['Palia'],
   added: ['Hunt'],
-  skipOn: []
+  skipOn: [],
+  neverLink: [],
+  sorted: []
 }
 const steam: SteamGame[] = [
   { appId: 1, name: 'Rust', minutes: 24600 },
@@ -60,6 +64,15 @@ describe('the Steam games listed', () => {
       )
     ).toEqual(['Rust', 'Hunt'])
     expect(tickedNames([...rows, rows[1]!], none)).toEqual(['Warframe', 'Hunt'])
+  })
+
+  it('leaves the games in a group or excluded out of Select all', () => {
+    const off = tickAll(rows, new Map([[1, true]]), false)
+    expect(tickedNames(rows, off)).toEqual([])
+    const on = tickAll(rows, off, true)
+    expect(tickedNames(rows, on)).toEqual(['Warframe', 'Hunt'])
+    expect([allTicked(rows, off), allTicked(rows, on)]).toEqual([false, true])
+    expect(allTicked([rows[0]!], none)).toBe(false)
   })
 
   it('filters by campaigns and searches by name', () => {
