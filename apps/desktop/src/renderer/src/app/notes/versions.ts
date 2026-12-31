@@ -26,7 +26,7 @@ export interface VersionNotes {
 
 export const VERSION_NOTES: readonly VersionNotes[] = [
   {
-    version: '1.0.0',
+    version: '1.0.0-beta.1',
     date: '2026-12-31',
     intro: 'Twitch Drop Collector has a new name. Your history and settings come with it.',
     picture: 'groups',
